@@ -79,7 +79,7 @@ pub fn ql_vectors(n: usize, eps: f64) -> f64 {
 /// `17n + 42` per [`householder_rank2`]'s derivation), `sweeps`
 /// instrumented sweeps, and the final `dₗ + σ` rounding. The eigenvalues-only
 /// and vector paths share the iteration; deflations stay deterministic.
-fn ql_roundings(n: usize, sweeps: usize) -> f64 {
+pub fn ql_roundings(n: usize, sweeps: usize) -> f64 {
     let nf = f64::from_count(n);
     let reduction = (nf - 2.0).max(0.0) * (17.0 * nf + 42.0);
     let iteration = f64::from_count(sweeps) * QL_SWEEP_ROUNDINGS;
@@ -89,7 +89,7 @@ fn ql_roundings(n: usize, sweeps: usize) -> f64 {
 /// Per-row rounding count of the accumulated QL eigenvectors: the
 /// reduction's reflectors one-sided plus two rotations (`θ₆`, `8`
 /// roundings each with the application) per sweep.
-fn ql_vectors_roundings(n: usize, sweeps: usize) -> f64 {
+pub fn ql_vectors_roundings(n: usize, sweeps: usize) -> f64 {
     let nf = f64::from_count(n);
     let reduction = (nf - 2.0).max(0.0) * super::reflector_roundings(n);
     let iteration = f64::from_count(sweeps) * 16.0;

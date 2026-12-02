@@ -41,7 +41,8 @@
 )]
 
 use super::backward_error::{ql_vectors, symmetric_certificate};
-use super::format::epsilon;
+use super::coverage::{Coverage, Row, Site};
+use super::format::{epsilon, Format};
 use eunomia::{Bf16, F16};
 use fixtures::{
     assert_backward_stable, assert_spectrum, backward_bound, certified, random_gram,
@@ -56,13 +57,13 @@ use leto_ops::{
 mod fixtures;
 mod scale;
 
-fn check_random_matrices<T: RealScalar>(n: usize) {
+fn check_random_matrices<T: Format>(coverage: &mut Coverage, n: usize) {
     for seed in [3_u64, 5, 7] {
-        assert_backward_stable::<T>(&random_symmetric(n, seed), n);
+        assert_backward_stable::<T>(coverage, &random_symmetric(n, seed), n);
     }
 }
 
-fn check_clustered_spectrum<T: RealScalar>() {
+fn check_clustered_spectrum<T: Format>(coverage: &mut Coverage) {
     // Three clusters, each of three eigenvalues 10⁻⁶ apart — far below the
     // resolution of every format but f64, where they separate.
     let spectrum = [
@@ -76,33 +77,35 @@ fn check_clustered_spectrum<T: RealScalar>() {
         3.0 + 1e-6,
         3.0 + 2e-6,
     ];
-    assert_spectrum::<T>(&with_spectrum(&spectrum, 19), &spectrum);
+    assert_spectrum::<T>(coverage, &with_spectrum(&spectrum, 19), &spectrum);
 }
 
 #[test]
 fn symmetric_eigen_qr_is_backward_stable_for_every_scalar() {
     // n = 6 keeps n²·ε(T)·‖A‖_F informative for Bf16 (36·7.8e-3 ≈ 0.28).
-    check_random_matrices::<f64>(6);
-    check_random_matrices::<f32>(6);
-    check_random_matrices::<F16>(6);
-    check_random_matrices::<Bf16>(6);
-    check_random_matrices::<f64>(60);
-    check_random_matrices::<f32>(60);
+    let coverage = &mut Coverage::default();
+    check_random_matrices::<f64>(coverage, 6);
+    check_random_matrices::<f32>(coverage, 6);
+    check_random_matrices::<F16>(coverage, 6);
+    check_random_matrices::<Bf16>(coverage, 6);
+    check_random_matrices::<f64>(coverage, 60);
+    check_random_matrices::<f32>(coverage, 60);
 }
 
 #[test]
 fn symmetric_eigen_qr_resolves_clusters_for_every_scalar() {
-    check_clustered_spectrum::<f64>();
-    check_clustered_spectrum::<f32>();
-    check_clustered_spectrum::<F16>();
-    check_clustered_spectrum::<Bf16>();
+    let coverage = &mut Coverage::default();
+    check_clustered_spectrum::<f64>(coverage);
+    check_clustered_spectrum::<f32>(coverage);
+    check_clustered_spectrum::<F16>(coverage);
+    check_clustered_spectrum::<Bf16>(coverage);
 }
 
 /// [`symmetric_eigen_qr_matches_closed_forms`]'s body, instantiated over
 /// every shipped scalar so a known-spectrum regression in `T`'s own
 /// arithmetic (not just `f64`'s) fails this test (finding
 /// `LETO-DENSE-SCALE-RANGE-2026-09-24`, item D).
-fn check_matches_closed_forms<T: RealScalar>() {
+fn check_matches_closed_forms<T: Format>(coverage: &mut Coverage) {
     // [[2,1],[1,2]]: 1, 3.
     let pair_values = [2.0_f64, 1.0, 1.0, 2.0];
     let (pair, image) = round_into::<T>(&pair_values, 2);
@@ -151,15 +154,16 @@ fn check_matches_closed_forms<T: RealScalar>() {
     let spectrum: Vec<f64> = (0..n)
         .map(|k| 2.0 - 2.0 * (k as f64 * std::f64::consts::PI / n as f64).cos())
         .collect();
-    assert_spectrum::<T>(&laplacian, &spectrum);
+    assert_spectrum::<T>(coverage, &laplacian, &spectrum);
 }
 
 #[test]
 fn symmetric_eigen_qr_matches_closed_forms() {
-    check_matches_closed_forms::<f64>();
-    check_matches_closed_forms::<f32>();
-    check_matches_closed_forms::<F16>();
-    check_matches_closed_forms::<Bf16>();
+    let coverage = &mut Coverage::default();
+    check_matches_closed_forms::<f64>(coverage);
+    check_matches_closed_forms::<f32>(coverage);
+    check_matches_closed_forms::<F16>(coverage);
+    check_matches_closed_forms::<Bf16>(coverage);
 }
 
 #[test]
@@ -167,7 +171,8 @@ fn symmetric_eigen_qr_agrees_with_jacobi_within_backward_error() {
     let tolerance = 1.0e-12;
     for (n, seed) in [(3, 7_u64), (17, 11), (60, 13)] {
         let values = random_symmetric(n, seed);
-        let (computed, radius, _) = assert_backward_stable::<f64>(&values, n);
+        let (computed, radius, _) =
+            assert_backward_stable::<f64>(&mut Coverage::default(), &values, n);
         let matrix = Array2::from_shape_vec([n, n], values.clone()).unwrap();
         let reference = symmetric_eigen_jacobi_with_tolerance(&matrix.view(), tolerance).unwrap();
         // The Jacobi reference is certified from its own eigenbasis.
@@ -182,12 +187,12 @@ fn symmetric_eigen_qr_agrees_with_jacobi_within_backward_error() {
     }
 }
 
-fn check_resolves_rank_deficient_gram_matrices<T: RealScalar>() {
+fn check_resolves_rank_deficient_gram_matrices<T: Format>(coverage: &mut Coverage) {
     // A rank-10 Gram matrix of order 60: fifty zero eigenvalues, the exact
     // geometry of a noise-free MP-PCA window.
     let (rank, n) = (10, 60);
     let gram = random_gram(rank, n, 29);
-    let (computed, bound, _) = assert_backward_stable::<T>(&gram, n);
+    let (computed, bound, _) = assert_backward_stable::<T>(coverage, &gram, n);
     for &value in &computed[..n - rank] {
         assert!(
             value.abs() <= bound,
@@ -201,10 +206,11 @@ fn check_resolves_rank_deficient_gram_matrices<T: RealScalar>() {
 
 #[test]
 fn symmetric_eigen_qr_resolves_rank_deficient_gram_matrices() {
-    check_resolves_rank_deficient_gram_matrices::<f64>();
-    check_resolves_rank_deficient_gram_matrices::<f32>();
-    check_resolves_rank_deficient_gram_matrices::<F16>();
-    check_resolves_rank_deficient_gram_matrices::<Bf16>();
+    let coverage = &mut Coverage::default();
+    check_resolves_rank_deficient_gram_matrices::<f64>(coverage);
+    check_resolves_rank_deficient_gram_matrices::<f32>(coverage);
+    check_resolves_rank_deficient_gram_matrices::<F16>(coverage);
+    check_resolves_rank_deficient_gram_matrices::<Bf16>(coverage);
 }
 
 fn check_sorts_a_diagonal_matrix_exactly<T: RealScalar>() {
@@ -342,4 +348,41 @@ fn symmetric_eigen_qr_resolves_an_asymmetric_input_by_the_lower_triangle() {
     )
     .unwrap();
     assert_eq!(resolved.eigenvalues, from_lower.eigenvalues);
+}
+
+/// The cases `assert_backward_stable` runs per format: three random orders
+/// 6, a clustered spectrum, the Laplacian of the closed forms, a twelve-decade
+/// spectrum and the rank-10 Gram matrix, seven factorizations per format.
+fn check_factor_sites<T: Format>(coverage: &mut Coverage) {
+    check_random_matrices::<T>(coverage, 6);
+    check_clustered_spectrum::<T>(coverage);
+    check_matches_closed_forms::<T>(coverage);
+    scale::check_dynamic_range::<T>(coverage);
+    check_resolves_rank_deficient_gram_matrices::<T>(coverage);
+}
+
+/// Per format and site the factorizations whose bound is asserted and those
+/// whose bound derives to at least `1` from their rounding counts
+/// (`Coverage::record` fails any other case).
+#[test]
+fn symmetric_eigen_qr_factor_sites_are_asserted_or_derived_vacuous() {
+    let mut coverage = Coverage::default();
+    check_factor_sites::<f64>(&mut coverage);
+    check_factor_sites::<f32>(&mut coverage);
+    check_factor_sites::<F16>(&mut coverage);
+    check_factor_sites::<Bf16>(&mut coverage);
+    coverage.assert_rows(&[
+        (f64::PRECISION, Site::SymmetricResidual, Row::new(7, 0)),
+        (f64::PRECISION, Site::SymmetricOrthogonality, Row::new(7, 0)),
+        (f32::PRECISION, Site::SymmetricResidual, Row::new(7, 0)),
+        (f32::PRECISION, Site::SymmetricOrthogonality, Row::new(7, 0)),
+        (F16::PRECISION, Site::SymmetricResidual, Row::new(6, 1)),
+        (F16::PRECISION, Site::SymmetricOrthogonality, Row::new(6, 1)),
+        (Bf16::PRECISION, Site::SymmetricResidual, Row::new(0, 7)),
+        (
+            Bf16::PRECISION,
+            Site::SymmetricOrthogonality,
+            Row::new(0, 7),
+        ),
+    ]);
 }

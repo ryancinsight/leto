@@ -2,9 +2,11 @@
 //! a-priori and a-posteriori spectrum checks.
 
 use super::super::backward_error::{
-    gamma, informative, ql, ql_tilde, ql_vectors, ql_vectors_tilde, symmetric_certificate,
+    gamma, informative, ql, ql_roundings, ql_tilde, ql_vectors, ql_vectors_roundings,
+    ql_vectors_tilde, symmetric_certificate,
 };
-use super::super::format::epsilon;
+use super::super::coverage::{Counts, Coverage, Site};
+use super::super::format::{epsilon, Format};
 use leto::{Array2, Storage};
 use leto_ops::{
     take_ql_sweeps, RealScalar, SymmetricEigenDecomposition, SymmetricEigenWorkspace, Xorshift64,
@@ -122,7 +124,10 @@ pub(super) fn certified<T: RealScalar>(
 /// informative; return the eigenvalues as `f64` with their a-posteriori
 /// radius: each within it of the matching (ascending) eigenvalue of the
 /// image `Â` ([`symmetric_certificate`], measured on the returned pairs).
-pub(super) fn assert_backward_stable<T: RealScalar>(
+/// The residual and orthogonality sites are recorded in `coverage`, asserted
+/// or vacuous by their rounding counts.
+pub(super) fn assert_backward_stable<T: Format>(
+    coverage: &mut Coverage,
     values: &[f64],
     n: usize,
 ) -> (Vec<f64>, f64, usize) {
@@ -133,6 +138,11 @@ pub(super) fn assert_backward_stable<T: RealScalar>(
     let eps = epsilon::<T>();
     let (eta, eta_q) = (ql(n, eps), ql_vectors(n, eps));
     let (eta_t, eta_qt) = (ql_tilde(n, eps, sweeps), ql_vectors_tilde(n, eps, sweeps));
+    let counts = Counts {
+        value: ql_roundings(n, sweeps),
+        vectors: ql_vectors_roundings(n, sweeps),
+        order: n,
+    };
     let vectors: Vec<Vec<f64>> = workspace
         .eigenvectors()
         .map(|v| v.iter().map(|x| x.to_f64()).collect())
@@ -152,6 +162,13 @@ pub(super) fn assert_backward_stable<T: RealScalar>(
         .or_else(|| {
             informative(eta_t + 2.0 * eta_qt * (1.0 + eta_t)).map(|eta| (eta, "probabilistic"))
         });
+    coverage.record(
+        T::PRECISION,
+        Site::SymmetricResidual,
+        residual_eta.is_some(),
+        counts,
+        eps,
+    );
     if let Some((eta, tag)) = residual_eta {
         let bound = (eta + 2.0 * gamma(n as f64 + 2.0, f64::EPSILON)) * frobenius(&image);
         for (&lambda, v) in lambdas.iter().zip(&vectors) {
@@ -171,6 +188,13 @@ pub(super) fn assert_backward_stable<T: RealScalar>(
     let orthogonality_eta = informative(2.0 * eta_q + eta_q * eta_q)
         .map(|eta| (eta, "a-priori"))
         .or_else(|| informative(2.0 * eta_qt + eta_qt * eta_qt).map(|eta| (eta, "probabilistic")));
+    coverage.record(
+        T::PRECISION,
+        Site::SymmetricOrthogonality,
+        orthogonality_eta.is_some(),
+        counts,
+        eps,
+    );
     if let Some((eta_o, tag)) = orthogonality_eta {
         let orthogonality = eta_o + gamma(n as f64, f64::EPSILON);
         for (a, u) in vectors.iter().enumerate() {
@@ -190,9 +214,13 @@ pub(super) fn assert_backward_stable<T: RealScalar>(
 /// Every computed eigenvalue matches `spectrum` (ascending) within its
 /// a-posteriori radius, and within the a-priori backward bound where that is
 /// informative, plus the rounding of the `f64` matrix into `T`.
-pub(super) fn assert_spectrum<T: RealScalar>(values: &[f64], spectrum: &[f64]) {
+pub(super) fn assert_spectrum<T: Format>(
+    coverage: &mut Coverage,
+    values: &[f64],
+    spectrum: &[f64],
+) {
     let n = spectrum.len();
-    let (computed, radius, sweeps) = assert_backward_stable::<T>(values, n);
+    let (computed, radius, sweeps) = assert_backward_stable::<T>(coverage, values, n);
     let rounding = epsilon::<T>() / 2.0 * frobenius(values);
     let a_priori = backward_bound::<T>(values, n, sweeps);
     for (value, expected) in computed.iter().zip(spectrum) {

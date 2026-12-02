@@ -41,8 +41,8 @@
 //! `Bf16`, and in `f32` for Francis at `n = 8` (`η ≈ 1.03`) and the Schur
 //! residual ([`schur_factors`]) from `n = 5`. Those cases are covered by the *a-posteriori*
 //! certificates of `a_posteriori.rs`, which bound the returned values by the
-//! residuals of the returned factors, measured. `graded_scan/coverage.rs`
-//! counts which scan cases the factor bounds cover and derives the vacuity of
+//! residuals of the returned factors, measured. `coverage.rs`
+//! counts which factor cases the factor bounds cover and derives the vacuity of
 //! the rest.
 
 mod col_piv_qr;
@@ -56,7 +56,7 @@ pub use francis::{
     francis, francis_roundings, francis_tilde, francis_vectors, francis_vectors_roundings,
     schur_factors, schur_factors_tilde,
 };
-pub use ql::{ql, ql_tilde, ql_vectors, ql_vectors_tilde};
+pub use ql::{ql, ql_roundings, ql_tilde, ql_vectors, ql_vectors_roundings, ql_vectors_tilde};
 pub use svd::{
     svd, svd_factors, svd_factors_tilde, svd_roundings, svd_tilde, svd_vectors_roundings,
 };
