@@ -1,8 +1,63 @@
 <a id="leto-stable-qualification"></a>
-## LETO-STABLE-QUALIFICATION — leto stable-release qualification [patch] — todo
-- priority: verification; milestone: M-array-core; basis: `e929b7f8cb3e`.
-- Outcome: Settle ownership of the duplicate sparse matrix representations. Follow the [release scope](docs/adr/0037-release-scope-1-0.md) and [milestone exits](backlog/milestones.md). See the [proposed decision](docs/adr/0041-canonical-sparse-storage.md). Planning targets for `leto` are 0.52.1, then 0.53.0 proposed after sparse-storage review, then 1.0.0. Verification alone can advance the current version.
-- Acceptance and sequence: [stable-release checklist](checklist.md#stable-release-checklist).
+## LETO-STABLE-QUALIFICATION — Leto workspace to v1.0.0 [major] — todo
+- priority: correctness; milestone: M-1.0
+- needs: M-array-core; M-ops-linalg; the sprint exits below
+- basis: [`beebc302c3e6`](https://github.com/ryancinsight/leto/commit/beebc302c3e6b676860e21c6184bd5ebffbe03c3), reviewed 2026-12-02
+- outcome: qualify the stable Rust array and numerical surfaces under [ADR 0037](docs/adr/0037-release-scope-1-0.md), and the independently versioned Python bindings through PyPI. Record each owned Atlas contract and its evidence before advancing the matching release.
+- acceptance: each version exits through the [stable release checklist](checklist.md#stable-release-checklist) and the standing [milestone exits](backlog/milestones.md). Run final gates on the tagged source and confirm registry receipts and clean downstream installs.
+- next step: qualify the 0.52.1 Rust candidates and Python 0.46.2. Capture sparse representation and solver baselines before changing either.
+
+### Current package baseline
+
+| Package | Manifest at reviewed main | Last release with corroborating evidence | Responsibility |
+| --- | --- | --- | --- |
+| `leto` | 0.52.0 (workspace version) | [0.52.0](https://github.com/ryancinsight/leto/releases/tag/crate-leto-v0.52.0) (release and cached registry archive) | Owned arrays and views, layout, storage, typed geometry and sparse representation |
+| `leto-ops` | 0.52.1 | [0.52.0](https://github.com/ryancinsight/leto/releases/tag/crate-leto-ops-v0.52.0) (release and cached registry archive) | Array kernels, reductions, dense decompositions and sparse numerical algorithms |
+| `leto-python` | 0.46.2 | [0.46.1](https://github.com/ryancinsight/leto/releases/tag/leto-python-v0.46.1) (release and the PyPI receipt recorded in the gap audit) | NumPy-facing bindings and wheel distribution. Cargo sets the version, PyPI publishes the distribution and users import `leto_python`. |
+
+Recheck live registry versions and artifact hashes at the first exit. The Rust
+archives were checked against the local registry index. Later live registry
+state still needs verification. The [gap audit](gap_audit.md) retains the
+historical numerical findings and the Python release receipt.
+
+### Incremental release sprints
+
+Use the last qualified sprint as the entry point for the next. In `vX.Y.Z`,
+`Z` advances for a compatible fix in the affected package, `Y` advances and
+resets `Z` for an additive capability or a reviewed pre-1.0 breaking change,
+and `X` advances to 1 with both lower fields reset at the stable release.
+The columns show candidate package versions. An em dash records a sprint
+with no planned version bump for that package. An evidence-only sprint can
+close at the current version. Intermediate patches increment one at a time
+and use the same checklist. Python follows its own sequence until the final
+cohort. The table shows normalized distribution versions for Python prereleases. These are sprint targets, with promotion contingent on the exits.
+
+| Sprint | `leto` | `leto-ops` | `leto-python` | Deliverable and dependency |
+| --- | --- | --- | --- | --- |
+| Verify current release candidates | 0.52.1 | 0.52.1 | 0.46.2 | Run in a standalone checkout with the reviewed provider graph. Reconcile GitHub releases, registry bytes and checklist claims. Verify typed Aequitas and Eunomia identity, the merged sparse-LU handoff and Complex min/max fixes, and the current wheel and native-link gates. Reproduce Atlas conformance at the candidate for [#338](https://github.com/ryancinsight/leto/issues/338). |
+| Qualify sparse behavior before migration | — | 0.52.2 | — | Pin owned and borrowed pivot-dispatch regressions, constructor semantics and sparse allocation baselines. Review the representation inventory with Prometheus and Ops to resolve [ADR 0041](docs/adr/0041-canonical-sparse-storage.md). |
+| Consolidate sparse storage | 0.53.0 | 0.53.0 | — | After ADR 0041 approval, migrate CSR, CSC and COO storage, borrowed views, kernel callers and Prometheus in dependency order. Port both test suites and publish migration guidance for changes to names, constructors and duplicate handling. |
+| Harden views and buffer safety | 0.53.1 | 0.53.1 | — | Qualify aliased layouts, reversed/broadcast/empty strides and mutable disjointness. Widen the bounded Miri cases to cover the parallel reduction output or attach the reviewed safety evidence for configurations Miri cannot execute. Measure allocation and strided copy against the pre-migration baseline. |
+| Keep pivoted sparse LU sparse | — | 0.54.0 | — | After storage consolidation, deliver [LETO-SPARSE-DIRECT-1](#LETO-SPARSE-DIRECT-1). Validate sparse partial pivoting, permutation/fill correctness and bounded memory above the existing order limit with Electra and CFDrs fixtures. |
+| Qualify low-precision and dense numerics | — | 0.54.1 | — | Reconcile [#450](https://github.com/ryancinsight/leto/pull/450) before extending the oracle. Finish the symmetric and pivoted QR, Schur and SVD coverage record. Resolve informative error certificates, range/convergence failures and any supported-domain failures before promotion. |
+| Decide and qualify sparse index widths | 0.54.0 | 0.55.0 | — | Use canonical formats and the pivot/fill baseline to decide [ADR 0038](docs/adr/0038-csr-index-width.md). If approved, ship checked widths together with callers. If measurement overturns the proposal, record the decision and retain the current representation. |
+| Close owned array and numerical parity gaps | 0.55.0 | 0.56.0 | 0.47.0 | Qualify the owned create/layout/index/join and elementwise/reduce/sort/stats/mask/polynomial contracts, plus array dtype handling. Use the provider-backed descriptors for admitted nonnumeric, structured and masked forms. Qualify Python dtype, rank, stride, exception and output semantics against independent fixtures. |
+| Close interoperability and downstream gates | 0.56.0 | 0.57.0 | 0.48.0 | Use the Atlas ledger to implement and verify admitted array, dispatch and native-boundary behavior at its assigned owner. Compile consumers against released upstreams and complete public API audits, migration guides and the platform support matrix. |
+| Stabilize the pre-1.0 cohort | 0.56.1 | 0.57.1 | 0.48.1 | Close remaining compatible defects and reference/performance evidence on the last 0.x line. Reconcile the board with [#451](https://github.com/ryancinsight/leto/pull/451), delivered commits and registry receipts. Submit the exact-source qualification record for independent review. |
+| Freeze the API and build beta | 1.0.0-beta.1 | 1.0.0-beta.1 | 1.0.0b1 | Freeze declared symbols, feature and platform support, documented error and ownership contracts and migration guidance. Rehearse exact-version packaging, Python prerelease normalization and fresh consumer installs. |
+| Qualify the release candidate | 1.0.0-rc.1 | 1.0.0-rc.1 | 1.0.0rc1 | Require the exact RC revision to pass the full release matrix and cross-repo gates. A fix advances the RC counter and reruns those gates. |
+| Publish stable | 1.0.0 | 1.0.0 | 1.0.0 | With release authority, validate the exact stable revision and publish Leto before Leto Ops, then promote the verified Python distributions. Verify installed bytes, dependent resolution and Atlas adoption. |
+
+The [Atlas repository qualification record](https://github.com/ryancinsight/atlas/blob/17b0124a7548ad81e817284afc5cb115c1d1bc78/docs/parity/repositories.json)
+requires complete owned host-array semantics and interoperability. The
+local [comparison matrix](docs/completeness/parity_matrix.md) is a seed.
+Track each admitted reference capability through a native implementation,
+a case ID, an independent oracle and an exact-revision result. Coordinate
+scalar and casting policy with Eunomia, quantity contracts with Aequitas,
+memory and lifetime ownership with Mnemosyne/Melinoe, SIMD with Hermes,
+parallelism with Moirai and topology with Themis. Keep higher-level solver,
+tensor/AD and device ownership aligned with Athena, Coeus and Hephaestus.
+Resolve open ownership or admission questions before beta.
 
 <a id="LETO-REGISTRY-SCALAR-PROVIDER"></a>
 ## LETO-REGISTRY-SCALAR-PROVIDER [major]
@@ -34,7 +89,7 @@
 - Hardware remains partial until Hephaestus implements and validates its own
   device kernels; CPU results cannot establish device parity.
 
-# Leto Work Backlog — active patch **0.46.3**, [SpMV finite-range recovery](backlog/leto-spmv-finite-range-20261020.md)
+# Leto Work Backlog — [SpMV finite-range recovery (0.46.3)](backlog/leto-spmv-finite-range-20261020.md)
 
 <a id="LETO-SPARSE-FORMAT-CONSOLIDATION-2026-11-13"></a>
 

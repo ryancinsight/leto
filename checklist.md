@@ -2,16 +2,117 @@
 
 ## Stable release checklist
 
-Basis `e929b7f8cb3e`, representative manifest `leto 0.52.0`. Target 1.0.0. [Backlog item](backlog.md#leto-stable-qualification).
+Review basis: [`beebc302c3e6`](https://github.com/ryancinsight/leto/commit/beebc302c3e6b676860e21c6184bd5ebffbe03c3).
+The [version table](backlog.md#incremental-release-sprints) assigns the
+Rust and Python targets. Check a sprint off once its specific exit and
+applicable common gates have evidence tied to the exact revision.
 
-- [ ] [arch] Review the proposed CSR, CSC and COO storage decision with leto-ops and Prometheus. Inventory constructor, duplicate-entry, borrowed-view, conversion and error contracts before moving either family.
-- [ ] [major] After sign-off, migrate storage, kernels, tests and direct consumers together. Compare dense reconstructions and sparse products, including empty rows, duplicate input and malformed offsets. Keep index-width selection under ADR 0038.
-- [ ] [patch] Re-run array and linalg milestone exits, the registry scalar identity check and the owned NumPy-compatible reference cases. Record measured performance against the former kernels.
-- [ ] [patch] **0.52.1.** Compare sparse construction, iteration and dense reconstruction for equivalent coordinates. Check duplicate-entry handling and invalid offsets at the current public boundaries before choosing the owner. [Source and baseline](gap_audit.md#incremental-release-baseline).
-- [ ] [arch] **0.53.0 proposed after sparse-storage review.** Once the storage decision is accepted, migrate the ops and Prometheus callers together. Compare CSR, CSC and COO conversions and verify borrowed views preserve layout and valid lifetimes.
-- [ ] [major] **1.0.0-beta.1 → 1.0.0-rc.1 → 1.0.0.** Freeze the supported surface at beta. A packaged array consumer performs a sparse product with the agreed duplicate policy and equal dense-reference values. Repeat the applicable exits on the exact RC before stable promotion. Run the [release scope](docs/adr/0037-release-scope-1-0.md) exits and attach reviewed, exact-revision evidence for this member’s [Atlas qualification criteria](https://github.com/ryancinsight/atlas/blob/17b0124a7548ad81e817284afc5cb115c1d1bc78/docs/parity/repositories.json).
+### Sprint exits
 
-Target version: leto and leto-ops 0.52.0.
+- [ ] **Rust 0.52.1 / Python 0.46.2.** Recheck registry versions, hashes and
+      tag sources. Run Rust metadata, locked packages and fresh consumers in
+      a standalone checkout. Check that Leto, Leto Ops and Aequitas resolve
+      one Eunomia identity on typed spacing and scalar probes. Verify
+      [#443](https://github.com/ryancinsight/leto/pull/443) across both sparse
+      public dispatch paths, Complex reductions from [#446](https://github.com/ryancinsight/leto/pull/446)
+      and [#447](https://github.com/ryancinsight/leto/pull/447), and the
+      native-link and wheel checks for the exact Python tree. Measure
+      [#338](https://github.com/ryancinsight/leto/issues/338) against the Atlas
+      ratchet and close its waiver only with matching conformance evidence.
+- [ ] **Leto Ops 0.52.2.** Compare CSR/CSC/COO constructor errors, values,
+      stored counts, canonical traversal, duplicates, explicit zeros and
+      rectangular orientation across both families. Test invalid offsets,
+      empty dimensions and owned/borrowed pivoting. Record a pre-migration
+      allocation, SpMV/SpMM and solver baseline. Record Prometheus and Ops
+      review of ADR 0041.
+- [ ] **Rust 0.53.0.** Ship the accepted sparse design with one canonical
+      storage family. The migrated tests assert dense reconstruction,
+      allocation-free borrowed views and products for the same inputs.
+      Prometheus preserves species-by-reaction orientation against an
+      independent reference. Test the published migration examples.
+- [ ] **Rust 0.53.1.** Check dense and strided layout properties, mutable
+      disjointness, allocation failure and invalid shapes before writes.
+      Test the unsafe parallel reduction path using bounded cases, record
+      both Miri borrow models or a reviewed safety argument for the
+      applicable exclusions, and compare allocation/copy evidence.
+- [ ] **Leto Ops 0.54.0.** Solve a manufactured pivoting-required sparse
+      system of order greater than 2,048 under a derived backward-error
+      bound. Check factor permutations and fill, singular/error behavior,
+      workspace reuse and heap allocation scaling. Compare with dense
+      partial pivoting at overlapping sizes, exact Electra MNA fixtures and
+      CFDrs's direct-after-GMRES case. Dispatch and peak allocation evidence
+      must establish that the large case stays sparse.
+- [ ] **Leto Ops 0.54.1.** Verify landed threshold coverage from
+      [#448](https://github.com/ryancinsight/leto/pull/448) and reconcile the
+      symmetric QR slice from [#450](https://github.com/ryancinsight/leto/pull/450).
+      Record F16/Bf16 and larger-order coverage per site for QR, Schur and
+      SVD. For a vacuous bound, verify the derivation and run an independent
+      a-posteriori certificate. Retain existing tolerance contracts and
+      verify Hermitian convergence and residuals on the consumer Gram case.
+- [ ] **Leto 0.54.0 / Leto Ops 0.55.0.** Decide ADR 0038 using checked index
+      boundary tests, `u32`/`u64` value equivalence and same-host CSR/CSC SpMV
+      confidence intervals at the documented sizes. If approved, verify all
+      caller migrations. If overturned, tie the unchanged representation
+      to the measured decision and advance only affected packages.
+- [ ] **Leto 0.55.0 / Leto Ops 0.56.0 / Python 0.47.0.** Record every owned
+      array and numerical reference case, including admitted nonnumeric,
+      structured and masked semantics. Cover promotion/casting, NaN and
+      signed-zero behavior, negative and zero strides, empty/rank-zero inputs,
+      shape failures and copy/borrow behavior. Run the supported NumPy/SciPy
+      fixtures on installed wheels and verify exception types and mutation
+      on failed calls.
+- [ ] **Leto 0.56.0 / Leto Ops 0.57.0 / Python 0.48.0.** Confirm array
+      conversion and protocol ownership against Atlas, then verify the
+      admitted copy/lifetime, alias, dispatch precedence, fallback and
+      exception contracts with real consumers. Run Apollo's FFT layout-copy
+      and Coeus's tensor substrate fixtures. Confirm Electra, CFDrs,
+      Prometheus and the Atlas integration build against the released graph.
+- [ ] **Leto 0.56.1 / Leto Ops 0.57.1 / Python 0.48.1.** Resolve or assign
+      each open correctness item, with a blocker for every unresolved in-scope
+      one. Verify quiet-host timing, allocation and peak-memory comparisons
+      for dense and strided kernels, sparse products and factorization.
+      Record measured limits, compare with the committed ratchets and require
+      an accepted disposition for any regression. Reconcile the legacy board
+      and the release receipts and pass the board lint.
+- [ ] **Rust 1.0.0-beta.1 / Python 1.0.0b1.** Sign off the public API,
+      feature, MSRV, NumPy and platform contracts and upgrade guide. Rehearse
+      the coordinated Rust artifacts from the exact tree, including
+      prerelease dependency resolution. Keep Cargo as the version source
+      and verify that maturin maps `1.0.0-beta.1` and `1.0.0-rc.1` to the
+      normalized PyPI versions in wheel and sdist metadata.
+- [ ] **Rust 1.0.0-rc.1 / Python 1.0.0rc1.** Pass the full release matrix,
+      SemVer and independent qualification review. Record package digests,
+      provenance and downstream verification against the candidate. Repeat
+      for each later RC.
+- [ ] **1.0.0.** Get release approval, repeat the gates on the tagged stable
+      revision, and publish Rust packages in provider order. Verify the
+      index and exact archive bytes, the installed PyPI version and artifact
+      hashes, and cold downstream installs before advancing Atlas's pin.
+
+### Common verification gates
+
+- [ ] At every sprint, record the commit, package and feature versions,
+      provider sources, linked work items, commands, results and any blockers.
+      Record completed work as evidence in the associated backlog item.
+- [ ] Run the applicable [milestone commands](backlog/milestones.md) and
+      the repository CI. Include formatting, warning-denied Clippy, locked
+      tests, doctests and rustdoc. Exercise Rust default and all-feature
+      builds, and the `leto` core-only and alloc-only feature configurations.
+      Run the repository's native link and applicable safety checks. Include
+      platform, property, fuzz, differential and performance evidence applicable
+      to the changed surface. An unavailable check remains open.
+- [ ] For Rust release candidates, verify the SemVer verdict against the
+      published baseline. Use standalone locked package validation and clean
+      registry-only consumer resolution, including any joint prerelease
+      edges. Link the two Rust manifests and the lockfile to the exact
+      dependency cohort. Publish upstream requirements before dependents.
+- [ ] For Python release candidates, preserve native-test linkage and
+      extension-wheel linkage on their respective paths. Use the declared
+      Linux, Windows and universal macOS CPython 3.9–3.13 matrix, or an
+      explicitly reviewed support change before beta. Install each artifact
+      in a fresh environment, verify its distribution/import identity,
+      and run its applicable NumPy/SciPy tests. Check the sdist and exact
+      wheel provenance and hashes with the pinned release workflow.
 
 ## LETO-AEQUITAS-050 [major]
 
