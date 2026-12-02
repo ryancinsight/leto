@@ -5,7 +5,7 @@
 - basis: [`beebc302c3e6`](https://github.com/ryancinsight/leto/commit/beebc302c3e6b676860e21c6184bd5ebffbe03c3), reviewed 2026-12-02
 - outcome: qualify the stable Rust array and numerical surfaces under [ADR 0037](docs/adr/0037-release-scope-1-0.md), and the independently versioned Python bindings through PyPI. Record each owned Atlas contract and its evidence before advancing the matching release.
 - acceptance: each version exits through the [stable release checklist](checklist.md#stable-release-checklist) and the standing [milestone exits](backlog/milestones.md). Run final gates on the tagged source and confirm registry receipts and clean downstream installs.
-- next step: qualify the 0.52.1 Rust candidates and Python 0.46.2. Capture sparse representation and solver baselines before changing either.
+- next step: qualify the 0.52.1 Rust candidates and Python 0.46.2. Continue through the current patch series before starting either sparse migration or Python API expansion.
 
 ### Current package baseline
 
@@ -22,31 +22,55 @@ historical numerical findings and the Python release receipt.
 
 ### Incremental release sprints
 
-Use the last qualified sprint as the entry point for the next. In `vX.Y.Z`,
-`Z` advances for a compatible fix in the affected package, `Y` advances and
-resets `Z` for an additive capability or a reviewed pre-1.0 breaking change,
-and `X` advances to 1 with both lower fields reset at the stable release.
-The columns show candidate package versions. An em dash records a sprint
-with no planned version bump for that package. An evidence-only sprint can
-close at the current version. Intermediate patches increment one at a time
-and use the same checklist. Python follows its own sequence until the final
-cohort. The table shows normalized distribution versions for Python prereleases. These are sprint targets, with promotion contingent on the exits.
+`X` is the major, `Y` the minor and `Z` the patch in `vX.Y.Z`. Each
+active minor has individually scoped sprints from `.0` through `.9`. If
+a release gate still needs work, schedule `.10`, `.11` and further patches in
+order. New minors start at `.0` after the preceding series passes its exit.
+Use the minor's `.0` for new public capability or a reviewed pre-1.0 API
+change. Use patches for compatible implementation work, fixes, measurement
+and qualification. A patch sprint may qualify an existing version or close
+with an evidence-only decision. Publish only candidates with a releasable
+change, using the next available patch number. Record the actual release
+beside the planned checkpoint if it differs.
 
-| Sprint | `leto` | `leto-ops` | `leto-python` | Deliverable and dependency |
-| --- | --- | --- | --- | --- |
-| Verify current release candidates | 0.52.1 | 0.52.1 | 0.46.2 | Run in a standalone checkout with the reviewed provider graph. Reconcile GitHub releases, registry bytes and checklist claims. Verify typed Aequitas and Eunomia identity, the merged sparse-LU handoff and Complex min/max fixes, and the current wheel and native-link gates. Reproduce Atlas conformance at the candidate for [#338](https://github.com/ryancinsight/leto/issues/338). |
-| Qualify sparse behavior before migration | — | 0.52.2 | — | Pin owned and borrowed pivot-dispatch regressions, constructor semantics and sparse allocation baselines. Review the representation inventory with Prometheus and Ops to resolve [ADR 0041](docs/adr/0041-canonical-sparse-storage.md). |
-| Consolidate sparse storage | 0.53.0 | 0.53.0 | — | After ADR 0041 approval, migrate CSR, CSC and COO storage, borrowed views, kernel callers and Prometheus in dependency order. Port both test suites and publish migration guidance for changes to names, constructors and duplicate handling. |
-| Harden views and buffer safety | 0.53.1 | 0.53.1 | — | Qualify aliased layouts, reversed/broadcast/empty strides and mutable disjointness. Widen the bounded Miri cases to cover the parallel reduction output or attach the reviewed safety evidence for configurations Miri cannot execute. Measure allocation and strided copy against the pre-migration baseline. |
-| Keep pivoted sparse LU sparse | — | 0.54.0 | — | After storage consolidation, deliver [LETO-SPARSE-DIRECT-1](#LETO-SPARSE-DIRECT-1). Validate sparse partial pivoting, permutation/fill correctness and bounded memory above the existing order limit with Electra and CFDrs fixtures. |
-| Qualify low-precision and dense numerics | — | 0.54.1 | — | Reconcile [#450](https://github.com/ryancinsight/leto/pull/450) before extending the oracle. Finish the symmetric and pivoted QR, Schur and SVD coverage record. Resolve informative error certificates, range/convergence failures and any supported-domain failures before promotion. |
-| Decide and qualify sparse index widths | 0.54.0 | 0.55.0 | — | Use canonical formats and the pivot/fill baseline to decide [ADR 0038](docs/adr/0038-csr-index-width.md). If approved, ship checked widths together with callers. If measurement overturns the proposal, record the decision and retain the current representation. |
-| Close owned array and numerical parity gaps | 0.55.0 | 0.56.0 | 0.47.0 | Qualify the owned create/layout/index/join and elementwise/reduce/sort/stats/mask/polynomial contracts, plus array dtype handling. Use the provider-backed descriptors for admitted nonnumeric, structured and masked forms. Qualify Python dtype, rank, stride, exception and output semantics against independent fixtures. |
-| Close interoperability and downstream gates | 0.56.0 | 0.57.0 | 0.48.0 | Use the Atlas ledger to implement and verify admitted array, dispatch and native-boundary behavior at its assigned owner. Compile consumers against released upstreams and complete public API audits, migration guides and the platform support matrix. |
-| Stabilize the pre-1.0 cohort | 0.56.1 | 0.57.1 | 0.48.1 | Close remaining compatible defects and reference/performance evidence on the last 0.x line. Reconcile the board with [#451](https://github.com/ryancinsight/leto/pull/451), delivered commits and registry receipts. Submit the exact-source qualification record for independent review. |
-| Freeze the API and build beta | 1.0.0-beta.1 | 1.0.0-beta.1 | 1.0.0b1 | Freeze declared symbols, feature and platform support, documented error and ownership contracts and migration guidance. Rehearse exact-version packaging, Python prerelease normalization and fresh consumer installs. |
-| Qualify the release candidate | 1.0.0-rc.1 | 1.0.0-rc.1 | 1.0.0rc1 | Require the exact RC revision to pass the full release matrix and cross-repo gates. A fix advances the RC counter and reruns those gates. |
-| Publish stable | 1.0.0 | 1.0.0 | 1.0.0 | With release authority, validate the exact stable revision and publish Leto before Leto Ops, then promote the verified Python distributions. Verify installed bytes, dependent resolution and Atlas adoption. |
+The current Rust `0.52` line and Python `0.46` line start from the existing
+history. Python is a separate PyPI distribution through `0.48.x`. The
+three packages converge at the stable `1.0.0` cohort. The
+[patch-level checklist](checklist.md#patch-sprint-checklist) holds the work
+and acceptance evidence for each version.
+
+| Minor series | Primary outcome | Dependency and exit |
+| --- | --- | --- |
+| [Leto and Leto Ops 0.52.x](checklist.md#rust-052x--baselines-and-sparse-contracts) | Qualify the current provider graph and existing behavior. | Reconcile release receipts, exact-head regressions and Atlas conformance. Inventory both sparse families and review ADR 0041. |
+| [Leto and Leto Ops 0.53.x](checklist.md#rust-053x--canonical-sparse-storage-and-layout) | Move CSR/CSC/COO storage and views to the accepted canonical boundary. Then harden conversions, ownership and allocation. | ADR 0041 and downstream reviews precede migration. Exit with both original test suites, consumer migration and view/product allocation evidence. |
+| [Leto Ops 0.54.x](checklist.md#leto-ops-054x--sparse-pivoting-and-factorization) | Ship sparse partial pivoting. Harden factor reuse, errors, fill, numerical range and low-precision factorization evidence. | Canonical storage precedes the pivoted path. Exit with a pivot-required case above order 2,048, independent backward error, factor/route evidence and memory measurements. |
+| [Leto 0.54.x and Leto Ops 0.55.x](checklist.md#leto-054x--leto-ops-055x--index-width-and-sparse-scaling) | Decide and qualify checked sparse index widths and sparse kernel scaling. | Measure the accepted sparse solver first. ADR 0038 governs the migration and the overturning criteria. Record an evidence-only exit if the proposal is overturned. |
+| [Leto 0.55.x and Leto Ops 0.56.x](checklist.md#leto-055x--leto-ops-056x--host-array-and-numerical-parity) | Close admitted host-array and numerical semantics, including nonnumeric, structured and masked cases. | Use Eunomia's descriptor, promotion and cast policy. Map each admitted capability to a test and close the declared host parity denominator. |
+| [Leto 0.56.x and Leto Ops 0.57.x](checklist.md#leto-056x--leto-ops-057x--interop-and-rust-release-qualification) | Verify interoperability, downstream adoption and the Rust release matrix. | Owned host behavior precedes dispatch, lifetime and admitted native interfaces. Freeze only after downstream builds against released packages and Atlas signs off on the qualification record. |
+| [Python 0.46.x](checklist.md#python-046x--current-wheel-and-binding-contract) | Qualify the existing wheels and observable binding behavior. | Match manifest, tag and registry receipts. Prove native and extension linkage, a cold install and the real NumPy/wheel coverage matrix. |
+| [Python 0.47.x](checklist.md#python-047x--numpy-shape-dtype-and-numerical-behavior) | Close admitted rank, layout, dtype and numerical behavior through the Rust substrate. | Use qualified Rust layout and scalar behavior. Exit with installed-wheel differentials and documented copy and exception semantics. |
+| [Python 0.48.x](checklist.md#python-048x--python-interop-and-release-qualification) | Qualify admitted Python protocols, release artifacts and compatibility. | Depends on the Rust interop and provider ownership decisions. Complete the PyPI candidate and freeze the supported Python ABI and NumPy matrix. |
+| [Beta, RC and stable](checklist.md#major-release-sprints) | Qualify and publish the 1.0.0 cohort. | Require exact-source evidence. Publish Rust upstreams before dependents, then verify Python and cold downstream resolution before moving the Atlas pin. |
+
+### Source review and implementation order
+
+| Finding | Consequence for the sprint plan |
+| --- | --- |
+| Core `CsrArray::from_coo` consumes sorted triplets and stores each entry. Ops COO compression uses an unstable key sort, sums equal coordinates and drops zero sums. The core duplicate-policy helper also exposes keep-last behavior. Ops raw CSR construction shares validation with borrowed views. | Freeze value, count, accumulation order and ownership semantics separately for every constructor. Use order-sensitive duplicate cancellation and an asymmetric rectangular matrix to distinguish conversion from transposition. Move validation once under ADR 0041. [Core conversion](crates/leto/src/infrastructure/sparse/convert.rs) · [Ops assembly](crates/leto-ops/src/application/sparse/coo.rs) |
+| Sparse LU routes a required swap to dense factorization after the merged correctness repair. That is observable in the owned and borrowed dispatch paths. The local source already has the split sparse test modules linked to the still-open oversized-file finding. | Recheck the Atlas ratchet on the exact candidate before withdrawing the waiver. Test the handoff now, then separately prove native pivoting, factor reuse, failure classification and sparse memory scaling. [#338](https://github.com/ryancinsight/leto/issues/338) · [#443](https://github.com/ryancinsight/leto/pull/443) · [Solver](crates/leto-ops/src/application/sparse/lu_sparse/solver.rs) |
+| The low-precision threshold test landed. The symmetric QR tally proposal reports zero of seven Bf16 cases with informative residual and orthogonality bounds. Pivoted QR and larger-order evidence are separate work. | Record per-site coverage for F16, Bf16, f32 and f64; require an independent a-posteriori check for a vacuous case. Preserve tolerance, convergence and error-unit contracts. [#448](https://github.com/ryancinsight/leto/pull/448) · [#450](https://github.com/ryancinsight/leto/pull/450) |
+| The Python bridge currently requires C-contiguous arrays at its borrowed input boundary. `sum_dyn` dispatches f32 ranks 1–6. The wheel workflow runs `test_wheel_contract.py`; the broader NumPy/SciPy differential suite is separate. | Test current rejection and numerical guarantees in 0.46.x. Add a regression for shapes `(0, 2, 3) @ (1, 3, 4)`. NumPy 2.4.5 returns `(0, 2, 4)`. The current wrapper sizes the output to one batch and the Rust shape check rejects the zero-batch operand in that path. Qualify any support expansion in 0.47.0 or 0.48.0, then exercise it on installed wheels. Build a valid lifetime/borrow contract before exposing generalized strided or protocol inputs. [Bridge](crates/leto-python/src/numpy_bridge.rs) · [Bindings](crates/leto-python/src/elementwise.rs) · [Wheel workflow](.github/workflows/python-release.yml) |
+| Minimal-feature CI uses `--no-default-features` and core still exposes std-backed code. The public feature and platform durability claims need a dedicated audit. | Test the actual minimal and alloc feature profiles. Qualify any freestanding/no-std promise on a real target before documenting it as supported. [CI](.github/workflows/ci.yml) · [Core manifest](crates/leto/Cargo.toml) |
+
+### Provider and consumer dependencies
+
+| Dependency or consumer | Contract and required evidence | Earliest qualification |
+| --- | --- | --- |
+| Eunomia, Aequitas, Mnemosyne, Melinoe, Hermes, Moirai and Themis | Resolve one coherent type and allocator graph from published sources. Exercise typed spacing and storage, SIMD/scalar equivalence, serial/parallel results and topology fallback. | Rust 0.52.x for graph and baseline; later sprints for affected surfaces |
+| Prometheus | It builds species-by-reaction CSC through COO. Preserve ascending species per reaction, `νr` and mass balance `νᵀM` for a rectangular case. | Rust 0.53.x |
+| Athena, CFDrs and Electra | Athena's direct tier uses `SparseLuSolver`. CFDrs exports a CSR alias and needs a direct path after GMRES. Electra supplied the row-pivot false-singularity case. Rebuild each caller and compare a manufactured residual or exact MNA reference as applicable. | Rust 0.53.x for storage and Rust Ops 0.54.x for solver routing |
+| Apollo and Coeus | Apollo's FFT/layout path needs correct strided gather/scatter and bounded warmed allocations. Coeus consumes broadcast, reshape and permutation through Leto's layout contract. Run consumer-owned round trips and compare copy and allocation behavior. | Rust 0.53.x for core layouts and 0.56.x/0.57.x for release |
+| Atlas parity and integration | Reconcile the feature, symbol and case inventory against the active Atlas ownership map. Each owned case requires a first-party implementation, an independent oracle and an exact-revision result. Review relative provider release order and prove the final gitlink against the released graph. | Define baseline in 0.52.x; qualify by Rust 0.56.x/0.57.x and 1.0.0 |
 
 The [Atlas repository qualification record](https://github.com/ryancinsight/atlas/blob/17b0124a7548ad81e817284afc5cb115c1d1bc78/docs/parity/repositories.json)
 requires complete owned host-array semantics and interoperability. The
