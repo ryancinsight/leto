@@ -1,7 +1,4 @@
-//! Zero-copy format conversions between sparse matrix formats.
-//!
-//! This module provides efficient conversion functions between different sparse formats,
-//! minimizing data copying where possible.
+//! Owned sparse format conversions and duplicate handling.
 
 use crate::infrastructure::sparse::coo::CooArray;
 use crate::infrastructure::sparse::csc::CscArray;
@@ -40,56 +37,43 @@ pub fn csc_to_csr_transpose<T: NumericElement>(csc: &CscArray<T>) -> CsrArray<T>
     CsrArray::from_coo(coo)
 }
 
-/// Converts COO to CSR with duplicate handling.
+/// Converts COO to CSR, combining entries with the same coordinate.
 ///
-/// Takes ownership of `coo`: the triplets are sorted in place and (when
-/// `sum_duplicates` is set) compacted in place before the CSR is built from
-/// them, so no second triplet copy is held. Callers holding a borrowed COO
-/// keep paying the one `clone` that ownership transfer requires
-/// (`coo.to_csr()` and `sparse_lu`'s symbolic path included) — the clone is
-/// the price of a by-value API on borrowed data, not of this conversion.
+/// If `sum_duplicates` is true, each group's values are added in insertion
+/// order. Otherwise the last value wins. Either mode omits an exact zero
+/// result, including when the last value is zero.
 ///
-/// Zero-valued summed duplicates are dropped during compaction, so the
-/// returned CSR holds exactly its nonzero count.
+/// Sorting is stable. Equal coordinates are then compacted in a single pass
+/// before the final CSR buffers are built.
 pub fn coo_to_csr_with_duplicates<T: NumericElement>(
-    mut coo: CooArray<T>,
+    coo: CooArray<T>,
     sum_duplicates: bool,
 ) -> CsrArray<T> {
-    coo.sort_by_row_column();
+    let (nrows, ncols) = (coo.nrows(), coo.ncols());
+    let mut entries = coo.sorted_row_entries();
+    drop(coo);
 
-    let mut compact = CooArray::with_capacity(coo.nrows(), coo.ncols(), coo.nnz());
-    let mut pending: Option<(usize, usize, T)> = None;
-
-    for (row, col, value) in coo.entries() {
-        match pending.as_mut() {
-            Some((pending_row, pending_col, pending_value))
-                if *pending_row == row && *pending_col == col =>
-            {
-                *pending_value = if sum_duplicates {
-                    *pending_value + *value
-                } else {
-                    *value
-                };
-            }
-            Some(_) => {
-                let (pending_row, pending_col, pending_value) = pending
-                    .replace((row, col, *value))
-                    .expect("invariant: match arm proves the pending entry exists");
-                if !sum_duplicates || pending_value != T::ZERO {
-                    compact.add(pending_row, pending_col, pending_value);
-                }
-            }
-            None => pending = Some((row, col, *value)),
-        }
+    if sum_duplicates {
+        coalesce(&mut entries, |retained, next| retained + next);
+    } else {
+        coalesce(&mut entries, |_, next| next);
     }
 
-    if let Some((row, col, value)) = pending {
-        if !sum_duplicates || value != T::ZERO {
-            compact.add(row, col, value);
-        }
-    }
+    entries.retain(|&(_, _, value)| value != T::ZERO);
+    CsrArray::from_row_entries(nrows, ncols, entries)
+}
 
-    CsrArray::from_coo(compact)
+fn coalesce<T: NumericElement>(entries: &mut Vec<(usize, usize, T)>, combine: impl Fn(T, T) -> T) {
+    // The first argument to dedup_by is the later entry, which is removed
+    // when this callback returns true.
+    entries.dedup_by(|entry, retained| {
+        if (entry.0, entry.1) == (retained.0, retained.1) {
+            retained.2 = combine(retained.2, entry.2);
+            true
+        } else {
+            false
+        }
+    });
 }
 
 #[cfg(test)]
@@ -110,6 +94,38 @@ mod duplicate_contract {
         assert_eq!(kept.nnz(), 2);
         assert_eq!(kept.get(0, 0), Some(2.0));
         assert_eq!(kept.get(1, 1), Some(-3.0));
+    }
+
+    #[test]
+    fn duplicate_policies_preserve_input_order_and_omit_exact_zero() {
+        let coo = CooArray::from_triplets(
+            6,
+            5,
+            [
+                (4, 1, 1e16_f64),
+                (2, 3, 1e16),
+                (1, 2, 7.0),
+                (4, 1, 1.0),
+                (2, 3, -1e16),
+                (4, 1, -1e16),
+                (2, 3, 3.0),
+                (1, 2, -0.0),
+            ],
+        );
+
+        let summed = coo_to_csr_with_duplicates(coo.clone(), true);
+        assert_eq!(summed.nnz(), 2);
+        assert_eq!(summed.get(4, 1), None);
+        assert_eq!(summed.get(2, 3), Some(3.0));
+        assert_eq!(summed.get(1, 2), Some(7.0));
+
+        let last = coo_to_csr_with_duplicates(coo, false);
+        assert_eq!((last.nrows(), last.ncols(), last.nnz()), (6, 5, 2));
+        assert_eq!(last.get(1, 2), None);
+        assert_eq!(last.get(2, 3), Some(3.0));
+        assert_eq!(last.get(4, 1), Some(-1e16));
+        assert_eq!(last.row_entries(0).count(), 0);
+        assert_eq!(last.row_entries(5).count(), 0);
     }
 }
 
