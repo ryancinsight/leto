@@ -194,6 +194,7 @@ fn accessors_round_trip_the_constructed_parts() {
     assert_eq!(layout.offset(), 5);
 }
 
+#[cfg(feature = "serde")]
 #[test]
 fn deserialization_routes_through_validation() {
     // Deserialization is construction: a hostile payload must not mint a

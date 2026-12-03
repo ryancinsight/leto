@@ -32,7 +32,7 @@ parallel = []
 # mnemosyne integration
 mnemosyne-alloc = ["dep:mnemosyne", "alloc"]
 mnemosyne-memory = ["mnemosyne-alloc"]
-serde = ["dep:serde"]
+serde = ["dep:serde", "serde/alloc"]
 
 [dev-dependencies]
 proptest = { workspace = true }

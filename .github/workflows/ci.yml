@@ -135,7 +135,10 @@ jobs:
         run: cargo fmt --all -- --check
 
       - name: Check minimal features
-        run: cargo check --locked -p leto -p leto-ops --no-default-features
+        run: |
+          cargo check --locked -p leto --no-default-features
+          cargo check --locked -p leto --no-default-features --features serde
+          cargo check --locked -p leto -p leto-ops --no-default-features
 
       - name: Lint all affected targets
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
