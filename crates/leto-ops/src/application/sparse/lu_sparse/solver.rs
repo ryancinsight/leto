@@ -1,14 +1,16 @@
 //! [`SparseLuSolver`]'s dense/sparse dispatch and solve/factor methods.
 
 use super::owned::{OwnedLuRepr, OwnedNumericLu};
-use super::types::SparseLuSolver;
+use super::types::{OrderingStrategy, SparseLuSolver};
 use crate::application::linalg::lu::lu_decompose;
 use crate::application::sparse::csc::CscMatrix;
 use crate::application::sparse::csr::CsrMatrix;
 use crate::application::sparse::lu_numeric::factor_numeric;
-use crate::application::sparse::lu_symbolic::{factor_symbolic_with_ordering, SymbolicLu};
+use crate::application::sparse::lu_symbolic::{
+    amd_symbolic_input, apply_symmetric_perm, factor_symbolic, SymbolicLu,
+};
 use crate::domain::real::RealScalar;
-use leto::{Array1, ArrayView1, LetoError, Result};
+use leto::{Array1, ArrayView1, Layout, LetoError, Result};
 
 impl SparseLuSolver {
     /// Returns `true` if the solver will attempt a direct solve for this `size`.
@@ -89,33 +91,9 @@ impl SparseLuSolver {
         rhs: &ArrayView1<'_, T>,
     ) -> Result<Array1<T>> {
         let csc = CscMatrix::from_csr(&matrix.as_view());
-        let symbolic: SymbolicLu = factor_symbolic_with_ordering(&csc, self.ordering);
-        // The numeric phase must operate on the same matrix the symbolic
-        // was built for. For AMD that matrix is `A_perm = A[perm, perm]`,
-        // so we reapply the permutation here when applicable.
-        let factor_input = match &symbolic.amd_col_perm {
-            Some(perm) => {
-                let n = symbolic.n();
-                debug_assert_eq!(perm.len(), n);
-                let mut inv = vec![0usize; n];
-                for (slot, &orig) in perm.iter().enumerate() {
-                    inv[orig] = slot;
-                }
-                // Scatter A's nonzeros into permuted CSC.
-                let src_col_ptr = csc.col_ptr();
-                let src_row_indices = csc.row_indices();
-                let src_values = csc.values();
-                // Build a COO intermediate and dedupe via to_csc.
-                let mut coo = crate::application::sparse::CooMatrix::new(n, n);
-                for j in 0..n {
-                    for p in src_col_ptr[j]..src_col_ptr[j + 1] {
-                        let i = src_row_indices[p];
-                        coo.push(inv[i], inv[j], src_values[p]);
-                    }
-                }
-                coo.to_csc()
-            }
-            None => csc,
+        let (symbolic, factor_input) = match self.ordering {
+            OrderingStrategy::Natural => (factor_symbolic(&csc), csc),
+            OrderingStrategy::AmdApproxMinDegree => amd_symbolic_input(&csc),
         };
         match factor_numeric(&factor_input, &symbolic, self.pivot_tolerance) {
             Ok(lu) => lu.solve(rhs),
@@ -151,11 +129,9 @@ impl SparseLuSolver {
     ///
     /// # Dispatch
     ///
-    ///- Matrices with `n ≤ self.small_switch` or `nnz/n² ≥
-    ///  self.density_threshold` are routed through the dense partial-
-    ///  pivoting LU path (the Atlas SSOT dense LU)._All other inputs are
-    ///  routed through the real sparse LU path (CSC-based symbolic + numeric
-    ///  factorization with partial pivoting; see ADR 0031)._
+    /// Matrices with `n ≤ self.small_switch` or `nnz/n² ≥ self.density_threshold`
+    /// use dense partial-pivoting LU. Other inputs start with CSC symbolic and
+    /// numeric factorization, with a dense retry if a row swap is required.
     ///
     /// # Errors
     ///
@@ -182,10 +158,9 @@ impl SparseLuSolver {
     /// - `matrix` is singular to the working precision of `T`
     pub fn solve<T: RealScalar>(&self, matrix: &CsrMatrix<T>, rhs: &[T]) -> Result<Vec<T>> {
         let n = self.validate(matrix, rhs.len())?;
-        let rhs_array = Array1::from_shape_vec([n], rhs.to_vec())
-            .expect("rhs length verified equal to n above");
-        let x = self.solve_with_dispatch(n, matrix, &rhs_array.view())?;
-        Ok(x.iter().copied().collect())
+        let rhs = ArrayView1::try_new(Layout::c_contiguous([n])?, rhs)?;
+        self.solve_with_dispatch(n, matrix, &rhs)
+            .map(Array1::into_vec)
     }
 
     /// Factor `matrix` once for repeated solves, reusing a precomputed
@@ -251,18 +226,10 @@ impl SparseLuSolver {
         // strategy, the numeric phase must operate on the same
         // permuted matrix. Otherwise we fall back to the natural input.
         let csc = CscMatrix::from_csr(&matrix.as_view());
-        let (factor_input, col_perm_owned): (CscMatrix<T>, Vec<usize>) =
-            match &symbolic.amd_col_perm {
-                Some(perm) => {
-                    let permuted =
-                        crate::application::sparse::lu_symbolic::apply_symmetric_perm(&csc, perm);
-                    (permuted, perm.clone())
-                }
-                None => {
-                    let identity: Vec<usize> = (0..n).collect();
-                    (csc, identity)
-                }
-            };
+        let factor_input = match &symbolic.amd_col_perm {
+            Some(perm) => apply_symmetric_perm(&csc, perm),
+            None => csc,
+        };
         match factor_numeric(&factor_input, symbolic, self.pivot_tolerance) {
             Ok(lu) => {
                 let (l_values, u_values, row_perm) = lu.into_parts();
@@ -272,7 +239,6 @@ impl SparseLuSolver {
                         l_values,
                         u_values,
                         row_perm,
-                        col_perm: col_perm_owned,
                     },
                 })
             }

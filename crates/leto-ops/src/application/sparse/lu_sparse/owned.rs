@@ -34,12 +34,6 @@ pub(super) enum OwnedLuRepr<T: RealScalar> {
         l_values: Vec<T>,
         u_values: Vec<T>,
         row_perm: Vec<usize>,
-        /// Column-ordering permutation applied during symbolic
-        /// factorization. Length `n`; identity `[0, n)` for natural
-        /// ordering, AMD output for `OrderingStrategy::AmdApproxMinDegree`.
-        /// The triangular solve inverse-permutes the column-order
-        /// solution back to original row order via this vector.
-        col_perm: Vec<usize>,
     },
     Dense(LuDecomposition<T>),
 }
@@ -72,8 +66,7 @@ impl<T: RealScalar> OwnedNumericLu<T> {
                 l_values,
                 u_values,
                 row_perm,
-                col_perm,
-            } => triangular_solve_into(symbolic, l_values, u_values, row_perm, col_perm, rhs, out),
+            } => triangular_solve_into(symbolic, l_values, u_values, row_perm, rhs, out),
             OwnedLuRepr::Dense(lu) => lu.solve_into(rhs, out),
         }
     }

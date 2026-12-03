@@ -476,3 +476,5 @@ fn row_swap_precedes_later_spurious_zero_pivot() {
         Some(want.as_slice())
     );
 }
+
+mod dispatch;

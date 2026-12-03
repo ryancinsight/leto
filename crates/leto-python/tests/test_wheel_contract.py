@@ -59,3 +59,36 @@ def test_elementwise_rejects_wrong_dtype():
     wrong = np.array([[1.0, 2.0]], dtype=np.float64)
     with pytest.raises(TypeError):
         leto.add(wrong, wrong)
+
+
+@pytest.mark.parametrize("left_batch, right_batch", [(0, 1), (1, 0), (0, 0)])
+def test_batched_matmul_broadcasts_empty_batch(left_batch, right_batch):
+    left = np.ones((left_batch, 2, 3), dtype=np.float32)
+    right = np.ones((right_batch, 3, 4), dtype=np.float32)
+
+    result = leto.batched_matmul(left, right)
+
+    assert result.shape == (0, 2, 4)
+    assert result.dtype == np.dtype(np.float32)
+    np.testing.assert_array_equal(result, left @ right)
+
+
+def test_batched_matmul_rejects_incompatible_batches():
+    left = np.ones((2, 2, 3), dtype=np.float32)
+    right = np.ones((3, 3, 4), dtype=np.float32)
+
+    with pytest.raises(ValueError, match=r"Shape mismatch: lhs \[2, 2, 3\], rhs \[3, 3, 4\]"):
+        leto.batched_matmul(left, right)
+
+
+@pytest.mark.parametrize("shape", [(2,), (2, 2), (2, 2, 2), (2, 2, 2, 2), (2,) * 5, (2,) * 6, (2, 0, 3)])
+def test_sum_dyn_keeps_supported_ranks_and_empty_shapes(shape):
+    values = np.arange(np.prod(shape), dtype=np.float32).reshape(shape)
+
+    assert leto.sum_dyn(values) == np.sum(values)
+
+
+@pytest.mark.parametrize("shape", [(), (1,) * 7])
+def test_sum_dyn_keeps_the_existing_rank_errors(shape):
+    with pytest.raises(ValueError, match=f"array rank {len(shape)} exceeds"):
+        leto.sum_dyn(np.ones(shape, dtype=np.float32))
