@@ -303,14 +303,17 @@ pub fn factor_symbolic_with_ordering<T: Scalar>(
 ) -> SymbolicLu {
     match strategy {
         OrderingStrategy::Natural => factor_symbolic(csc),
-        OrderingStrategy::AmdApproxMinDegree => {
-            let perm = amd_order(csc);
-            let permuted_csc = apply_symmetric_perm(csc, &perm);
-            let mut symbolic = factor_symbolic(&permuted_csc);
-            symbolic.amd_col_perm = Some(perm);
-            symbolic
-        }
+        OrderingStrategy::AmdApproxMinDegree => amd_symbolic_input(csc).0,
     }
+}
+
+/// Prepare the symbolic pattern and the same reordered matrix for numeric LU.
+pub(super) fn amd_symbolic_input<T: Scalar>(csc: &CscMatrix<T>) -> (SymbolicLu, CscMatrix<T>) {
+    let perm = amd_order(csc);
+    let permuted = apply_symmetric_perm(csc, &perm);
+    let mut symbolic = factor_symbolic(&permuted);
+    symbolic.amd_col_perm = Some(perm);
+    (symbolic, permuted)
 }
 
 /// Apply a symmetric permutation `A_perm[i, j] = A[perm[i], perm[j]]` and
@@ -339,7 +342,7 @@ pub(super) fn apply_symmetric_perm<T: Scalar>(csc: &CscMatrix<T>, perm: &[usize]
     let row_indices = csc.row_indices();
     let values = csc.values();
 
-    let mut coo = super::CooMatrix::new(n, n);
+    let mut coo = super::CooMatrix::with_capacity(n, n, csc.nnz());
     for j in 0..n {
         for p in col_ptr[j]..col_ptr[j + 1] {
             let i = row_indices[p];
