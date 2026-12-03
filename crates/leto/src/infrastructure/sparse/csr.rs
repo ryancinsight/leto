@@ -53,23 +53,34 @@ impl<T: NumericElement> CsrArray<T> {
     ///
     /// The COO matrix must be sorted by row, then column.
     pub fn from_coo(coo: CooArray<T>) -> Self {
-        let nrows = coo.nrows();
-        let ncols = coo.ncols();
-        let nnz = coo.nnz();
+        Self::from_row_entries(
+            coo.nrows(),
+            coo.ncols(),
+            coo.entries().map(|(row, col, &value)| (row, col, value)),
+        )
+    }
 
+    /// Build the compressed buffers from triplets ordered by row, then column.
+    pub(super) fn from_row_entries(
+        nrows: usize,
+        ncols: usize,
+        entries: impl IntoIterator<Item = (usize, usize, T)>,
+    ) -> Self {
+        let entries = entries.into_iter();
+        let nnz = entries.size_hint().0;
         let mut data = Vec::with_capacity(nnz);
         let mut col_indices = Vec::with_capacity(nnz);
         let mut row_ptr = vec![0usize; nrows + 1];
 
         let mut current_row = 0;
-        for (row, col, value) in coo.entries() {
+        for (row, col, value) in entries {
             // Update row pointers for skipped rows
             while current_row < row {
                 current_row += 1;
                 row_ptr[current_row] = data.len();
             }
 
-            data.push(*value);
+            data.push(value);
             col_indices.push(col);
         }
 
