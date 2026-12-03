@@ -1,3 +1,7 @@
+# Leto backlog
+
+[Atlas v1 dependency backlog and release checklist](docs/atlas-v1-handoffs.md)
+
 <a id="leto-stable-qualification"></a>
 ## LETO-STABLE-QUALIFICATION — leto stable-release qualification [patch] — todo
 - priority: verification; milestone: M-array-core; basis: `e929b7f8cb3e`.

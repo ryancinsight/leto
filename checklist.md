@@ -1,5 +1,8 @@
 # Leto Development Checklist
 
+[Atlas v1 dependency backlog and release checklist](docs/atlas-v1-handoffs.md)
+
+
 ## Stable release checklist
 
 Basis `e929b7f8cb3e`, representative manifest `leto 0.52.0`. Target 1.0.0. [Backlog item](backlog.md#leto-stable-qualification).
