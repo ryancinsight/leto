@@ -3,38 +3,17 @@
 use crate::infrastructure::sparse::coo::CooArray;
 use crate::infrastructure::sparse::csc::CscArray;
 use crate::infrastructure::sparse::csr::CsrArray;
-use crate::infrastructure::sparse::traits::{SparseStorage, SparseStorageMut};
+use crate::infrastructure::sparse::traits::SparseStorage;
 use eunomia::NumericElement;
 
-/// Converts a CSR matrix to CSC format (transpose operation).
-///
-/// This is a true transpose operation, not just a format conversion.
+/// Return the transpose of a CSR matrix in CSC format.
 pub fn csr_to_csc_transpose<T: NumericElement>(csr: &CsrArray<T>) -> CscArray<T> {
-    let mut coo = CooArray::with_capacity(csr.ncols(), csr.nrows(), csr.nnz());
-
-    for row in 0..csr.nrows() {
-        for (col, value) in csr.row_entries(row) {
-            coo.add(col, row, *value);
-        }
-    }
-
-    CscArray::from_coo(coo)
+    csr.to_csc()
 }
 
-/// Converts a CSC matrix to CSR format (transpose operation).
-///
-/// This is a true transpose operation, not just a format conversion.
+/// Return the transpose of a CSC matrix in CSR format.
 pub fn csc_to_csr_transpose<T: NumericElement>(csc: &CscArray<T>) -> CsrArray<T> {
-    let mut coo = CooArray::with_capacity(csc.ncols(), csc.nrows(), csc.nnz());
-
-    for col in 0..csc.ncols() {
-        for (row, value) in csc.col_entries(col) {
-            coo.add(col, row, *value);
-        }
-    }
-
-    coo.sort_by_row_column();
-    CsrArray::from_coo(coo)
+    csc.to_csr()
 }
 
 /// Converts COO to CSR, combining entries with the same coordinate.
