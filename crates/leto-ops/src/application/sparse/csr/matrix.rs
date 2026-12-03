@@ -1,3 +1,4 @@
+use super::super::compressed::regroup_csr;
 use super::structure::validate_csr_parts;
 use super::views::{CsrRow, CsrView};
 use crate::domain::real::RealScalar;
@@ -359,30 +360,7 @@ impl<T: Scalar> CsrMatrix<T> {
     /// CSR invariant.
     #[must_use = "transpose returns the transposed sparse matrix"]
     pub fn transpose(&self) -> Self {
-        let mut row_counts = vec![0usize; self.ncols];
-        for &col in &self.col_indices {
-            row_counts[col] += 1;
-        }
-
-        let mut row_ptr = Vec::with_capacity(self.ncols + 1);
-        row_ptr.push(0);
-        for count in row_counts {
-            row_ptr.push(row_ptr.last().copied().expect("row_ptr has seed") + count);
-        }
-
-        let mut next = row_ptr[..self.ncols].to_vec();
-        let mut values = vec![T::ZERO; self.values.len()];
-        let mut col_indices = vec![0usize; self.col_indices.len()];
-
-        for source_row in 0..self.nrows {
-            for source_index in self.row_ptr[source_row]..self.row_ptr[source_row + 1] {
-                let transposed_row = self.col_indices[source_index];
-                let target_index = next[transposed_row];
-                values[target_index] = self.values[source_index];
-                col_indices[target_index] = source_row;
-                next[transposed_row] += 1;
-            }
-        }
+        let (values, col_indices, row_ptr) = regroup_csr(&self.as_view());
 
         Self {
             values,

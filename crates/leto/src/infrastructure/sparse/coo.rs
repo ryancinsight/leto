@@ -70,26 +70,14 @@ impl<T: NumericElement> CooArray<T> {
     where
         I: IntoIterator<Item = (usize, usize, T)>,
     {
-        let triplets: Vec<_> = triplets.into_iter().collect();
-        let capacity = triplets.len();
-
-        let mut row_indices = Vec::with_capacity(capacity);
-        let mut col_indices = Vec::with_capacity(capacity);
-        let mut data = Vec::with_capacity(capacity);
-
+        let triplets = triplets.into_iter();
+        let mut coo = Self::with_capacity(nrows, ncols, triplets.size_hint().0);
         for (row, col, value) in triplets {
-            row_indices.push(row);
-            col_indices.push(col);
-            data.push(value);
+            coo.row_indices.push(row);
+            coo.col_indices.push(col);
+            coo.data.push(value);
         }
-
-        Self {
-            nrows,
-            ncols,
-            row_indices,
-            col_indices,
-            data,
-        }
+        coo
     }
 
     /// Returns an iterator over the non-zero entries as (row, col, value) triplets.
@@ -101,22 +89,20 @@ impl<T: NumericElement> CooArray<T> {
             .map(|((&row, &col), value)| (row, col, value))
     }
 
+    /// Materialize row-ordered triplets. Equal coordinates retain insertion order.
+    pub(super) fn sorted_row_entries(&self) -> Vec<(usize, usize, T)> {
+        let mut entries: Vec<_> = self
+            .entries()
+            .map(|(row, col, &value)| (row, col, value))
+            .collect();
+        entries.sort_by_key(|&(row, col, _)| (row, col));
+        entries
+    }
+
     /// Sorts entries by row, then column (required for conversion to CSR).
     pub fn sort_by_row_column(&mut self) {
-        let mut entries: Vec<_> = self
-            .row_indices
-            .iter()
-            .zip(self.col_indices.iter())
-            .zip(self.data.iter())
-            .map(|((&row, &col), &value)| (row, col, value))
-            .collect();
-
-        entries.sort_by_key(|&(row, col, _value)| (row, col));
-
-        self.row_indices.clear();
-        self.col_indices.clear();
-        self.data.clear();
-
+        let entries = self.sorted_row_entries();
+        self.clear();
         for (row, col, value) in entries {
             self.row_indices.push(row);
             self.col_indices.push(col);
@@ -124,11 +110,9 @@ impl<T: NumericElement> CooArray<T> {
         }
     }
 
-    /// Converts to CSR format.
+    /// Converts to CSR format, retaining duplicate coordinates and explicit zeros.
     pub fn to_csr(&self) -> CsrArray<T> {
-        let mut sorted = self.clone();
-        sorted.sort_by_row_column();
-        CsrArray::from_coo(sorted)
+        CsrArray::from_row_entries(self.nrows, self.ncols, self.sorted_row_entries())
     }
 
     /// Converts to CSC format.
@@ -259,6 +243,25 @@ mod tests {
         assert_eq!(coo.get(0, 0), Some(1.0));
         assert_eq!(coo.get(1, 1), Some(2.0));
         assert_eq!(coo.get(2, 2), Some(3.0));
+    }
+
+    #[test]
+    fn borrowed_to_csr_retains_duplicate_order_and_explicit_zero() {
+        let coo = CooArray::from_triplets(
+            4,
+            5,
+            [(2, 4, 6.0_f64), (0, 1, -0.0), (2, 0, 9.0), (2, 4, 3.0)],
+        );
+        let csr = coo.to_csr();
+        assert_eq!((csr.nrows(), csr.ncols(), csr.nnz()), (4, 5, 4));
+        assert_eq!(csr.get(0, 1).map(f64::to_bits), Some((-0.0_f64).to_bits()));
+        assert_eq!(
+            csr.row_entries(2)
+                .map(|(col, &value)| (col, value))
+                .collect::<Vec<_>>(),
+            [(0, 9.0), (4, 6.0), (4, 3.0)]
+        );
+        assert_eq!(coo.entries().next(), Some((2, 4, &6.0)));
     }
 
     #[test]

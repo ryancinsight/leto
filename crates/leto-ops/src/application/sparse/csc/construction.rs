@@ -1,6 +1,7 @@
 //! Construction of [`CscMatrix`](super::CscMatrix) from dense arrays, raw
 //! parts, CSR transposition, and the all-zero matrix.
 
+use super::super::compressed::regroup_csr;
 use super::types::CscMatrix;
 use crate::application::sparse::CsrView;
 use crate::domain::scalar::Scalar;
@@ -128,48 +129,20 @@ impl<T: Scalar> CscMatrix<T> {
         })
     }
 
-    /// Build CSC from a borrowed CSR view via transpose (O(nnz)).
+    /// Convert a borrowed CSR matrix to CSC, preserving its shape and values.
     ///
-    /// CSR row i corresponds to CSC column i in A^T. Takes the view so
-    /// borrowed CSR converts without an owned round-trip; pass
-    /// `&matrix.as_view()` for an owned
+    /// Regroups the entries by column in `O(nrows + ncols + nnz)` time.
+    /// Pass `&matrix.as_view()` for an owned
     /// [`CsrMatrix`](crate::application::sparse::CsrMatrix).
     #[must_use = "from_csr returns the column-compressed matrix"]
     pub fn from_csr(csr: &CsrView<'_, T>) -> Self {
-        let nrows = csr.nrows();
-        let ncols = csr.ncols();
-        let mut col_counts = vec![0usize; ncols];
-        for &col in csr.col_indices() {
-            col_counts[col] += 1;
-        }
-
-        let mut col_ptr = Vec::with_capacity(ncols + 1);
-        col_ptr.push(0);
-        for count in col_counts {
-            col_ptr.push(col_ptr.last().copied().expect("col_ptr has seed") + count);
-        }
-
-        let mut next = col_ptr[..ncols].to_vec();
-        let mut values = vec![T::ZERO; csr.nnz()];
-        let mut row_indices = vec![0usize; csr.nnz()];
-
-        for row in 0..nrows {
-            let (src_vals, src_cols, src_ptr) = csr.as_parts();
-            for p in src_ptr[row]..src_ptr[row + 1] {
-                let col = src_cols[p];
-                let target = next[col];
-                values[target] = src_vals[p];
-                row_indices[target] = row;
-                next[col] += 1;
-            }
-        }
-
+        let (values, row_indices, col_ptr) = regroup_csr(csr);
         Self {
             values,
             row_indices,
             col_ptr,
-            nrows,
-            ncols,
+            nrows: csr.nrows(),
+            ncols: csr.ncols(),
         }
     }
 
