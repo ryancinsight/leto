@@ -140,3 +140,52 @@ fn from_parts_validates_invariants() {
     assert!(CscMatrix::<f64>::from_parts(vec![1.0], vec![5], vec![0, 1], 2, 1).is_err());
     assert!(CscMatrix::<f64>::from_parts(vec![1.0], vec![0], vec![1, 1], 2, 1).is_err());
 }
+
+#[test]
+fn compressed_conversions_preserve_rectangular_offsets_and_value_bits() {
+    let payload = f64::from_bits(0x7ff8_0000_0000_0042);
+    let values = [-0.0, payload, 4.5, 0.0];
+    let columns = [1, 4, 1, 5];
+    let rows = [0, 0, 2, 2, 4, 4];
+    let csr_view = CsrView::from_slices(&values, &columns, &rows, 5, 7).unwrap();
+    let csr =
+        CsrMatrix::from_parts(values.to_vec(), columns.to_vec(), rows.to_vec(), 5, 7).unwrap();
+
+    let csc = CscMatrix::from_csr(&csr_view);
+    assert_eq!(csc.shape(), (5, 7));
+    let expected_values = [-0.0, 4.5, payload, 0.0];
+    let bits = |items: &[f64]| items.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+    assert_eq!(bits(csc.values()), bits(&expected_values));
+    assert_eq!(csc.row_indices(), &[1, 3, 1, 3]);
+    assert_eq!(csc.col_ptr(), &[0, 0, 2, 2, 2, 3, 4, 4]);
+
+    let csr_transpose = csr.transpose();
+    assert_eq!(csr_transpose.shape(), (7, 5));
+    assert_eq!(bits(csr_transpose.values()), bits(csc.values()));
+    assert_eq!(csr_transpose.col_indices(), csc.row_indices());
+    assert_eq!(csr_transpose.row_ptr(), csc.col_ptr());
+
+    let csc_transpose = csc.transpose();
+    assert_eq!(csc_transpose.shape(), (7, 5));
+    assert_eq!(bits(csc_transpose.values()), bits(&expected_values));
+    assert_eq!(csc_transpose.col_indices(), &[1, 3, 1, 3]);
+    assert_eq!(csc_transpose.row_ptr(), &[0, 0, 2, 2, 2, 3, 4, 4]);
+
+    let round_trip = csr_transpose.transpose();
+    assert_eq!(round_trip.shape(), (5, 7));
+    assert_eq!(bits(round_trip.values()), bits(&values));
+    assert_eq!(round_trip.col_indices(), &columns);
+    assert_eq!(round_trip.row_ptr(), &rows);
+}
+
+#[test]
+fn compressed_conversions_handle_zero_extents() {
+    for (rows, cols) in [(0, 5), (5, 0), (0, 0)] {
+        let csr = CsrMatrix::<f64>::zeros(rows, cols);
+        let csc = CscMatrix::from_csr(&csr.as_view());
+        assert_eq!(csc.shape(), (rows, cols));
+        assert_eq!(csc.col_ptr(), vec![0; cols + 1]);
+        assert_eq!(csc.transpose(), CsrMatrix::zeros(cols, rows));
+        assert_eq!(csr.transpose(), CsrMatrix::zeros(cols, rows));
+    }
+}

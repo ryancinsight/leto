@@ -51,6 +51,7 @@
 
 mod amd;
 mod amd_adjacency;
+mod compressed;
 mod coo;
 mod csc;
 mod csc_spmv;
