@@ -1,3 +1,7 @@
+# Leto backlog
+
+[Atlas v1 dependency backlog and release checklist](docs/atlas-v1-handoffs.md)
+
 <a id="leto-stable-qualification"></a>
 ## LETO-STABLE-QUALIFICATION — Leto workspace to v1.0.0 [major] — todo
 - priority: correctness; milestone: M-1.0
