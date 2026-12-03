@@ -1,6 +1,6 @@
 use super::super::compressed::regroup_csr;
 use super::super::dense_compression::compress_dense;
-use super::structure::validate_csr_parts;
+use super::super::validation::validate_compressed_parts;
 use super::views::{CsrRow, CsrView};
 use crate::domain::real::RealScalar;
 use crate::domain::scalar::Scalar;
@@ -54,7 +54,7 @@ impl<T: Scalar> CsrMatrix<T> {
         nrows: usize,
         ncols: usize,
     ) -> Result<Self> {
-        validate_csr_parts(values.len(), &col_indices, &row_ptr, nrows, ncols)?;
+        validate_compressed_parts::<false>(values.len(), &col_indices, &row_ptr, nrows, ncols)?;
         Ok(Self {
             values,
             col_indices,

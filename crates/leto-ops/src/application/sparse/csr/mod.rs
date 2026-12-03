@@ -7,7 +7,6 @@
 //! [`CooMatrix::to_csr`](super::CooMatrix::to_csr).
 
 mod matrix;
-mod structure;
 mod views;
 
 pub use matrix::CsrMatrix;

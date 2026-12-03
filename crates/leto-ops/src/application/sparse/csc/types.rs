@@ -4,7 +4,7 @@
 //! `application::sparse::csc` constructs or destructures them directly, but
 //! nothing outside this module may.
 
-use super::construction::validate_csc_parts;
+use super::super::validation::validate_compressed_parts;
 use leto::Result;
 
 /// Compressed Sparse Column matrix: stores only the `nnz` nonzero entries
@@ -86,7 +86,7 @@ impl<'a, T> CscView<'a, T> {
         nrows: usize,
         ncols: usize,
     ) -> Result<Self> {
-        validate_csc_parts(values.len(), row_indices, col_ptr, nrows, ncols)?;
+        validate_compressed_parts::<true>(values.len(), row_indices, col_ptr, ncols, nrows)?;
         Ok(Self {
             values,
             row_indices,
