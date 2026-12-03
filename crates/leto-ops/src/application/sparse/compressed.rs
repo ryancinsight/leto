@@ -15,12 +15,7 @@ pub(super) fn regroup_csr<T: Scalar>(source: &CsrView<'_, T>) -> (Vec<T>, Vec<us
     for &column in source_columns {
         offsets[column] += 1;
     }
-    let mut end = 0;
-    for offset in &mut offsets {
-        let count = *offset;
-        *offset = end;
-        end += count;
-    }
+    counts_to_starts(&mut offsets);
 
     let mut values = vec![T::ZERO; source_values.len()];
     let mut indices = vec![0; source_values.len()];
@@ -33,8 +28,24 @@ pub(super) fn regroup_csr<T: Scalar>(source: &CsrView<'_, T>) -> (Vec<T>, Vec<us
             offsets[column] += 1;
         }
     }
-    offsets.copy_within(..columns, 1);
-    offsets[0] = 0;
+    ends_to_offsets(&mut offsets);
 
     (values, indices, offsets)
+}
+
+/// Replace counts (including a trailing zero) with their exclusive prefix sums.
+pub(super) fn counts_to_starts(offsets: &mut [usize]) -> usize {
+    let mut end = 0;
+    for offset in offsets {
+        let count = *offset;
+        *offset = end;
+        end += count;
+    }
+    end
+}
+
+/// Restore compressed offsets after advancing each start cursor to its end.
+pub(super) fn ends_to_offsets(offsets: &mut [usize]) {
+    offsets.copy_within(..offsets.len() - 1, 1);
+    offsets[0] = 0;
 }

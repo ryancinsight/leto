@@ -2,6 +2,10 @@
 
 ## [0.52.1] - Unreleased
 
+- [patch] Leto Ops CSR and CSC share dense-view compression. CSC uses
+  logical row indices for transposed, sliced and broadcast input. Large
+  dense blocks stored in the opposite order use a counting pass to
+  allocate compressed output buffers at their final lengths.
 - [patch] Core CSR and CSC now share an in-place mutation path. Inserting
   into an earlier CSR row keeps the entry in that row. Updates to existing
   nonzero values reuse their slot, and `reserve` preallocates both buffers

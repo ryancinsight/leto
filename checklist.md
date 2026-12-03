@@ -39,6 +39,11 @@ remains and name the specific requirement and its test.
 - [ ] **0.53.0** — Implement the accepted ADR 0041 as the minor API change. Migrate canonical CSR/CSC/COO and views, validate raw parts at one boundary, switch Ops and direct consumers in dependency order and port both test suites. The migration example must build from the exact Rust packages.
 - [ ] **0.53.1** — Harden CSR validation and borrowed row traversal. Quantify pointer/value equivalence, allocation-free view creation and matching owned/view errors over empty, invalid and extreme index cases.
 - [ ] **0.53.2** — Harden CSC column ownership and transpose/conversion semantics. Run Prometheus on a rectangular reaction network and verify ascending species order, net production and mass balance with independent calculations.
+  - [x] Ops dense-view compression baseline — CSR and CSC round trips cover
+    transposed, offset, reverse-strided, broadcast and empty inputs. For a
+    1,536×2,048 matrix with roughly 4% occupancy in the opposite memory
+    order, CSC compression retained 2,204,728 bytes and made three allocator
+    calls, down from 4,210,696 bytes and 35 calls at `0469697`.
 - [ ] **0.53.3** — Verify COO assembly and conversion preserve each documented duplicate/zero policy, ordering and floating-point payload contract. Measure peak temporary memory and correct misleading copy/view documentation.
 - [ ] **0.53.4** — Validate mutable values and structural edits. Test borrowed re-use, write isolation, failed mutation before any partial write, and stable raw-part or serialization round trips wherever the API exposes them.
   - [x] Core owned CSR/CSC edit baseline — Earlier-row insertion, zero

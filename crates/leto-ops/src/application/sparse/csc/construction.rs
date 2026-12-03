@@ -2,6 +2,7 @@
 //! parts, CSR transposition, and the all-zero matrix.
 
 use super::super::compressed::regroup_csr;
+use super::super::dense_compression::compress_dense;
 use super::types::CscMatrix;
 use crate::application::sparse::CsrView;
 use crate::domain::scalar::Scalar;
@@ -59,46 +60,7 @@ impl<T: Scalar> CscMatrix<T> {
     #[must_use = "from_dense returns the compressed matrix"]
     pub fn from_dense(matrix: &ArrayView2<'_, T>) -> Self {
         let [nrows, ncols] = matrix.shape();
-        let mut values = Vec::new();
-        let mut row_indices = Vec::new();
-        let mut col_ptr = Vec::with_capacity(ncols + 1);
-        col_ptr.push(0);
-
-        if let Some(dense) = matrix.as_slice() {
-            for j in 0..ncols {
-                for i in 0..nrows {
-                    let value = dense[i * ncols + j];
-                    if value != T::ZERO {
-                        values.push(value);
-                        row_indices.push(i);
-                    }
-                }
-                col_ptr.push(values.len());
-            }
-        } else {
-            let strides = matrix.strides();
-            let data = matrix.data();
-            for j in 0..ncols {
-                if nrows == 0 {
-                    col_ptr.push(values.len());
-                    continue;
-                }
-                let mut offset = matrix
-                    .layout()
-                    .offset_of([0, j])
-                    .expect("column start is in bounds") as isize;
-                for _ in 0..nrows {
-                    let value = data[offset as usize];
-                    if value != T::ZERO {
-                        values.push(value);
-                        row_indices.push(offset as usize / ncols);
-                    }
-                    offset += strides[0];
-                }
-                col_ptr.push(values.len());
-            }
-        }
-
+        let (values, row_indices, col_ptr) = compress_dense::<T, 1>(matrix);
         Self {
             values,
             row_indices,
