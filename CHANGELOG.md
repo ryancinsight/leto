@@ -2,6 +2,11 @@
 
 ## [0.52.1] - Unreleased
 
+- [patch] Core CSR and CSC now share an in-place mutation path. Inserting
+  into an earlier CSR row keeps the entry in that row. Updates to existing
+  nonzero values reuse their slot, and `reserve` preallocates both buffers
+  for structural edits. Out-of-bounds `set` and `add` panic before modifying
+  the matrix. Out-of-bounds `remove` remains a no-op.
 - [patch] Versions `leto-ops` for the `Complex` `min`/`max` fix of leto#441,
   which changes the source of the published 0.52.0. No release is made here.
 - [patch] `min`, `max`, `min_axis`, `max_axis` and `Scalar::min_slice` /

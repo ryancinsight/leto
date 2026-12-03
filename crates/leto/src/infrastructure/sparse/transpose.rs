@@ -65,7 +65,7 @@ fn append_run<T: NumericElement>(
 mod tests {
     use crate::infrastructure::sparse::{
         convert::{csc_to_csr_transpose, csr_to_csc_transpose},
-        CooArray, CscArray, CsrArray, SparseStorage, SparseStorageMut,
+        CooArray, CscArray, CsrArray, SparseStorage,
     };
 
     #[test]
@@ -99,9 +99,13 @@ mod tests {
     }
 
     #[test]
-    fn csr_transpose_normalizes_a_row_after_insertion() {
-        let mut csr = CooArray::from_triplets(2, 6, [(0, 4, 11.0_f64)]).to_csr();
-        csr.set(0, 1, 7.0);
+    fn csr_transpose_normalizes_a_legacy_unsorted_run() {
+        // Older compressed edits could leave the minors in a run unsorted.
+        let csr = CsrArray::from_coo(CooArray::from_triplets(
+            2,
+            6,
+            [(0, 4, 11.0_f64), (0, 1, 7.0)],
+        ));
         assert_eq!(
             csr.row_entries(0).map(|(col, _)| col).collect::<Vec<_>>(),
             [4, 1]
