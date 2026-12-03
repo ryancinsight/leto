@@ -121,7 +121,7 @@ fn qr_matches_numpy() {
         let r_readonly = r_val.readonly();
         let q_mat = view_from_numpy(&q_readonly).unwrap();
         let r_mat = view_from_numpy(&r_readonly).unwrap();
-        let mut reconstruct = output_array::<f64>([2, 2]).unwrap();
+        let mut reconstruct = output_array::<f64, 2>([2, 2]).unwrap();
         matmul(&q_mat, &r_mat, &mut reconstruct.view_mut()).unwrap();
         assert_close_slice_f64(reconstruct.storage().as_slice(), &[1.0, 2.0, 3.0, 4.0]);
     });
@@ -138,7 +138,7 @@ fn col_piv_qr_matches_numpy_reconstruction() {
         let r_readonly = r_val.readonly();
         let q_mat = view_from_numpy(&q_readonly).unwrap();
         let r_mat = view_from_numpy(&r_readonly).unwrap();
-        let mut q_r = output_array::<f64>([2, 2]).unwrap();
+        let mut q_r = output_array::<f64, 2>([2, 2]).unwrap();
         matmul(&q_mat, &r_mat, &mut q_r.view_mut()).unwrap();
 
         let perm_slice = perm_val.readonly().as_slice().unwrap().to_vec();
@@ -187,14 +187,14 @@ fn svd_matches_numpy() {
         let u_mat = view_from_numpy(&u_readonly).unwrap();
         let vt_mat = view_from_numpy(&vt_readonly).unwrap();
 
-        let mut s_mat = output_array::<f64>([2, 2]).unwrap();
+        let mut s_mat = output_array::<f64, 2>([2, 2]).unwrap();
         *s_mat.get_mut([0, 0]).unwrap() = s_slice[0];
         *s_mat.get_mut([1, 1]).unwrap() = s_slice[1];
 
-        let mut us = output_array::<f64>([2, 2]).unwrap();
+        let mut us = output_array::<f64, 2>([2, 2]).unwrap();
         matmul(&u_mat, &s_mat.view(), &mut us.view_mut()).unwrap();
 
-        let mut a_reconstructed = output_array::<f64>([2, 2]).unwrap();
+        let mut a_reconstructed = output_array::<f64, 2>([2, 2]).unwrap();
         matmul(&us.view(), &vt_mat, &mut a_reconstructed.view_mut()).unwrap();
 
         assert_close_slice_f64(a_reconstructed.storage().as_slice(), &[1.0, 2.0, 3.0, 4.0]);
@@ -287,11 +287,11 @@ fn schur_matches_scipy() {
         let q_mat = view_from_numpy(&q_readonly).unwrap();
         let t_mat = view_from_numpy(&r_readonly).unwrap();
 
-        let mut qt = output_array::<f64>([2, 2]).unwrap();
+        let mut qt = output_array::<f64, 2>([2, 2]).unwrap();
         matmul(&q_mat, &t_mat, &mut qt.view_mut()).unwrap();
 
         let q_trans = q_mat.transpose([1, 0]).unwrap();
-        let mut reconstruct = output_array::<f64>([2, 2]).unwrap();
+        let mut reconstruct = output_array::<f64, 2>([2, 2]).unwrap();
         matmul(&qt.view(), &q_trans, &mut reconstruct.view_mut()).unwrap();
 
         assert_close_slice_f64(reconstruct.storage().as_slice(), &[1.0, 2.0, 3.0, 4.0]);
@@ -310,11 +310,11 @@ fn bunch_kaufman_matches_scipy_reconstruction() {
         let l_mat = view_from_numpy(&l_readonly).unwrap();
         let d_mat = view_from_numpy(&d_readonly).unwrap();
 
-        let mut ld = output_array::<f64>([2, 2]).unwrap();
+        let mut ld = output_array::<f64, 2>([2, 2]).unwrap();
         matmul(&l_mat, &d_mat, &mut ld.view_mut()).unwrap();
 
         let l_trans = l_mat.transpose([1, 0]).unwrap();
-        let mut ldlt = output_array::<f64>([2, 2]).unwrap();
+        let mut ldlt = output_array::<f64, 2>([2, 2]).unwrap();
         matmul(&ld.view(), &l_trans, &mut ldlt.view_mut()).unwrap();
 
         let perm_slice = perm_val.readonly().as_slice().unwrap().to_vec();

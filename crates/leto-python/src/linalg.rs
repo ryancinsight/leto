@@ -1,8 +1,7 @@
 //! Python bindings for linear-algebra decompositions and solvers.
 
 use crate::numpy_bridge::{
-    array_into_numpy1, array_into_numpy2, require_contiguous_1d, require_contiguous_2d,
-    view_from_numpy, view_from_numpy_1d,
+    array_into_numpy1, array_into_numpy2, require_contiguous, view_from_numpy,
 };
 use leto::Array1;
 use leto_ops::{
@@ -18,7 +17,7 @@ use pyo3::prelude::*;
 #[pyfunction]
 #[pyo3(name = "det")]
 pub(crate) fn det_py(py: Python<'_>, a: PyReadonlyArray2<'_, f64>) -> PyResult<f64> {
-    require_contiguous_2d(&a, "a")?;
+    require_contiguous(&a, "a")?;
     let a_view = view_from_numpy(&a)?;
     py.allow_threads(|| det(&a_view).map_err(|e| PyValueError::new_err(e.to_string())))
 }
@@ -29,7 +28,7 @@ pub(crate) fn inv_py<'py>(
     py: Python<'py>,
     a: PyReadonlyArray2<'_, f64>,
 ) -> PyResult<Bound<'py, PyArray2<f64>>> {
-    require_contiguous_2d(&a, "a")?;
+    require_contiguous(&a, "a")?;
     let a_view = view_from_numpy(&a)?;
     let out_arr =
         py.allow_threads(|| inv(&a_view).map_err(|e| PyValueError::new_err(e.to_string())))?;
@@ -44,10 +43,10 @@ pub(crate) fn solve_py<'py>(
     a: PyReadonlyArray2<'_, f64>,
     b: PyReadonlyArray1<'_, f64>,
 ) -> PyResult<Bound<'py, PyArray1<f64>>> {
-    require_contiguous_2d(&a, "a")?;
-    require_contiguous_1d(&b, "b")?;
+    require_contiguous(&a, "a")?;
+    require_contiguous(&b, "b")?;
     let a_view = view_from_numpy(&a)?;
-    let b_view = view_from_numpy_1d(&b)?;
+    let b_view = view_from_numpy(&b)?;
     let out_arr = py.allow_threads(|| {
         solve(&a_view, &b_view).map_err(|e| PyValueError::new_err(e.to_string()))
     })?;
@@ -60,7 +59,7 @@ pub(crate) fn cholesky_py<'py>(
     py: Python<'py>,
     a: PyReadonlyArray2<'_, f64>,
 ) -> PyResult<Bound<'py, PyArray2<f64>>> {
-    require_contiguous_2d(&a, "a")?;
+    require_contiguous(&a, "a")?;
     let a_view = view_from_numpy(&a)?;
     let decomp = py.allow_threads(|| {
         cholesky_decompose(&a_view).map_err(|e| PyValueError::new_err(e.to_string()))
@@ -78,10 +77,10 @@ pub(crate) fn cholesky_solve_py<'py>(
     a: PyReadonlyArray2<'_, f64>,
     b: PyReadonlyArray1<'_, f64>,
 ) -> PyResult<Bound<'py, PyArray1<f64>>> {
-    require_contiguous_2d(&a, "a")?;
-    require_contiguous_1d(&b, "b")?;
+    require_contiguous(&a, "a")?;
+    require_contiguous(&b, "b")?;
     let a_view = view_from_numpy(&a)?;
-    let b_view = view_from_numpy_1d(&b)?;
+    let b_view = view_from_numpy(&b)?;
     let out_arr = py.allow_threads(|| {
         cholesky_solve(&a_view, &b_view).map_err(|e| PyValueError::new_err(e.to_string()))
     })?;
@@ -95,7 +94,7 @@ pub(crate) fn cholesky_inv_py<'py>(
     py: Python<'py>,
     a: PyReadonlyArray2<'_, f64>,
 ) -> PyResult<Bound<'py, PyArray2<f64>>> {
-    require_contiguous_2d(&a, "a")?;
+    require_contiguous(&a, "a")?;
     let a_view = view_from_numpy(&a)?;
     let out_arr = py.allow_threads(|| {
         cholesky_inv(&a_view).map_err(|e| PyValueError::new_err(e.to_string()))
@@ -110,7 +109,7 @@ pub(crate) fn qr_py<'py>(
     py: Python<'py>,
     a: PyReadonlyArray2<'_, f64>,
 ) -> PyResult<(Bound<'py, PyArray2<f64>>, Bound<'py, PyArray2<f64>>)> {
-    require_contiguous_2d(&a, "a")?;
+    require_contiguous(&a, "a")?;
     let a_view = view_from_numpy(&a)?;
     let decomp = py.allow_threads(|| {
         qr_decompose(&a_view).map_err(|e| PyValueError::new_err(e.to_string()))
@@ -134,7 +133,7 @@ pub(crate) fn col_piv_qr_py<'py>(
     Bound<'py, PyArray2<f64>>,
     Bound<'py, PyArray1<u64>>,
 )> {
-    require_contiguous_2d(&a, "a")?;
+    require_contiguous(&a, "a")?;
     let a_view = view_from_numpy(&a)?;
     let decomp =
         py.allow_threads(|| col_piv_qr(&a_view).map_err(|e| PyValueError::new_err(e.to_string())))?;
@@ -163,7 +162,7 @@ pub(crate) fn svd_py<'py>(
     Bound<'py, PyArray1<f64>>,
     Bound<'py, PyArray2<f64>>,
 )> {
-    require_contiguous_2d(&a, "a")?;
+    require_contiguous(&a, "a")?;
     let a_view = view_from_numpy(&a)?;
     let decomp = py.allow_threads(|| {
         svd_decompose(&a_view).map_err(|e| PyValueError::new_err(e.to_string()))
@@ -195,7 +194,7 @@ pub(crate) fn symmetric_eigen_py<'py>(
     py: Python<'py>,
     a: PyReadonlyArray2<'_, f64>,
 ) -> PyResult<(Bound<'py, PyArray1<f64>>, Bound<'py, PyArray2<f64>>)> {
-    require_contiguous_2d(&a, "a")?;
+    require_contiguous(&a, "a")?;
     let a_view = view_from_numpy(&a)?;
     let decomp = py.allow_threads(|| {
         symmetric_eigen_jacobi(&a_view).map_err(|e| PyValueError::new_err(e.to_string()))
@@ -218,7 +217,7 @@ pub(crate) fn singular_values_py<'py>(
     py: Python<'py>,
     a: PyReadonlyArray2<'_, f64>,
 ) -> PyResult<Bound<'py, PyArray1<f64>>> {
-    require_contiguous_2d(&a, "a")?;
+    require_contiguous(&a, "a")?;
     let a_view = view_from_numpy(&a)?;
     let s_vals = py.allow_threads(|| {
         singular_values(&a_view).map_err(|e| PyValueError::new_err(e.to_string()))
@@ -235,8 +234,8 @@ pub(crate) fn norm_py(
     a: PyReadonlyArray2<'_, f64>,
     ord: Option<&str>,
 ) -> PyResult<f64> {
-    require_contiguous_2d(&a, "a")?;
-    let a_view = view_from_numpy(&a)?;
+    require_contiguous(&a, "a")?;
+    let a_view = view_from_numpy::<_, _, 2>(&a)?;
     py.allow_threads(|| {
         let ord_str = ord.unwrap_or("fro");
         match ord_str {
@@ -258,7 +257,7 @@ pub(crate) fn schur_py<'py>(
     py: Python<'py>,
     a: PyReadonlyArray2<'_, f64>,
 ) -> PyResult<(Bound<'py, PyArray2<f64>>, Bound<'py, PyArray2<f64>>)> {
-    require_contiguous_2d(&a, "a")?;
+    require_contiguous(&a, "a")?;
     let a_view = view_from_numpy(&a)?;
     let decomp =
         py.allow_threads(|| schur(&a_view).map_err(|e| PyValueError::new_err(e.to_string())))?;
@@ -281,7 +280,7 @@ pub(crate) fn bunch_kaufman_py<'py>(
     Bound<'py, PyArray2<f64>>,
     Bound<'py, PyArray1<u64>>,
 )> {
-    require_contiguous_2d(&a, "a")?;
+    require_contiguous(&a, "a")?;
     let a_view = view_from_numpy(&a)?;
     let decomp = py.allow_threads(|| {
         bunch_kaufman(&a_view).map_err(|e| PyValueError::new_err(e.to_string()))
@@ -307,7 +306,7 @@ pub(crate) fn matexp_py<'py>(
     py: Python<'py>,
     a: PyReadonlyArray2<'_, f64>,
 ) -> PyResult<Bound<'py, PyArray2<f64>>> {
-    require_contiguous_2d(&a, "a")?;
+    require_contiguous(&a, "a")?;
     let a_view = view_from_numpy(&a)?;
     let out_arr =
         py.allow_threads(|| matexp(&a_view).map_err(|e| PyValueError::new_err(e.to_string())))?;
@@ -322,8 +321,8 @@ pub(crate) fn kron_py<'py>(
     a: PyReadonlyArray2<'_, f64>,
     b: PyReadonlyArray2<'_, f64>,
 ) -> PyResult<Bound<'py, PyArray2<f64>>> {
-    require_contiguous_2d(&a, "a")?;
-    require_contiguous_2d(&b, "b")?;
+    require_contiguous(&a, "a")?;
+    require_contiguous(&b, "b")?;
     let a_view = view_from_numpy(&a)?;
     let b_view = view_from_numpy(&b)?;
     let out_arr = py.allow_threads(|| {
@@ -336,7 +335,7 @@ pub(crate) fn kron_py<'py>(
 #[pyfunction]
 #[pyo3(name = "trace")]
 pub(crate) fn trace_py(py: Python<'_>, a: PyReadonlyArray2<'_, f64>) -> PyResult<f64> {
-    require_contiguous_2d(&a, "a")?;
+    require_contiguous(&a, "a")?;
     let a_view = view_from_numpy(&a)?;
     py.allow_threads(|| trace(&a_view).map_err(|e| PyValueError::new_err(e.to_string())))
 }
@@ -348,7 +347,7 @@ pub(crate) fn hessenberg_py<'py>(
     py: Python<'py>,
     a: PyReadonlyArray2<'_, f64>,
 ) -> PyResult<(Bound<'py, PyArray2<f64>>, Bound<'py, PyArray2<f64>>)> {
-    require_contiguous_2d(&a, "a")?;
+    require_contiguous(&a, "a")?;
     let a_view = view_from_numpy(&a)?;
     let decomp =
         py.allow_threads(|| hessenberg(&a_view).map_err(|e| PyValueError::new_err(e.to_string())))?;
@@ -368,7 +367,7 @@ pub(crate) fn eigenvalues_py<'py>(
     py: Python<'py>,
     a: PyReadonlyArray2<'_, f64>,
 ) -> PyResult<Bound<'py, PyArray1<Complex64>>> {
-    require_contiguous_2d(&a, "a")?;
+    require_contiguous(&a, "a")?;
     let a_view = view_from_numpy(&a)?;
     let vals = py
         .allow_threads(|| eigenvalues(&a_view).map_err(|e| PyValueError::new_err(e.to_string())))?;
@@ -391,7 +390,7 @@ pub(crate) fn full_piv_lu_py<'py>(
     Bound<'py, PyArray1<u64>>,
     Bound<'py, PyArray1<u64>>,
 )> {
-    require_contiguous_2d(&a, "a")?;
+    require_contiguous(&a, "a")?;
     let a_view = view_from_numpy(&a)?;
     let decomp = py
         .allow_threads(|| full_piv_lu(&a_view).map_err(|e| PyValueError::new_err(e.to_string())))?;
@@ -418,7 +417,7 @@ pub(crate) fn udu_py<'py>(
     py: Python<'py>,
     a: PyReadonlyArray2<'_, f64>,
 ) -> PyResult<(Bound<'py, PyArray2<f64>>, Bound<'py, PyArray1<f64>>)> {
-    require_contiguous_2d(&a, "a")?;
+    require_contiguous(&a, "a")?;
     let a_view = view_from_numpy(&a)?;
     let decomp = py.allow_threads(|| {
         udu_decompose(&a_view).map_err(|e| PyValueError::new_err(e.to_string()))
@@ -441,7 +440,7 @@ pub(crate) fn bidiagonalize_py<'py>(
     Bound<'py, PyArray2<f64>>,
     Bound<'py, PyArray2<f64>>,
 )> {
-    require_contiguous_2d(&a, "a")?;
+    require_contiguous(&a, "a")?;
     let a_view = view_from_numpy(&a)?;
     let decomp = py.allow_threads(|| {
         bidiagonalize(&a_view).map_err(|e| PyValueError::new_err(e.to_string()))
