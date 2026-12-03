@@ -8,6 +8,7 @@ pub mod convert;
 pub mod coo;
 pub mod csc;
 pub mod csr;
+mod mutation;
 pub mod ops;
 pub mod traits;
 mod transpose;

@@ -41,6 +41,11 @@ remains and name the specific requirement and its test.
 - [ ] **0.53.2** — Harden CSC column ownership and transpose/conversion semantics. Run Prometheus on a rectangular reaction network and verify ascending species order, net production and mass balance with independent calculations.
 - [ ] **0.53.3** — Verify COO assembly and conversion preserve each documented duplicate/zero policy, ordering and floating-point payload contract. Measure peak temporary memory and correct misleading copy/view documentation.
 - [ ] **0.53.4** — Validate mutable values and structural edits. Test borrowed re-use, write isolation, failed mutation before any partial write, and stable raw-part or serialization round trips wherever the API exposes them.
+  - [x] Core owned CSR/CSC edit baseline — Earlier-row insertion, zero
+    cancellation, duplicate order and failed-write atomicity have regression
+    coverage. On a 512×128 matrix with 8,192 `i32` entries, existing-value
+    updates and insert/remove pairs with one reserved slot made zero allocator
+    calls in either format. Retest this baseline after the canonical migration.
 - [ ] **0.53.5** — Verify fixed and runtime rank layout equivalence with C/F layouts, offset views, zero and negative strides, empty and rank-zero shapes, and checked size/offset overflow. Compare logical iteration with a simple index oracle.
 - [ ] **0.53.6** — Exercise mutable disjointness and parallel output writes with small deterministic work partitions. Run focused Stacked and Tree Borrows coverage or attach reviewed safety evidence for unsupported execution configurations.
 - [ ] **0.53.7** — Compare allocating versus caller-owned output kernels and the zero-fill baseline on isolated hardware. Require measured, value-preserving evidence before changing initialization. [ADR 0039](docs/adr/0039-zero-initialized-output-storage.md)

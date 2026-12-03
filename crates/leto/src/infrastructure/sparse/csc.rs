@@ -7,6 +7,7 @@ use crate::infrastructure::sparse::coo::CooArray;
 use crate::infrastructure::sparse::traits::{SparseFormat, SparseStorage, SparseStorageMut};
 use eunomia::NumericElement;
 
+use super::mutation::CompressedMut;
 use super::transpose::transposed_parts;
 
 // Forward declarations
@@ -20,6 +21,10 @@ use super::CsrArray;
 /// - `col_ptr`: Column pointers indicating where each column starts in data/row_indices
 ///
 /// Efficient for column-wise operations and transpose operations.
+///
+/// Compressed coordinates are edited in place. Setting or adding at an
+/// out-of-bounds coordinate panics before editing the matrix. Removing
+/// an out-of-bounds coordinate does nothing.
 #[derive(Debug, Clone)]
 pub struct CscArray<T: NumericElement> {
     /// Number of rows in the matrix.
@@ -151,6 +156,15 @@ impl<T: NumericElement> CscArray<T> {
         }
         CooArray::from_triplets(self.nrows, self.ncols, triplets)
     }
+
+    fn compressed_mut(&mut self) -> CompressedMut<'_, T> {
+        CompressedMut::new(
+            &mut self.col_ptr,
+            &mut self.row_indices,
+            &mut self.data,
+            self.nrows,
+        )
+    }
 }
 
 impl<T: NumericElement> SparseStorage<T> for CscArray<T> {
@@ -189,36 +203,23 @@ impl<T: NumericElement> SparseStorage<T> for CscArray<T> {
 
 impl<T: NumericElement> SparseStorageMut<T> for CscArray<T> {
     fn set(&mut self, row: usize, col: usize, value: T) {
-        // For simplicity, convert to COO, modify, and convert back
-        // In production, this would be optimized for in-place modification
-        let mut coo = self.to_coo();
-        coo.set(row, col, value);
-        *self = CscArray::from_coo(coo);
+        self.compressed_mut().set(col, row, value);
     }
 
     fn add(&mut self, row: usize, col: usize, delta: T) {
-        let mut coo = self.to_coo();
-        coo.add(row, col, delta);
-        *self = CscArray::from_coo(coo);
+        self.compressed_mut().add(col, row, delta);
     }
 
     fn remove(&mut self, row: usize, col: usize) {
-        let mut coo = self.to_coo();
-        coo.remove(row, col);
-        *self = CscArray::from_coo(coo);
+        self.compressed_mut().remove(col, row);
     }
 
-    fn reserve(&mut self, _additional: usize) {
-        // CSC doesn't support direct reservation after construction
-        // This is a no-op for the current implementation
+    fn reserve(&mut self, additional: usize) {
+        self.compressed_mut().reserve(additional);
     }
 
     fn clear(&mut self) {
-        self.data.clear();
-        self.row_indices.clear();
-        for ptr in &mut self.col_ptr {
-            *ptr = 0;
-        }
+        self.compressed_mut().clear();
     }
 }
 
