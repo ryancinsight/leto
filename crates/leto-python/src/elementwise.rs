@@ -1,11 +1,9 @@
 //! Python bindings for elementwise and basic array operations.
 
 use crate::numpy_bridge::{
-    array_into_numpy2, array_into_numpy3, output_array, output_array_3d, require_contiguous_1d,
-    require_contiguous_2d, require_contiguous_3d, view_from_numpy, view_from_numpy_1d,
-    view_from_numpy_3d,
+    array_into_numpy2, array_into_numpy3, output_array, require_contiguous, view_from_numpy,
 };
-use leto::{ArrayD, LayoutDyn, SliceStorage};
+use leto::{ArrayView, Layout, LetoError};
 use leto_ops::{add, batched_matmul, div, dot, matmul, mul, sub, sum};
 use numpy::{
     PyArray2, PyArray3, PyReadonlyArray1, PyReadonlyArray2, PyReadonlyArray3, PyReadonlyArrayDyn,
@@ -28,8 +26,8 @@ where
         ) -> leto::Result<()>
         + Send,
 {
-    require_contiguous_2d(&a, "a")?;
-    require_contiguous_2d(&b, "b")?;
+    require_contiguous(&a, "a")?;
+    require_contiguous(&b, "b")?;
 
     let a_view = view_from_numpy(&a)?;
     let b_view = view_from_numpy(&b)?;
@@ -91,18 +89,18 @@ pub(crate) fn dot_py(
     a: PyReadonlyArray1<'_, f32>,
     b: PyReadonlyArray1<'_, f32>,
 ) -> PyResult<f32> {
-    require_contiguous_1d(&a, "a")?;
-    require_contiguous_1d(&b, "b")?;
-    let a_view = view_from_numpy_1d(&a)?;
-    let b_view = view_from_numpy_1d(&b)?;
+    require_contiguous(&a, "a")?;
+    require_contiguous(&b, "b")?;
+    let a_view = view_from_numpy(&a)?;
+    let b_view = view_from_numpy(&b)?;
     py.allow_threads(|| dot(&a_view, &b_view).map_err(|e| PyValueError::new_err(e.to_string())))
 }
 
 #[pyfunction]
 #[pyo3(name = "sum")]
 pub(crate) fn sum_py(py: Python<'_>, a: PyReadonlyArray2<'_, f32>) -> PyResult<f32> {
-    require_contiguous_2d(&a, "a")?;
-    let a_view = view_from_numpy(&a)?;
+    require_contiguous(&a, "a")?;
+    let a_view = view_from_numpy::<_, _, 2>(&a)?;
     Ok(py.allow_threads(|| sum(&a_view)))
 }
 
@@ -113,8 +111,8 @@ pub(crate) fn matmul_py<'py>(
     a: PyReadonlyArray2<'_, f32>,
     b: PyReadonlyArray2<'_, f32>,
 ) -> PyResult<Bound<'py, PyArray2<f32>>> {
-    require_contiguous_2d(&a, "a")?;
-    require_contiguous_2d(&b, "b")?;
+    require_contiguous(&a, "a")?;
+    require_contiguous(&b, "b")?;
 
     let a_view = view_from_numpy(&a)?;
     let b_view = view_from_numpy(&b)?;
@@ -148,10 +146,10 @@ pub(crate) fn batched_matmul_py<'py>(
     a: PyReadonlyArray3<'_, f32>,
     b: PyReadonlyArray3<'_, f32>,
 ) -> PyResult<Bound<'py, PyArray3<f32>>> {
-    require_contiguous_3d(&a, "a")?;
-    require_contiguous_3d(&b, "b")?;
-    let a_view = view_from_numpy_3d(&a)?;
-    let b_view = view_from_numpy_3d(&b)?;
+    require_contiguous(&a, "a")?;
+    require_contiguous(&b, "b")?;
+    let a_view = view_from_numpy(&a)?;
+    let b_view = view_from_numpy(&b)?;
 
     let sa = a.shape();
     let sb = b.shape();
@@ -160,9 +158,21 @@ pub(crate) fn batched_matmul_py<'py>(
             "Inner dimension mismatch for batched matmul",
         ));
     }
-    let batch = sa[0].max(sb[0]);
+    let batch = match (sa[0], sb[0]) {
+        (1, batch) | (batch, 1) => batch,
+        (left, right) if left == right => left,
+        _ => {
+            return Err(PyValueError::new_err(
+                LetoError::ShapeMismatch {
+                    lhs: sa.to_vec(),
+                    rhs: sb.to_vec(),
+                }
+                .to_string(),
+            ));
+        }
+    };
     let out_shape = [batch, sa[1], sb[2]];
-    let mut out_arr = output_array_3d(out_shape)?;
+    let mut out_arr = output_array(out_shape)?;
 
     py.allow_threads(|| {
         batched_matmul(&a_view, &b_view, &mut out_arr.view_mut())
@@ -174,37 +184,37 @@ pub(crate) fn batched_matmul_py<'py>(
 
 const MAX_DYNAMIC_RANK: usize = 6;
 
-fn sum_dynamic(shape: &[usize], slice: &[f32]) -> PyResult<f32> {
-    let to_py = |e: leto::LetoError| PyValueError::new_err(e.to_string());
-    let layout = LayoutDyn::c_contiguous(shape).map_err(to_py)?;
-    let arr = ArrayD::new(layout, SliceStorage::new(slice)).map_err(to_py)?;
-    let total = match arr.ndim() {
-        1 => sum(&arr.into_dimensionality::<1>().map_err(to_py)?.view()),
-        2 => sum(&arr.into_dimensionality::<2>().map_err(to_py)?.view()),
-        3 => sum(&arr.into_dimensionality::<3>().map_err(to_py)?.view()),
-        4 => sum(&arr.into_dimensionality::<4>().map_err(to_py)?.view()),
-        5 => sum(&arr.into_dimensionality::<5>().map_err(to_py)?.view()),
-        6 => sum(&arr.into_dimensionality::<6>().map_err(to_py)?.view()),
-        n => {
-            return Err(PyValueError::new_err(format!(
-                "array rank {n} exceeds the supported dynamic-dispatch rank {MAX_DYNAMIC_RANK}"
-            )))
-        }
-    };
-    Ok(total)
+fn sum_rank<const N: usize>(py: Python<'_>, shape: &[usize], data: &[f32]) -> PyResult<f32> {
+    let shape = shape
+        .try_into()
+        .map_err(|_| PyValueError::new_err("Unexpected NumPy array rank"))?;
+    let to_python = |error: LetoError| PyValueError::new_err(error.to_string());
+    let layout = Layout::<N>::c_contiguous(shape).map_err(to_python)?;
+    let view = ArrayView::try_new(layout, data).map_err(to_python)?;
+    // The view owns its fixed-size layout; only the borrowed values cross the GIL release.
+    Ok(py.allow_threads(|| sum(&view)))
 }
 
 #[pyfunction]
 #[pyo3(name = "sum_dyn")]
 pub(crate) fn sum_dyn_py(py: Python<'_>, a: PyReadonlyArrayDyn<'_, f32>) -> PyResult<f32> {
-    if !a.is_c_contiguous() {
-        return Err(PyValueError::new_err("a must be C-contiguous"));
-    }
-    let shape = a.shape().to_vec();
-    let slice = a.as_slice().map_err(|_| {
+    require_contiguous(&a, "a")?;
+    let shape = a.shape();
+    let data = a.as_slice().map_err(|_| {
         PyValueError::new_err("Failed to extract contiguous slice from NumPy array")
     })?;
-    py.allow_threads(|| sum_dynamic(&shape, slice))
+
+    match shape.len() {
+        1 => sum_rank::<1>(py, shape, data),
+        2 => sum_rank::<2>(py, shape, data),
+        3 => sum_rank::<3>(py, shape, data),
+        4 => sum_rank::<4>(py, shape, data),
+        5 => sum_rank::<5>(py, shape, data),
+        6 => sum_rank::<6>(py, shape, data),
+        rank => Err(PyValueError::new_err(format!(
+            "array rank {rank} exceeds the supported dynamic-dispatch rank {MAX_DYNAMIC_RANK}"
+        ))),
+    }
 }
 
 pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
