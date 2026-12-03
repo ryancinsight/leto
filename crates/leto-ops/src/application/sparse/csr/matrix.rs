@@ -1,4 +1,5 @@
 use super::super::compressed::regroup_csr;
+use super::super::dense_compression::compress_dense;
 use super::structure::validate_csr_parts;
 use super::views::{CsrRow, CsrView};
 use crate::domain::real::RealScalar;
@@ -31,46 +32,7 @@ impl<T: Scalar> CsrMatrix<T> {
     #[must_use = "from_dense returns the compressed matrix"]
     pub fn from_dense(matrix: &ArrayView2<'_, T>) -> Self {
         let [nrows, ncols] = matrix.shape();
-        let mut values = Vec::new();
-        let mut col_indices = Vec::new();
-        let mut row_ptr = Vec::with_capacity(nrows + 1);
-        row_ptr.push(0);
-
-        if let Some(dense) = matrix.as_slice() {
-            for i in 0..nrows {
-                let row = &dense[i * ncols..i * ncols + ncols];
-                for (j, &value) in row.iter().enumerate() {
-                    if value != T::ZERO {
-                        values.push(value);
-                        col_indices.push(j);
-                    }
-                }
-                row_ptr.push(values.len());
-            }
-        } else {
-            let strides = matrix.strides();
-            let data = matrix.data();
-            for i in 0..nrows {
-                if ncols == 0 {
-                    row_ptr.push(values.len());
-                    continue;
-                }
-                let mut offset = matrix
-                    .layout()
-                    .offset_of([i, 0])
-                    .expect("row start is in bounds") as isize;
-                for j in 0..ncols {
-                    let value = data[offset as usize];
-                    if value != T::ZERO {
-                        values.push(value);
-                        col_indices.push(j);
-                    }
-                    offset += strides[1];
-                }
-                row_ptr.push(values.len());
-            }
-        }
-
+        let (values, col_indices, row_ptr) = compress_dense::<T, 0>(matrix);
         Self {
             values,
             col_indices,

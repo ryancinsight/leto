@@ -57,6 +57,7 @@ mod csc;
 mod csc_spmv;
 mod csr;
 mod dense_bridge;
+mod dense_compression;
 mod lu_numeric;
 mod lu_sparse;
 mod lu_symbolic;
@@ -79,3 +80,6 @@ pub use lu_symbolic::{factor_symbolic, factor_symbolic_with_ordering, SymbolicLu
 pub use spgemm::spgemm;
 pub use spmm::{spmm, spmm_into, spmm_view_into};
 pub use spmv::{spmv, spmv_into, spmv_view_into};
+
+#[cfg(test)]
+mod dense_compression_tests;
