@@ -1,4 +1,4 @@
-use super::structure::validate_csr_parts;
+use super::super::validation::validate_compressed_parts;
 use leto::Result;
 
 /// Borrowed view over one CSR row.
@@ -62,7 +62,7 @@ impl<'a, T> CsrView<'a, T> {
         nrows: usize,
         ncols: usize,
     ) -> Result<Self> {
-        validate_csr_parts(values.len(), col_indices, row_ptr, nrows, ncols)?;
+        validate_compressed_parts::<false>(values.len(), col_indices, row_ptr, nrows, ncols)?;
         Ok(Self {
             values,
             col_indices,

@@ -2,6 +2,9 @@
 
 ## [0.52.1] - Unreleased
 
+- [patch] Leto Ops shares one validator for owned and borrowed CSR and
+  CSC parts. Valid inputs check offset ranges and minor-index ordering
+  in one pass over the runs. Error messages and precedence are preserved.
 - [patch] Leto Ops CSR and CSC share dense-view compression. CSC uses
   logical row indices for transposed, sliced and broadcast input. Large
   dense blocks stored in the opposite order use a counting pass to

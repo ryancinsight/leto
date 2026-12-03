@@ -64,6 +64,7 @@ mod lu_symbolic;
 mod spgemm;
 mod spmm;
 mod spmv;
+mod validation;
 
 pub use amd::amd_order;
 pub use coo::CooMatrix;
@@ -83,3 +84,6 @@ pub use spmv::{spmv, spmv_into, spmv_view_into};
 
 #[cfg(test)]
 mod dense_compression_tests;
+
+#[cfg(test)]
+mod validation_tests;

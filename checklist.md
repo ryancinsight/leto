@@ -26,7 +26,12 @@ remains and name the specific requirement and its test.
 - [ ] **0.52.1** — Qualify the current Rust candidates from a standalone lockfile. Recheck the live index and archive hashes, one Eunomia identity with typed Aequitas spacing, and the merged Complex min/max empty, NaN and scalar cases ([#446](https://github.com/ryancinsight/leto/pull/446), [#447](https://github.com/ryancinsight/leto/pull/447)).
 - [ ] **0.52.2** — Compare public owned and borrowed sparse LU entry points on the exact 3×3 row-swap defect and a sparse-first order-33 assembly. Require the correct solution and dense route on the current handoff. Record singular and malformed controls. [#443](https://github.com/ryancinsight/leto/pull/443)
 - [x] **0.52.3** — Verified the sparse test split on Leto main (`0ccaf0f5`). The Atlas member scan reported zero oversized files and no ratchet increases. The Atlas pin at `488e1ce` already contains the split, and the pin waiver file has no Leto entry. [Split commit](https://github.com/ryancinsight/leto/commit/dcfa0d813cdf9dae77629e6aca72b9d841391655) · [#338](https://github.com/ryancinsight/leto/issues/338)
-- [ ] **0.52.4** — Inventory core and Ops raw constructors. Use matching owned/view fixtures for malformed endpoints, descending offsets, missing values, unsorted minor indices, overflow and zero-sized shapes. Pin error classes and documented caller preconditions.
+- [x] **0.52.4** — [Inventoried core and Ops raw constructors](backlog.md#source-review-and-implementation-order).
+  One Ops validator checks both orientations. Owned and borrowed fixtures
+  match the error strings and precedence at `7e2979b`, including malformed
+  endpoints, descending or out-of-range offsets, missing values, unsorted
+  or duplicate indices and overflowing major dimensions. Empty shapes and
+  the maximum minor extent pass, and the views alias all three input buffers.
 - [ ] **0.52.5** — Compare COO conversion, duplicate sum versus keep-last, exact zero and insertion order. Include an equal-key run whose floating-point cancellation changes with accumulation order. Use asymmetric rectangular coordinates and report orientation, stored count, dense values and copy behavior for every public route.
 - [ ] **0.52.6** — Capture product and factorization baselines with owned and borrowed SpMV/SpMM, natural/AMD ordering, fill, allocation counts and peak bytes. Separate isolated host timing from arithmetic evidence.
 - [ ] **0.52.7** — Prove standalone locked packaging and consumer resolution for Rust minimal, default and all features. Record nominal source identities, prerelease policy, package metadata and fresh registry installs without the Atlas development overlay.
