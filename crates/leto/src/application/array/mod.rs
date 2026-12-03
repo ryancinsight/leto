@@ -1,7 +1,7 @@
 //! The N-dimensional strided [`Array`] type and its operation families.
 //!
-//! `types` holds the struct definition and its serde impls, `construction`
-//! the validating constructor, `assign_source` the `AssignSource` trait
+//! `types` holds the struct definition, `serde` the optional trait impls,
+//! `construction` the validating constructor, `assign_source` the `AssignSource` trait
 //! bridging arrays and views as assignment inputs, `accessors` the
 //! `Storage`-bound read-only operations, `mutation` the `StorageMut`-bound
 //! in-place operations, and `indexing`/`equality` the standard trait impls.
@@ -12,6 +12,8 @@ mod construction;
 mod equality;
 mod indexing;
 mod mutation;
+#[cfg(feature = "serde")]
+mod serde;
 mod types;
 
 pub use assign_source::AssignSource;

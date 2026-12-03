@@ -19,6 +19,7 @@ mod broadcast;
 mod contiguity;
 mod core;
 pub(crate) mod kernels;
+#[cfg(feature = "serde")]
 mod serde;
 mod shape;
 mod slice_with;

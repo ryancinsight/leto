@@ -11,6 +11,7 @@ pub mod lanes;
 pub mod layout;
 pub mod layout_validation;
 pub mod quantile;
+#[cfg(feature = "serde")]
 pub mod serde;
 pub mod slicing;
 pub mod stack_storage;
