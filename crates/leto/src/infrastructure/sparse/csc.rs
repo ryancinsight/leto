@@ -7,6 +7,8 @@ use crate::infrastructure::sparse::coo::CooArray;
 use crate::infrastructure::sparse::traits::{SparseFormat, SparseStorage, SparseStorageMut};
 use eunomia::NumericElement;
 
+use super::transpose::transposed_parts;
+
 // Forward declarations
 use super::CsrArray;
 
@@ -111,16 +113,32 @@ impl<T: NumericElement> CscArray<T> {
         self.col_ptr[col + 1] - self.col_ptr[col]
     }
 
-    /// Converts to CSR format (transpose operation).
+    /// Return the transpose in CSR format, combining duplicates and dropping exact zeros.
     pub fn to_csr(&self) -> CsrArray<T> {
-        let mut coo = CooArray::with_capacity(self.ncols, self.nrows, self.nnz());
-        for col in 0..self.ncols {
-            for (row, value) in self.col_entries(col) {
-                coo.add(col, row, *value);
-            }
+        CsrArray::from_transposed_parts(
+            self.ncols,
+            self.nrows,
+            &self.col_ptr,
+            &self.row_indices,
+            &self.data,
+        )
+    }
+
+    pub(super) fn from_transposed_parts(
+        nrows: usize,
+        ncols: usize,
+        offsets: &[usize],
+        indices: &[usize],
+        values: &[T],
+    ) -> Self {
+        let (data, row_indices, col_ptr) = transposed_parts(offsets, indices, values);
+        Self {
+            nrows,
+            ncols,
+            data,
+            row_indices,
+            col_ptr,
         }
-        coo.sort_by_row_column();
-        CsrArray::from_coo(coo)
     }
 
     /// Converts to COO format.

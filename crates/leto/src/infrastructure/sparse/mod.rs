@@ -10,6 +10,7 @@ pub mod csc;
 pub mod csr;
 pub mod ops;
 pub mod traits;
+mod transpose;
 
 // Re-export common types
 pub use coo::CooArray;

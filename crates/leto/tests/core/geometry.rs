@@ -1,10 +1,12 @@
-#![expect(
+#[cfg(feature = "serde")]
+use leto::geometry::Point1;
+use leto::geometry::{Point2, Point3, Vector3};
+
+#[cfg(feature = "serde")]
+#[expect(
     clippy::unwrap_used,
     reason = "test scope: failed precondition = test failure"
 )]
-
-use leto::geometry::{Point1, Point2, Point3, Vector3};
-
 #[test]
 fn point1_constructs_and_round_trips_through_serde() {
     let point = Point1::new(3.5_f64);
