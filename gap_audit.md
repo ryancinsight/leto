@@ -51,18 +51,6 @@ acceptance against the provider's scalar contract.
   1,024x4x4; 26.1-53.3% at 256x16x16) and the zero-allocation warmed census.
 - re-open trigger: n/a.
 
-## 2026-08-26 Apollo FFT layout-copy baseline
-
-- risk: `assign`'s checked N-D indexing measured 15.3-29.0x slower than
-  Apollo's tiled gather/scatter loop; a tiled/bounds-elided candidate closed
-  most of the gap (4/8 shape/direction rows now statistically
-  indistinguishable, 4/8 still favor the candidate by 4.7-11.9%).
-- evidence: full before/after tables in
-  `docs/benchmarks.md#layout-copy--assign-kernel-apollo-fft-gatherscatter-2026-08-26`.
-- re-open trigger: closes with backlog `LETO-FFT-LAYOUT-THROUGHPUT`
-  (full FFT round-trip and steady-state allocation verification, owned by
-  Apollo integration).
-
 ## 2026-08-13 Convolution provider closure
 
 - risk: none (closed) — ADR 0019; provider PRs #78-80 merged at `e525d8d`,
