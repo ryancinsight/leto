@@ -92,8 +92,9 @@ Resolve open ownership or admission questions before beta.
 ## LETO-REGISTRY-SCALAR-PROVIDER [major]
 - status: todo; priority: correctness; milestone: M-array-core; needs: none
 - basis: 7e1f1b2a5a9f14c800f753ca9b946db5f54ead6e
-- outcome: Leto and Leto Ops 0.51.0 resolve one published scalar identity with Aequitas.
-- evidence: the registry index (looked up 2026-12-03) lists `hermes-simd` 0.10.0, `leto` 0.51.0 and 0.52.0, and `leto-ops` 0.52.0; `leto` 0.52.0 requires `aequitas` ^0.5.0 and `eunomia` ^0.12.1. No fresh-consumer resolution has been run.
+- scope: `Cargo.toml` (`[workspace.dependencies]` `aequitas`, `eunomia`, `hermes-simd`), `crates/leto/Cargo.toml`, `crates/leto-ops/Cargo.toml`, `docs/adr/0040-registry-scalar-provider.md`
+- outcome: the published `leto` and `leto-ops` 0.52.0 resolve one published scalar identity with Aequitas.
+- evidence: the registry index (looked up 2026-12-04) lists `hermes-simd` 0.10.0 and `leto` and `leto-ops` 0.51.0 and 0.52.0; 0.51.0 requires `aequitas` ^0.4.0 and 0.52.0 requires ^0.5.0, both with `eunomia` ^0.12.1. No fresh-consumer resolution has been run.
 - acceptance: [ADR 0040](docs/adr/0040-registry-scalar-provider.md); a fresh consumer of the registry's `leto` and `leto-ops` shows one `eunomia` and one `aequitas` identity in `cargo tree -d`, and both archives match their registry checksums.
 - next step: resolve that consumer outside the Atlas overlay and record the tree.
 
@@ -241,10 +242,10 @@ Resolve open ownership or admission questions before beta.
 - needs: none
 - basis: 7e1f1b2a5a9f14c800f753ca9b946db5f54ead6e
 - scope: `checklist.md`, the `## Stable release checklist` section
-- Evidence: Stage A2, Phases 2-7 and 9, the two registry blocks and every per-item block of `checklist.md` are folded or retired; `checklist.md` (209 lines) is a checklist file (`board_checklist_files` 1) that holds the `## Stable release checklist` ladder, 100 open lines from 0.52.1 through 1.0.0, linked by anchor from `LETO-STABLE-QUALIFICATION`, the series table beneath it, `gap_audit.md` and `README.md`. No leto member `Cargo.toml` depends on `ndarray` (retired by `9a03735f` and `ee6582da`).
+- Evidence: Stage A2, Phases 2-7 and 9, the two registry blocks and every per-item block of `checklist.md` are folded or retired; `checklist.md` (209 lines) is a checklist file (`board_checklist_files` 1) that holds the `## Stable release checklist` ladder, 100 open lines from 0.52.1 through 1.0.0, linked by anchor from `LETO-STABLE-QUALIFICATION`, the series table beneath it and `gap_audit.md`, and named in `README.md` prose. No leto member `Cargo.toml` depends on `ndarray` (retired by `9a03735f` and `ee6582da`).
 - Outcome: `checklist.md` folds into items, with its stable-release acceptance moving into those items, and is deleted.
 - Acceptance: `board_checklist_files` 0; no board heading without an id, status and priority; `atlas-board-lint.py` passes.
-- Next step: decide where the ladder's per-sprint acceptance lives, either as items for the current series with later series left to the series table, or as the body of `LETO-STABLE-QUALIFICATION`; then repoint the anchors, delete `checklist.md` and this block.
+- Next step: file items for the current series (0.52.x) from the ladder, leave later series to the series table beneath `LETO-STABLE-QUALIFICATION`, repoint the anchors in that item and `gap_audit.md`, update the `README.md` mention, then delete `checklist.md` and this block.
 
 <a id="LETO-HERMES-DISPATCH-UNARY-SCAN-2026-11-24"></a>
 ## LETO-HERMES-DISPATCH-UNARY-SCAN-2026-11-24 — Unary math and prefix scans bypass Hermes [patch] — todo
