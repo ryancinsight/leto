@@ -7,8 +7,8 @@ The next [patch] checkpoint uses [csr](crates/leto-ops/tests/ops/sparse/csr.rs).
 
 ## 2026-12-04 Member handoff file keeps a release checklist [patch]
 
-- risk: `docs/atlas-v1-handoffs.md` has a `## Release checklist` of five `- [ ]` lines that no scan counts, so the board rule against checklist files cannot fail on it; 28 registered members commit a file of that name from Atlas's per-member drafts, so a leto-only fold diverges from the stack.
-- evidence: `git grep -c -E '^- \[[ x]\]' -- docs/atlas-v1-handoffs.md` prints 5 at `d85f1f36`; Atlas `docs/coordination/v1-release/README.md` says each member draft links its backlog to the release handoffs, and `ATLAS-STABLE-STACK-001` tracks them.
+- risk: `docs/atlas-v1-handoffs.md` has a `## Release checklist` of five `- [ ]` lines that no scan counts, so the board rule against checklist files cannot fail on it; all 29 registered members, leto included, commit a file of that name from Atlas's per-member drafts, so a leto-only fold diverges from the stack.
+- evidence: `board_checklist_files` counts only a root `checklist.md` (`atlas-board-lint.py`, Atlas `6c1b7204`); `git grep -c -E '^- \[[ x]\]' -- docs/atlas-v1-handoffs.md` prints 5 at `d85f1f36`; `git cat-file -e <default branch>:docs/atlas-v1-handoffs.md` succeeds in each of the 29 `.gitmodules` members (`origin/HEAD` as last fetched; one member's default branch is `master`); Atlas `docs/coordination/v1-release/README.md` says each member draft links its backlog to the release handoffs, and `ATLAS-STABLE-STACK-001` tracks them.
 - re-open trigger: Atlas replaces the member drafts, or the conformance scan counts checklist lines under `docs/`.
 
 ## 2026-11-16 Graded-scan vacuity derivation is sufficient-only [patch]
