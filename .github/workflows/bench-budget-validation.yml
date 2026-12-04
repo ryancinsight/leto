@@ -1,0 +1,62 @@
+name: Benchmark budget validation
+
+on:
+  push:
+    branches: [validation/leto-benchmark-budget]
+
+permissions:
+  contents: read
+
+jobs:
+  warm-suite:
+    runs-on: macos-15
+    timeout-minutes: 25
+    env:
+      CARGO_INCREMENTAL: "0"
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: "3.11"
+      - uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4
+        with:
+          toolchain: "1.97.0"
+      - name: Check out pinned Atlas tooling
+        run: |
+          git clone --filter=blob:none --no-checkout https://github.com/ryancinsight/atlas.git "$RUNNER_TEMP/atlas"
+          git -C "$RUNNER_TEMP/atlas" checkout --quiet --detach b94ee304b83fbdc1a1542af66ba4668ebda2ae15
+      - name: Validate benchmark runner contracts
+        env:
+          ATLAS_TOOLING_CHECKOUT: ${{ runner.temp }}/atlas
+        run: python -m unittest discover -s scripts/tests/bench -t scripts/tests -p 'test_*.py'
+      - name: Build and verify Criterion inventory
+        run: |
+          cargo bench --locked -p leto-ops --no-run --message-format=json > "$RUNNER_TEMP/bench-artifacts.jsonl"
+          python - <<'PY'
+          import json
+          import os
+          import subprocess
+          import tomllib
+          from pathlib import Path
+
+          budgets = tomllib.loads(Path(".config/bench.toml").read_text())["targets"]
+          artifacts = {}
+          path = Path(os.environ["RUNNER_TEMP"]) / "bench-artifacts.jsonl"
+          for line in path.read_text().splitlines():
+              event = json.loads(line)
+              if event.get("executable") and "bench" in event.get("target", {}).get("kind", []):
+                  artifacts[event["target"]["name"]] = event["executable"]
+          assert set(artifacts) == set(budgets), (set(artifacts), set(budgets))
+          for name, executable in sorted(artifacts.items()):
+              listing = subprocess.check_output([executable, "--list"], text=True, timeout=30)
+              count = sum(line.endswith(": benchmark") for line in listing.splitlines())
+              print(f"{name}: {count} benchmark cases")
+              assert count == budgets[name]["case_count"], (name, count, budgets[name]["case_count"])
+          PY
+      - name: Run all binaries within the committed warm-suite budget
+        env:
+          ATLAS_TOOLING_CHECKOUT: ${{ runner.temp }}/atlas
+        run: python scripts/bench.py
