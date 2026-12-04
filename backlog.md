@@ -219,43 +219,6 @@ Resolve open ownership or admission questions before beta.
 - Acceptance: state A builds, then state B whose files carry mtimes older than A's artifact builds; each build exposes exactly its own API and computes its expected values; no cache fork, flag suppression, retries or source workaround.
 - Next step: file the regression with the atlas stack scripts board.
 
-## LETO-CRATES-METADATA-1 — Satisfy registry metadata [patch, blocked] — milestone: M-array-core
-**Owner:** Codex; implementation metadata reconciled 2026-08-17.
-**Outcome:** give both publishable packages precise crates.io descriptions so
-the registry can validate the current 0.42.0 archives.
-**Acceptance:** locked metadata and package dry runs pass; `leto` and
-`leto-ops` 0.42.0 are verified for publication; trusted-publishing-only
-enforcement and exact GitHub Releases are configured by the release authority;
-and the dependent publication queue resumes.
-**Status:** both package manifests carry bounded-context descriptions, complete
-registry metadata, and the current workspace version `0.42.0`; locked
-no-dependency metadata confirms those fields. The locked package gate is
-blocked under the Atlas development overlay because Cargo requests a lockfile
-rewrite. The offline package attempt succeeds only after generating overlay
-lock churn (removing git source identities and adding `[patch.unused]` entries),
-which is not release evidence and was discarded. Re-open when a standalone
-locked package job runs without the umbrella overlay. Hosted verification,
-merge, indexing, trusted-publisher registration, and publication remain
-external release work; this task does not authorize registry mutation.
-
-## LETO-PYTHON-RELEASE-1 — Python release wheels [patch, in progress] — milestone: M-array-core
-**Owner:** Codex `/root`
-**Scope:** the `leto-python` release workflow, protected GitHub environment,
-distribution documentation, and PyPI trusted publisher. Python binding behavior
-is a non-goal.
-**Acceptance:** a GitHub Release tagged `leto-python-v<version>` builds locked
-Linux, Windows, and universal macOS wheels for CPython 3.9–3.13, installs and
-imports each wheel as `leto_python`, validates Cargo-owned distribution identity,
-attests and attaches the exact artifacts, then publishes the same wheels to the
-`leto-python` PyPI project through OIDC.
-**Current evidence:** the release workflow and synchronized distribution
-contract are implemented, and GitHub environment `pypi` accepts only
-`leto-python-v*` tags. A historical locked CPython 3.13 wheel built as
-`leto-python` 0.39.0, installed into an isolated target, and imported as
-`leto_python`; the current workspace version is 0.42.0, so that artifact is not
-current-release proof. Hosted CI and pending-publisher registration remain
-open.
-
 <a id="LETO-INPLACE-INTENSITY-GATE-2026-09-01"></a>
 
 ## LETO-INPLACE-INTENSITY-GATE-2026-09-01 — `map_inplace` has no cache-residency gate [minor] — blocked
@@ -274,11 +237,11 @@ open.
 - priority: verification; milestone: M-array-core
 - needs: none
 - basis: 7e1f1b2a5a9f14c800f753ca9b946db5f54ead6e
-- scope: the `LETO-CRATES-METADATA-1` and `LETO-PYTHON-RELEASE-1` blocks and `checklist.md`
-- Evidence: Stage A2 and Phases 2-7 and 9 are folded; the two named blocks carry status `milestone`, no anchor and no priority, and still say 0.42.0 while crates.io lists `leto` 0.47.0 and `leto-ops` 0.46.4 and PyPI `leto-python` 0.46.1 (looked up 2026-11-13); `checklist.md` (280 lines) is a checklist file (`board_checklist_files` 1) that holds the stable-release acceptance cited by `LETO-STABLE-QUALIFICATION` and `LETO-REGISTRY-SCALAR-PROVIDER`. No leto member `Cargo.toml` depends on `ndarray` (retired by `9a03735f` and `ee6582da`), so a `checklist.md` line citing an `ndarray` differential cites a retired oracle.
-- Outcome: the two blocks are verified against the registries and the trusted-publisher settings, then deleted or narrowed; `checklist.md` folds into items, with its stable-release acceptance moving into those items, and is deleted.
+- scope: `checklist.md`
+- Evidence: Stage A2, Phases 2-7 and 9 and the two registry blocks are folded; `checklist.md` (475 lines) is a checklist file (`board_checklist_files` 1) that holds the stable-release acceptance cited by `LETO-STABLE-QUALIFICATION` and `LETO-REGISTRY-SCALAR-PROVIDER` and still carries copies of the two retired registry blocks. No leto member `Cargo.toml` depends on `ndarray` (retired by `9a03735f` and `ee6582da`), so a `checklist.md` line citing an `ndarray` differential cites a retired oracle.
+- Outcome: `checklist.md` folds into items, with its stable-release acceptance moving into those items, and is deleted.
 - Acceptance: `board_checklist_files` 0; no board heading without an id, status and priority; `atlas-board-lint.py` passes.
-- Next step: verify the two registry blocks against the registries and the trusted-publisher settings, then fold `checklist.md`, one slice each.
+- Next step: read `checklist.md` at the fetched default, move each open acceptance into the item that owns it, delete the rest as landed or retired, and delete the file with this item block in the last slice.
 
 <a id="LETO-HERMES-DISPATCH-UNARY-SCAN-2026-11-24"></a>
 ## LETO-HERMES-DISPATCH-UNARY-SCAN-2026-11-24 — Unary math and prefix scans bypass Hermes [patch] — todo

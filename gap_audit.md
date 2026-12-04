@@ -5,8 +5,6 @@ Reviewed [leto 0.52.0](crates/leto/Cargo.toml) at [e929b7f8cb3e](https://github.
 
 The next [patch] checkpoint uses [csr](crates/leto-ops/tests/ops/sparse/csr.rs). [Target version and acceptance criteria](checklist.md#stable-release-checklist).
 
-The Atlas board check reports 2 existing schema findings, including `LETO-CRATES-METADATA-1`. Verify each item against its delivery evidence, archive completed work and rerun the board check before the freeze.
-
 ## 2026-11-16 Graded-scan vacuity derivation is sufficient-only [patch]
 
 - risk: `derives_vacuous` (`crates/leto-ops/tests/ops/coverage.rs`) drops the deflation-floor factors at the dense SVD and Schur sites (the symmetric QL residual includes its floors), so `Coverage::record` can panic on an unasserted case whose full derived bound is `>= 1`; it fails safe, and a change to the rounding counts can trigger it.
