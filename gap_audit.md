@@ -3,7 +3,7 @@
 
 Reviewed [leto 0.52.0](crates/leto/Cargo.toml) at [e929b7f8cb3e](https://github.com/ryancinsight/leto/tree/e929b7f8cb3eec824fa22a3b3e04f04a5d08cbe4). The exact version appears in the [registry](https://crates.io/crates/leto/0.52.0).
 
-The next [patch] checkpoint uses [csr](crates/leto-ops/tests/ops/sparse/csr.rs). [Target version and acceptance criteria](checklist.md#stable-release-checklist).
+The next [patch] checkpoint uses [csr](crates/leto-ops/tests/ops/sparse/csr.rs). [Target version and acceptance criteria](backlog.md#leto-stable-qualification).
 
 ## 2026-11-16 Graded-scan vacuity derivation is sufficient-only [patch]
 
