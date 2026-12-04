@@ -7,15 +7,16 @@
 - priority: correctness; milestone: M-1.0
 - needs: M-array-core; M-ops-linalg; the sprint exits below
 - basis: [`beebc302c3e6`](https://github.com/ryancinsight/leto/commit/beebc302c3e6b676860e21c6184bd5ebffbe03c3), reviewed 2026-12-02
+- scope: `crates/leto`, `crates/leto-ops`, `crates/leto-python`, `docs/`, `backlog.md`, `backlog/milestones.md`
 - outcome: qualify the stable Rust array and numerical surfaces under [ADR 0037](docs/adr/0037-release-scope-1-0.md), and the independently versioned Python bindings through PyPI. Record each owned Atlas contract and its evidence before advancing the matching release.
 - acceptance: each version exits through its series row below and the standing [milestone exits](backlog/milestones.md). Run final gates on the tagged source and confirm registry receipts and clean downstream installs.
-- next step: take `LETO-REGISTRY-SCALAR-PROVIDER` (the 0.52.1 qualification) and `LETO-SPARSE-BASELINES-2026-12-04`; file Python 0.46.2 from its series row before starting it. Finish the current patch series before either sparse migration or Python API expansion.
+- next step: take `LETO-REGISTRY-SCALAR-PROVIDER` (the 0.52.1 qualification), `LETO-SPARSE-BASELINES-2026-12-04` and `LETO-SPARSE-LU-SINGULAR-CONTROL-2026-12-04`; `LETO-STANDALONE-PACKAGING-2026-12-04` reopens once 0.52.1 is published. File Python 0.46.2 from its series row before starting it. Finish the current patch series before either sparse migration or Python API expansion.
 
 ### Current package baseline
 
 | Package | Manifest at reviewed main | Last release with corroborating evidence | Responsibility |
 | --- | --- | --- | --- |
-| `leto` | 0.52.0 (workspace version) | [0.52.0](https://github.com/ryancinsight/leto/releases/tag/crate-leto-v0.52.0) (release and cached registry archive) | Owned arrays and views, layout, storage, typed geometry and sparse representation |
+| `leto` | 0.52.1 (workspace version) | [0.52.0](https://github.com/ryancinsight/leto/releases/tag/crate-leto-v0.52.0) (release and cached registry archive) | Owned arrays and views, layout, storage, typed geometry and sparse representation |
 | `leto-ops` | 0.52.1 | [0.52.0](https://github.com/ryancinsight/leto/releases/tag/crate-leto-ops-v0.52.0) (release and cached registry archive) | Array kernels, reductions, dense decompositions and sparse numerical algorithms |
 | `leto-python` | 0.46.2 | [0.46.1](https://github.com/ryancinsight/leto/releases/tag/leto-python-v0.46.1) (release and the PyPI receipt recorded in the gap audit) | NumPy-facing bindings and wheel distribution. Cargo sets the version, PyPI publishes the distribution and users import `leto_python`. |
 
@@ -46,9 +47,9 @@ its row below until it becomes current and its sprints are filed as items.
 | Minor series | Primary outcome | Dependency and exit |
 | --- | --- | --- |
 | Leto and Leto Ops 0.52.x | Qualify the current provider graph and existing behavior. | Reconcile release receipts, exact-head regressions and Atlas conformance. Inventory both sparse families and review ADR 0041. |
-| Leto and Leto Ops 0.53.x | Move CSR/CSC/COO storage and views to the accepted canonical boundary. Then harden conversions, ownership and allocation. | ADR 0041 and downstream reviews precede migration. Exit with both original test suites, consumer migration and view/product allocation evidence. Preserve the core allocation baseline for owned compressed edits. |
+| Leto and Leto Ops 0.53.x | Move CSR/CSC/COO storage and views to the accepted canonical boundary. Then harden conversions, ownership and allocation. | ADR 0041 and downstream reviews precede migration. Exit with both original test suites, consumer migration and view/product allocation evidence. Verify fixed- and runtime-rank layout equivalence against a simple index oracle over generated layouts. Preserve the [core allocation baseline for owned compressed edits](docs/benchmarks.md#sparse-conversion-and-edit-allocation-baselines). |
 | Leto Ops 0.54.x | Ship sparse partial pivoting. Harden factor reuse, errors, fill, numerical range and low-precision factorization evidence. | Canonical storage precedes the pivoted path. Exit with a pivot-required case above order 2,048, independent backward error, factor/route evidence and memory measurements. |
-| Leto 0.54.x and Leto Ops 0.55.x | Decide and qualify checked sparse index widths and sparse kernel scaling. | Measure the accepted sparse solver first. ADR 0038 governs the migration and the overturning criteria. Record an evidence-only exit if the proposal is overturned. |
+| Leto 0.54.x and Leto Ops 0.55.x | Decide and qualify checked sparse index widths and sparse kernel scaling. | Measure the accepted sparse solver first. ADR 0038 governs the migration and the overturning criteria. Requalify finite-range SpMV with cancellation, Complex payloads and non-contiguous vectors against a stored-order reference on the scalar and SIMD routes. Record an evidence-only exit if the proposal is overturned. |
 | Leto 0.55.x and Leto Ops 0.56.x | Close admitted host-array and numerical semantics, including nonnumeric, structured and masked cases. | Use Eunomia's descriptor, promotion and cast policy. Map each admitted capability to a test and close the declared host parity denominator. |
 | Leto 0.56.x and Leto Ops 0.57.x | Verify interoperability, downstream adoption and the Rust release matrix. | Owned host behavior precedes dispatch, lifetime and admitted native interfaces. Freeze only after downstream builds against released packages and Atlas signs off on the qualification record. |
 | Python 0.46.x | Qualify the existing wheels and observable binding behavior. | Match manifest, tag and registry receipts. Prove native and extension linkage, a cold install and the real NumPy/wheel coverage matrix. |
@@ -61,7 +62,7 @@ its row below until it becomes current and its sprints are filed as items.
 | Finding | Consequence for the sprint plan |
 | --- | --- |
 | Core exposes no raw compressed-buffer constructor or compressed view. `CooArray::from_triplets` takes bundled triplets without checking bounds. `CsrArray::from_coo` requires row/column order and `CscArray::from_coo` normalizes to column/row order. Both assume in-bounds coordinates. Ops `CooMatrix::from_triplets` checks lengths and bounds. Ops CSR and CSC `from_parts` and `from_slices` share strict ordering and pointer validation. | Port the [Ops compressed-parts fixtures](crates/leto-ops/src/application/sparse/validation_tests.rs) when moving storage under ADR 0041. Preserve the core assembly contracts and the Ops owned/borrowed error parity. |
-| Core `CsrArray::from_coo` consumes sorted triplets and stores each entry. Ops COO compression sums equal coordinates in insertion order and drops zero sums. Ordered input uses no index permutation. Large unordered input groups by the compressed axis and uses original positions to break ties. The core duplicate-policy helper also exposes keep-last behavior. Ops raw CSR construction shares validation with borrowed views. | Freeze value, count, accumulation order and ownership semantics separately for every constructor. Use order-sensitive duplicate cancellation and an asymmetric rectangular matrix to distinguish conversion from transposition. Move validation once under ADR 0041. Preserve logical indexing across dense input strides and the opposite-order allocation baseline during migration. Carry over the [core COO orientation and bit-preservation fixtures](crates/leto/src/infrastructure/sparse/conversion_tests.rs) and the compressed-to-COO peak allocation baseline. [Core conversion](crates/leto/src/infrastructure/sparse/convert.rs) · [Ops assembly](crates/leto-ops/src/application/sparse/coo.rs) |
+| Core `CsrArray::from_coo` consumes sorted triplets and stores each entry. Ops COO compression sums equal coordinates in insertion order and drops zero sums. Ordered input uses no index permutation. Large unordered input groups by the compressed axis and uses original positions to break ties. The core duplicate-policy helper also exposes keep-last behavior. Ops raw CSR construction shares validation with borrowed views. | Freeze value, count, accumulation order and ownership semantics separately for every constructor. Use order-sensitive duplicate cancellation and an asymmetric rectangular matrix to distinguish conversion from transposition. Move validation once under ADR 0041. Preserve logical indexing across dense input strides and the [opposite-order allocation baseline](docs/benchmarks.md#sparse-conversion-and-edit-allocation-baselines) during migration. Carry over the [core COO orientation and bit-preservation fixtures](crates/leto/src/infrastructure/sparse/conversion_tests.rs) and the [compressed-to-COO peak allocation baseline](docs/benchmarks.md#sparse-conversion-and-edit-allocation-baselines). [Core conversion](crates/leto/src/infrastructure/sparse/convert.rs) · [Ops assembly](crates/leto-ops/src/application/sparse/coo.rs) |
 | Sparse LU routes a required swap to dense factorization after the merged correctness repair. That is observable in the owned and borrowed dispatch paths. The local source already has the split sparse test modules linked to the still-open oversized-file finding. | Recheck the Atlas ratchet on the exact candidate before withdrawing the waiver. Test the handoff now, then separately prove native pivoting, factor reuse, failure classification and sparse memory scaling. [#338](https://github.com/ryancinsight/leto/issues/338) · [#443](https://github.com/ryancinsight/leto/pull/443) · [Solver](crates/leto-ops/src/application/sparse/lu_sparse/solver.rs) |
 | The low-precision threshold test landed. The symmetric QR tally proposal reports zero of seven Bf16 cases with informative residual and orthogonality bounds. Pivoted QR and larger-order evidence are separate work. | Record per-site coverage for F16, Bf16, f32 and f64; require an independent a-posteriori check for a vacuous case. Preserve tolerance, convergence and error-unit contracts. [#448](https://github.com/ryancinsight/leto/pull/448) · [#450](https://github.com/ryancinsight/leto/pull/450) |
 | The Python bridge currently requires C-contiguous arrays at its borrowed input boundary. `sum_dyn` dispatches f32 ranks 1–6. The wheel workflow runs `test_wheel_contract.py`; the broader NumPy/SciPy differential suite is separate. | Test current rejection and numerical guarantees in 0.46.x. Add a regression for shapes `(0, 2, 3) @ (1, 3, 4)`. NumPy 2.4.5 returns `(0, 2, 4)`. The current wrapper sizes the output to one batch and the Rust shape check rejects the zero-batch operand in that path. Qualify any support expansion in 0.47.0 or 0.48.0, then exercise it on installed wheels. Build a valid lifetime/borrow contract before exposing generalized strided or protocol inputs. [Bridge](crates/leto-python/src/numpy_bridge.rs) · [Bindings](crates/leto-python/src/elementwise.rs) · [Wheel workflow](.github/workflows/python-release.yml) |
@@ -299,12 +300,64 @@ Resolve open ownership or admission questions before beta.
 - Next step: replace the `bool` with `enum Assertion { Ran, Skipped }` and derive `precision` and `eps` from a `Format` type parameter.
 
 <a id="LETO-SPARSE-BASELINES-2026-12-04"></a>
-## LETO-SPARSE-BASELINES-2026-12-04 — Sparse products and factorization have no measured baseline [patch] — todo
-- priority: verification; milestone: M-ops-linalg
+## LETO-SPARSE-BASELINES-2026-12-04 — Borrowed sparse products, SpGEMM and sparse LU have no timing or allocation baseline [patch] — todo
+- priority: verification; milestone: M-array-core
 - needs: none
 - basis: 76e91803fabff287a68c1af910d8c61f4d001e85
-- scope: `crates/leto-ops/benches/sparse_baselines.rs`, `crates/leto-ops/Cargo.toml` (`[[bench]]`), `docs/benchmarks.md`
-- Evidence: `git grep -il sparse -- 'crates/*/benches'` finds no file, and `leto-ops` declares no sparse bench target. `spmv`, `spmm`, `spgemm` and `SparseLuSolver` (`OrderingStrategy::Natural` and `Amd`) have value tests but no timing, fill, allocation or peak-byte baseline, while `LETO-SPARSE-FORMAT-CONSOLIDATION-2026-11-13` and `LETO-CSR-INDEX-WIDTH-2026-09-27` change that storage with nothing to compare against.
-- Outcome: Criterion baselines, taken before either migration, for owned and borrowed SpMV and SpMM, SpGEMM, and sparse LU under natural and AMD ordering, with factor fill, allocation count and peak bytes where each applies.
-- Acceptance: `cargo bench -p leto-ops --bench sparse_baselines -- --test` exits 0 with every case run once inside the runtime budget, and `-- --list` names a case for SpMV, SpMM, SpGEMM and sparse LU under both orderings; at the basis it exits 101 with `error: no bench target named sparse_baselines in leto-ops package`. `docs/benchmarks.md` records medians with confidence intervals, host class and load, isolated-core timing kept apart from the counters.
-- Next step: add the target modelled on `output_allocation.rs`'s counting allocator, with the matrices of `lu_sparse` and `spmv` tests as the size grid.
+- scope: `crates/leto-ops/benches/kernels/` (`scaling.rs`, `oracle.rs`, `main.rs`), `crates/leto-ops/tests/sparse_allocations.rs`, `docs/benchmarks.md`
+- Evidence: at the basis `cargo bench -p leto-ops --bench kernels -- --list` times owned CSR SpMV (`spmv/`, `spmv_into`), CSC SpMV (`csc_spmv/`) and owned SpMM (`sparse_compare/sparse_spmm_256sq_x32_5pct`, `spmm`), and lists nothing for borrowed `spmv_view_into` and `spmm_view_into`, `spgemm`, or `SparseLuSolver` under `OrderingStrategy::Natural` and `AmdApproxMinDegree`. No sparse test counts allocations, peak bytes or fill: `git grep -l GlobalAlloc -- crates` lists only `matmul_allocations.rs`, `complex_transpose_allocations.rs` and `operator_allocations.rs`. `LETO-SPARSE-FORMAT-CONSOLIDATION-2026-11-13` and `LETO-CSR-INDEX-WIDTH-2026-09-27` change this storage and do not list this item in `needs:`.
+- Outcome: the missing timing cases join the existing `kernels` target. Counters go in a nextest test, since a `#[global_allocator]` would distort a Criterion run: allocation count and peak live bytes for owned and borrowed SpMV and SpMM, SpGEMM and sparse LU under both orderings, plus symbolic fill (`SymbolicLu::l_nnz` + `u_nnz`).
+- Acceptance: (1) `cargo bench -p leto-ops --bench kernels -- --list` lists a case under each of `spmv_view/`, `spmm_view/`, `spgemm/`, `sparse_lu/natural_` and `sparse_lu/amd_`, and `-- --test` exits 0; at the basis `--list | grep -c -E '^(spmv_view|spmm_view|spgemm|sparse_lu)/'` prints 0. (2) `cargo nextest run -p leto-ops --test sparse_allocations` passes with exact-value assertions on each counter above; at the basis it exits 101 with ``error: no test target named `sparse_allocations` in `leto-ops` package``. (3) `docs/benchmarks.md` records medians with confidence intervals, host class and load, apart from the counters.
+- Next step: add the four timing functions to the `kernels` group in `main.rs`, reusing `banded_csr` and the `lu_sparse` test matrices. Start the counter test from the allocator in `matmul_allocations.rs`, which counts allocations and bytes but not peak live bytes: add live and peak tracking.
+
+<a id="LETO-STANDALONE-PACKAGING-2026-12-04"></a>
+## LETO-STANDALONE-PACKAGING-2026-12-04 — leto-ops packaging and consumer resolution are unproven for minimal, default and all features [patch] — blocked
+- priority: verification; milestone: M-array-core
+- needs: LETO-REGISTRY-SCALAR-PROVIDER
+- blocker: release authority. `leto 0.52.1` is not on crates.io (the sparse index lists 0.47.0, 0.50.0, 0.51.0 and 0.52.0 on 2026-12-04), so `leto-ops ^0.52.1` cannot resolve. Re-open trigger: `leto 0.52.1` appears in the index.
+- basis: 76e91803fabff287a68c1af910d8c61f4d001e85
+- scope: `crates/leto/Cargo.toml`, `crates/leto-ops/Cargo.toml`, `.github/workflows/ci.yml` (`Release package plan`)
+- Evidence: outside the overlay (`scripts/lockfile.py` runner, lane at the basis), `cargo package --locked -p leto` exits 0 with its verification build (153 files), while `cargo package --locked -p leto-ops`, with and without `--no-verify`, exits 101 with ``failed to select a version for the requirement `leto = "^0.52.1"` ``.
+- Outcome: for `leto` and `leto-ops`, each of `--no-default-features`, the default features and `--all-features` packages, builds from its archive and resolves in a fresh registry consumer without the Atlas development overlay. The nominal source identities, the prerelease policy (no manifest carries a prerelease version at the basis) and the package metadata are recorded in the delivering PR.
+- Acceptance: `cargo package --locked -p leto-ops`, with its verification build, then again with `--no-default-features` and `--all-features`, exits 0 outside the overlay, and a scratch crate depending on `leto-ops = "0.52.1"` passes `cargo check` against the registry. At the basis the first command exits 101 with the resolution error above.
+- Next step: once 0.52.1 is published, run the three profiles through the overlay-free runner in `scripts/lockfile.py` and record the output.
+
+<a id="LETO-SPARSE-LU-SINGULAR-CONTROL-2026-12-04"></a>
+## LETO-SPARSE-LU-SINGULAR-CONTROL-2026-12-04 — No singular-input control reaches `SparseLuSolver`'s public solve routes [patch] — todo
+- priority: verification; milestone: M-array-core
+- needs: none
+- basis: 76e91803fabff287a68c1af910d8c61f4d001e85
+- scope: `crates/leto-ops/tests/ops/sparse/`
+- Evidence: the `SparseLuSolver::solve` and `solve_view` docs promise `LetoError::StorageError` for a matrix singular to working precision on both dispatch paths. At the basis `git grep -n -i singular -- crates/leto-ops/tests crates/leto-ops/src/application/sparse/lu_sparse/tests.rs` finds only comments, and the one singular test sits at factor level (`lu_numeric/tests.rs`).
+- Acceptance: `cargo nextest run -p leto-ops -E 'test(~singular_input_reports_storage_error)'` passes with one case per route (`solve`, `solve_view`) and per dispatch arm (order at or below `small_switch`, and a sparse-arm order above it), each asserting `matches!(result, Err(LetoError::StorageError(_)))`; at the basis it runs no test and exits 4.
+- Next step: build the singular fixtures from a duplicated row (dense arm) and a structurally rank-deficient banded matrix (sparse arm); confirm the sparse arm's actual error before asserting.
+
+<a id="LETO-CONSUMER-TYPE-USAGE-2026-12-04"></a>
+## LETO-CONSUMER-TYPE-USAGE-2026-12-04 — No record traces which Leto items six consumers use [patch] — todo
+- priority: verification; milestone: M-array-core
+- needs: none
+- basis: 76e91803fabff287a68c1af910d8c61f4d001e85
+- scope: `docs/completeness/consumer_usage.md`
+- Evidence: `docs/completeness/` holds the nalgebra and ndarray surface inventories and a parity matrix, and `git grep -l -i -E 'prometheus|apollo|coeus|athena|electra|cfdrs' -- docs/completeness` finds only `PLAN.md`, which names layer boundaries. The 0.53.x storage migration changes items these consumers call.
+- Acceptance: `docs/completeness/consumer_usage.md` has one `## ` section for each of Prometheus, Athena, CFDrs, Electra, Apollo and Coeus (`grep -c '^## '` prints 6), each listing every exported Leto and Leto Ops item the consumer uses with a `path:line` that resolves at the consumer's recorded gitlink revision (`git show <rev>:<path>`); at the basis the file does not exist.
+- Next step: list imports with `git grep -n -E 'leto(_ops)?::'` in each consumer at its gitlink revision and trace re-exports.
+
+<a id="LETO-BOARD-INDEX-HEADING-2026-12-04"></a>
+## LETO-BOARD-INDEX-HEADING-2026-12-04 — The board index check fails on one item file [patch] — todo
+- priority: verification; milestone: M-array-core
+- needs: none
+- basis: 76e91803fabff287a68c1af910d8c61f4d001e85
+- scope: `backlog/leto-spmv-finite-range-20261020.md`, `backlog.md`
+- Evidence: `atlas-board-index.py check <root>` exits 1 at the basis: `backlog/leto-spmv-finite-range-20261020.md: no '## ' heading found`. The file is a pre-schema item (level-1 heading, `[ ]` bullets) and `backlog.md` also embeds a link to it in its title.
+- Acceptance: `atlas-board-index.py check <root>` exits 0.
+- Next step: convert the file to the item schema (`##` heading, status, outcome, acceptance, scope), then regenerate the index with `atlas-board-index.py generate`.
+
+<a id="LETO-MILESTONE-LADDER-2026-12-04"></a>
+## LETO-MILESTONE-LADDER-2026-12-04 — Two milestone blocks plan versions the manifests already passed, and two exits run whole packages [patch] — todo
+- priority: verification; milestone: M-array-core
+- needs: none
+- basis: 76e91803fabff287a68c1af910d8c61f4d001e85
+- scope: `backlog/milestones.md`, `docs/adr/0037-release-scope-1-0.md`
+- Evidence: `backlog/milestones.md` plans M-array-core at 0.49.0 and M-ops-linalg at 0.50.0 while `Cargo.toml` and `crates/leto-ops/Cargo.toml` are 0.52.1, and its `cargo test -p leto` and `cargo test -p leto-ops` exits run whole packages. The atlas conformance baseline counts leto at `ladder_versions_reached: 2` and `ladder_exits_unscoped: 2`.
+- Acceptance: `atlas-conformance.py check --repo leto` reports `ladder_versions_reached` and `ladder_exits_unscoped` at 0 for leto; at the basis both are 2.
+- Next step: derive each planned version from the sprint rule (minors above the highest release tag and manifest), replace each package-wide exit with exact test names, and record the change as a revision note on ADR 0037; the change needs a judge verdict.
