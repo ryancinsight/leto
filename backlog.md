@@ -8,8 +8,8 @@
 - needs: M-array-core; M-ops-linalg; the sprint exits below
 - basis: [`beebc302c3e6`](https://github.com/ryancinsight/leto/commit/beebc302c3e6b676860e21c6184bd5ebffbe03c3), reviewed 2026-12-02
 - outcome: qualify the stable Rust array and numerical surfaces under [ADR 0037](docs/adr/0037-release-scope-1-0.md), and the independently versioned Python bindings through PyPI. Record each owned Atlas contract and its evidence before advancing the matching release.
-- acceptance: each version exits through the [stable release checklist](checklist.md#stable-release-checklist) and the standing [milestone exits](backlog/milestones.md). Run final gates on the tagged source and confirm registry receipts and clean downstream installs.
-- next step: qualify the 0.52.1 Rust candidates and Python 0.46.2. Continue through the current patch series before starting either sparse migration or Python API expansion.
+- acceptance: each version exits through its series row below and the standing [milestone exits](backlog/milestones.md). Run final gates on the tagged source and confirm registry receipts and clean downstream installs.
+- next step: take `LETO-REGISTRY-SCALAR-PROVIDER` (the 0.52.1 qualification) and `LETO-SPARSE-BASELINES-2026-12-04`; file Python 0.46.2 from its series row before starting it. Finish the current patch series before either sparse migration or Python API expansion.
 
 ### Current package baseline
 
@@ -40,21 +40,21 @@ beside the planned checkpoint if it differs.
 The current Rust `0.52` line and Python `0.46` line start from the existing
 history. Python is a separate PyPI distribution through `0.48.x`. The
 three packages converge at the stable `1.0.0` cohort. The
-[patch-level checklist](checklist.md#patch-sprint-checklist) holds the work
-and acceptance evidence for each version.
+board items hold the work of the current series; a later series carries only
+its row below until it becomes current and its sprints are filed as items.
 
 | Minor series | Primary outcome | Dependency and exit |
 | --- | --- | --- |
-| [Leto and Leto Ops 0.52.x](checklist.md#rust-052x--baselines-and-sparse-contracts) | Qualify the current provider graph and existing behavior. | Reconcile release receipts, exact-head regressions and Atlas conformance. Inventory both sparse families and review ADR 0041. |
-| [Leto and Leto Ops 0.53.x](checklist.md#rust-053x--canonical-sparse-storage-and-layout) | Move CSR/CSC/COO storage and views to the accepted canonical boundary. Then harden conversions, ownership and allocation. | ADR 0041 and downstream reviews precede migration. Exit with both original test suites, consumer migration and view/product allocation evidence. Preserve the core allocation baseline for [owned compressed edits](checklist.md#rust-053x--canonical-sparse-storage-and-layout). |
-| [Leto Ops 0.54.x](checklist.md#leto-ops-054x--sparse-pivoting-and-factorization) | Ship sparse partial pivoting. Harden factor reuse, errors, fill, numerical range and low-precision factorization evidence. | Canonical storage precedes the pivoted path. Exit with a pivot-required case above order 2,048, independent backward error, factor/route evidence and memory measurements. |
-| [Leto 0.54.x and Leto Ops 0.55.x](checklist.md#leto-054x--leto-ops-055x--index-width-and-sparse-scaling) | Decide and qualify checked sparse index widths and sparse kernel scaling. | Measure the accepted sparse solver first. ADR 0038 governs the migration and the overturning criteria. Record an evidence-only exit if the proposal is overturned. |
-| [Leto 0.55.x and Leto Ops 0.56.x](checklist.md#leto-055x--leto-ops-056x--host-array-and-numerical-parity) | Close admitted host-array and numerical semantics, including nonnumeric, structured and masked cases. | Use Eunomia's descriptor, promotion and cast policy. Map each admitted capability to a test and close the declared host parity denominator. |
-| [Leto 0.56.x and Leto Ops 0.57.x](checklist.md#leto-056x--leto-ops-057x--interop-and-rust-release-qualification) | Verify interoperability, downstream adoption and the Rust release matrix. | Owned host behavior precedes dispatch, lifetime and admitted native interfaces. Freeze only after downstream builds against released packages and Atlas signs off on the qualification record. |
-| [Python 0.46.x](checklist.md#python-046x--current-wheel-and-binding-contract) | Qualify the existing wheels and observable binding behavior. | Match manifest, tag and registry receipts. Prove native and extension linkage, a cold install and the real NumPy/wheel coverage matrix. |
-| [Python 0.47.x](checklist.md#python-047x--numpy-shape-dtype-and-numerical-behavior) | Close admitted rank, layout, dtype and numerical behavior through the Rust substrate. | Use qualified Rust layout and scalar behavior. Exit with installed-wheel differentials and documented copy and exception semantics. |
-| [Python 0.48.x](checklist.md#python-048x--python-interop-and-release-qualification) | Qualify admitted Python protocols, release artifacts and compatibility. | Depends on the Rust interop and provider ownership decisions. Complete the PyPI candidate and freeze the supported Python ABI and NumPy matrix. |
-| [Beta, RC and stable](checklist.md#major-release-sprints) | Qualify and publish the 1.0.0 cohort. | Require exact-source evidence. Publish Rust upstreams before dependents, then verify Python and cold downstream resolution before moving the Atlas pin. |
+| Leto and Leto Ops 0.52.x | Qualify the current provider graph and existing behavior. | Reconcile release receipts, exact-head regressions and Atlas conformance. Inventory both sparse families and review ADR 0041. |
+| Leto and Leto Ops 0.53.x | Move CSR/CSC/COO storage and views to the accepted canonical boundary. Then harden conversions, ownership and allocation. | ADR 0041 and downstream reviews precede migration. Exit with both original test suites, consumer migration and view/product allocation evidence. Preserve the core allocation baseline for owned compressed edits. |
+| Leto Ops 0.54.x | Ship sparse partial pivoting. Harden factor reuse, errors, fill, numerical range and low-precision factorization evidence. | Canonical storage precedes the pivoted path. Exit with a pivot-required case above order 2,048, independent backward error, factor/route evidence and memory measurements. |
+| Leto 0.54.x and Leto Ops 0.55.x | Decide and qualify checked sparse index widths and sparse kernel scaling. | Measure the accepted sparse solver first. ADR 0038 governs the migration and the overturning criteria. Record an evidence-only exit if the proposal is overturned. |
+| Leto 0.55.x and Leto Ops 0.56.x | Close admitted host-array and numerical semantics, including nonnumeric, structured and masked cases. | Use Eunomia's descriptor, promotion and cast policy. Map each admitted capability to a test and close the declared host parity denominator. |
+| Leto 0.56.x and Leto Ops 0.57.x | Verify interoperability, downstream adoption and the Rust release matrix. | Owned host behavior precedes dispatch, lifetime and admitted native interfaces. Freeze only after downstream builds against released packages and Atlas signs off on the qualification record. |
+| Python 0.46.x | Qualify the existing wheels and observable binding behavior. | Match manifest, tag and registry receipts. Prove native and extension linkage, a cold install and the real NumPy/wheel coverage matrix. |
+| Python 0.47.x | Close admitted rank, layout, dtype and numerical behavior through the Rust substrate. | Use qualified Rust layout and scalar behavior. Exit with installed-wheel differentials and documented copy and exception semantics. |
+| Python 0.48.x | Qualify admitted Python protocols, release artifacts and compatibility. | Depends on the Rust interop and provider ownership decisions. Complete the PyPI candidate and freeze the supported Python ABI and NumPy matrix. |
+| Beta, RC and stable | Qualify and publish the 1.0.0 cohort. | Require exact-source evidence. Publish Rust upstreams before dependents, then verify Python and cold downstream resolution before moving the Atlas pin. |
 
 ### Source review and implementation order
 
@@ -91,10 +91,10 @@ Resolve open ownership or admission questions before beta.
 <a id="LETO-REGISTRY-SCALAR-PROVIDER"></a>
 ## LETO-REGISTRY-SCALAR-PROVIDER [major]
 - status: todo; priority: correctness; milestone: M-array-core; needs: none
-- basis: 7e1f1b2a5a9f14c800f753ca9b946db5f54ead6e
+- basis: 76e91803fabff287a68c1af910d8c61f4d001e85
 - scope: `Cargo.toml` (`[workspace.dependencies]` `aequitas`, `eunomia`, `hermes-simd`), `crates/leto/Cargo.toml`, `crates/leto-ops/Cargo.toml`, `docs/adr/0040-registry-scalar-provider.md`
 - outcome: the published `leto` and `leto-ops` 0.52.0 resolve one published scalar identity with Aequitas.
-- evidence: the registry index (looked up 2026-12-04) lists `hermes-simd` 0.10.0 and `leto` and `leto-ops` 0.51.0 and 0.52.0; 0.51.0 requires `aequitas` ^0.4.0 and 0.52.0 requires ^0.5.0, both with `eunomia` ^0.12.1. No fresh-consumer resolution has been run.
+- evidence: the registry index (looked up 2026-12-04) lists `hermes-simd` 0.10.0 and `leto` and `leto-ops` 0.51.0 and 0.52.0; 0.51.0 requires `aequitas` ^0.4.0 and 0.52.0 requires ^0.5.0, both with `eunomia` ^0.12.1. Outside the overlay `cargo package --locked -p leto` exits 0; `-p leto-ops` stops because `leto ^0.52.1` is unpublished. No fresh-consumer resolution has been run.
 - acceptance: [ADR 0040](docs/adr/0040-registry-scalar-provider.md); a fresh consumer of the registry's `leto` and `leto-ops` shows one `eunomia` and one `aequitas` identity in `cargo tree -d`, and both archives match their registry checksums.
 - next step: resolve that consumer outside the Atlas overlay and record the tree.
 
@@ -236,17 +236,6 @@ Resolve open ownership or admission questions before beta.
 - Re-open trigger: the first bandwidth-bound in-place caller in the stack, or an external report against published `map_inplace`. Re-checked 2026-11-13: no file outside leto imports `leto_ops::map_inplace`; the CFDrs hits are `Field2D::map_inplace` and the kwavers hits `indexed_map_inplace`, a sequential row walk.
 - Acceptance: value-identical to `map_inplace` for the same op; a `COMPUTE_BOUND = false` op stays sequential below the cache gate and matches the sequential control within noise across 64 KiB-2 MiB; a `COMPUTE_BOUND` op parallelizes as today; zero allocations after caller storage.
 
-<a id="LETO-BOARD-LEGACY-FOLD-2026-11-13"></a>
-## LETO-BOARD-LEGACY-FOLD-2026-11-13 — Convert the remaining legacy board blocks and `checklist.md` to the DoR schema [patch] — todo
-- priority: verification; milestone: M-array-core
-- needs: none
-- basis: 7e1f1b2a5a9f14c800f753ca9b946db5f54ead6e
-- scope: `checklist.md`, the `## Stable release checklist` section
-- Evidence: Stage A2, Phases 2-7 and 9, the two registry blocks and every per-item block of `checklist.md` are folded or retired; `checklist.md` (209 lines) is a checklist file (`board_checklist_files` 1) that holds the `## Stable release checklist` ladder, 100 open lines from 0.52.1 through 1.0.0, linked by anchor from `LETO-STABLE-QUALIFICATION`, the series table beneath it and `gap_audit.md`, and named in `README.md` prose. No leto member `Cargo.toml` depends on `ndarray` (retired by `9a03735f` and `ee6582da`).
-- Outcome: `checklist.md` folds into items, with its stable-release acceptance moving into those items, and is deleted.
-- Acceptance: `board_checklist_files` 0; no board heading without an id, status and priority; `atlas-board-lint.py` passes.
-- Next step: file items for the current series (0.52.x) from the ladder, leave later series to the series table beneath `LETO-STABLE-QUALIFICATION`, repoint the anchors in that item and `gap_audit.md`, update the `README.md` mention, then delete `checklist.md` and this block.
-
 <a id="LETO-HERMES-DISPATCH-UNARY-SCAN-2026-11-24"></a>
 ## LETO-HERMES-DISPATCH-UNARY-SCAN-2026-11-24 — Unary math and prefix scans bypass Hermes [patch] — todo
 - priority: tightening; milestone: M-array-core
@@ -308,3 +297,14 @@ Resolve open ownership or admission questions before beta.
   `Assertion`, so a renamed `bool` fails; `record` takes the format as one argument from which precision and epsilon derive; the `assert_rows` tallies and
   `cargo nextest run -p leto-ops -E 'test(graded_scan) | test(symmetric_eigen_qr_factor_sites)'` pass unchanged.
 - Next step: replace the `bool` with `enum Assertion { Ran, Skipped }` and derive `precision` and `eps` from a `Format` type parameter.
+
+<a id="LETO-SPARSE-BASELINES-2026-12-04"></a>
+## LETO-SPARSE-BASELINES-2026-12-04 — Sparse products and factorization have no measured baseline [patch] — todo
+- priority: verification; milestone: M-ops-linalg
+- needs: none
+- basis: 76e91803fabff287a68c1af910d8c61f4d001e85
+- scope: `crates/leto-ops/benches/sparse_baselines.rs`, `crates/leto-ops/Cargo.toml` (`[[bench]]`), `docs/benchmarks.md`
+- Evidence: `git grep -il sparse -- 'crates/*/benches'` finds no file, and `leto-ops` declares no sparse bench target. `spmv`, `spmm`, `spgemm` and `SparseLuSolver` (`OrderingStrategy::Natural` and `Amd`) have value tests but no timing, fill, allocation or peak-byte baseline, while `LETO-SPARSE-FORMAT-CONSOLIDATION-2026-11-13` and `LETO-CSR-INDEX-WIDTH-2026-09-27` change that storage with nothing to compare against.
+- Outcome: Criterion baselines, taken before either migration, for owned and borrowed SpMV and SpMM, SpGEMM, and sparse LU under natural and AMD ordering, with factor fill, allocation count and peak bytes where each applies.
+- Acceptance: `cargo bench -p leto-ops --bench sparse_baselines -- --test` exits 0 with every case run once inside the runtime budget, and `-- --list` names a case for SpMV, SpMM, SpGEMM and sparse LU under both orderings; at the basis it exits 101 with `error: no bench target named sparse_baselines in leto-ops package`. `docs/benchmarks.md` records medians with confidence intervals, host class and load, isolated-core timing kept apart from the counters.
+- Next step: add the target modelled on `output_allocation.rs`'s counting allocator, with the matrices of `lu_sparse` and `spmv` tests as the size grid.
