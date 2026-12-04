@@ -359,5 +359,5 @@ Resolve open ownership or admission questions before beta.
 - basis: 76e91803fabff287a68c1af910d8c61f4d001e85
 - scope: `backlog/milestones.md`, `docs/adr/0037-release-scope-1-0.md`
 - Evidence: `backlog/milestones.md` plans M-array-core at 0.49.0 and M-ops-linalg at 0.50.0 while `Cargo.toml` and `crates/leto-ops/Cargo.toml` are 0.52.1, and its `cargo test -p leto` and `cargo test -p leto-ops` exits run whole packages. The atlas conformance baseline counts leto at `ladder_versions_reached: 2` and `ladder_exits_unscoped: 2`.
-- Acceptance: `atlas-conformance.py check --repo leto` reports `ladder_versions_reached` and `ladder_exits_unscoped` at 0 for leto; at the basis both are 2.
+- Acceptance: the leto row of atlas `scripts/conformance-baseline.json` holds `ladder_versions_reached` and `ladder_exits_unscoped` at 0 and `atlas-conformance.py check --repo leto` exits 0 against it; at the basis `ladder_counts` in `atlas-board-lint.py` returns 2 for each.
 - Next step: derive each planned version from the sprint rule (minors above the highest release tag and manifest), replace each package-wide exit with exact test names, and record the change as a revision note on ADR 0037; the change needs a judge verdict.
