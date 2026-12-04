@@ -1,5 +1,6 @@
 //! Common CSR/CSC transpose for the core sparse arrays.
 
+use super::compressed::append_coalesced;
 use eunomia::NumericElement;
 
 /// The compressed major axis is unchanged by transposing into the other format.
@@ -47,17 +48,7 @@ fn append_run<T: NumericElement>(
 ) {
     let start = indices.len();
     for (index, value) in entries {
-        if indices.len() > start && indices.last() == Some(&index) {
-            let previous = values.last_mut().expect("each index has a value");
-            *previous += value;
-            if *previous == T::ZERO {
-                indices.pop();
-                values.pop();
-            }
-        } else if value != T::ZERO {
-            indices.push(index);
-            values.push(value);
-        }
+        append_coalesced(start, index, value, indices, values);
     }
 }
 

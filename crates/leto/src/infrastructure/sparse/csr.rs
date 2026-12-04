@@ -7,6 +7,7 @@ use crate::infrastructure::sparse::coo::CooArray;
 use crate::infrastructure::sparse::traits::{SparseFormat, SparseStorage, SparseStorageMut};
 use eunomia::NumericElement;
 
+use super::compressed::pack_entries;
 use super::mutation::CompressedMut;
 use super::transpose::transposed_parts;
 
@@ -73,30 +74,7 @@ impl<T: NumericElement> CsrArray<T> {
         ncols: usize,
         entries: impl IntoIterator<Item = (usize, usize, T)>,
     ) -> Self {
-        let entries = entries.into_iter();
-        let nnz = entries.size_hint().0;
-        let mut data = Vec::with_capacity(nnz);
-        let mut col_indices = Vec::with_capacity(nnz);
-        let mut row_ptr = vec![0usize; nrows + 1];
-
-        let mut current_row = 0;
-        for (row, col, value) in entries {
-            // Update row pointers for skipped rows
-            while current_row < row {
-                current_row += 1;
-                row_ptr[current_row] = data.len();
-            }
-
-            data.push(value);
-            col_indices.push(col);
-        }
-
-        // Fill remaining row pointers
-        while current_row < nrows {
-            current_row += 1;
-            row_ptr[current_row] = data.len();
-        }
-
+        let (data, col_indices, row_ptr) = pack_entries::<T, false>(nrows, entries);
         Self {
             nrows,
             ncols,
@@ -152,15 +130,15 @@ impl<T: NumericElement> CsrArray<T> {
         }
     }
 
-    /// Converts to COO format.
+    /// Copies the stored entries to COO format in row traversal order.
     pub fn to_coo(&self) -> CooArray<T> {
-        let mut triplets = Vec::with_capacity(self.nnz());
-        for row in 0..self.nrows {
-            for (col, value) in self.row_entries(row) {
-                triplets.push((row, col, *value));
-            }
-        }
-        CooArray::from_triplets(self.nrows, self.ncols, triplets)
+        CooArray::from_compressed::<false>(
+            self.nrows,
+            self.ncols,
+            &self.row_ptr,
+            &self.col_indices,
+            &self.data,
+        )
     }
 
     fn compressed_mut(&mut self) -> CompressedMut<'_, T> {

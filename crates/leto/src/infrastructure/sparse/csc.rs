@@ -7,6 +7,7 @@ use crate::infrastructure::sparse::coo::CooArray;
 use crate::infrastructure::sparse::traits::{SparseFormat, SparseStorage, SparseStorageMut};
 use eunomia::NumericElement;
 
+use super::compressed::pack_entries;
 use super::mutation::CompressedMut;
 use super::transpose::transposed_parts;
 
@@ -58,39 +59,21 @@ impl<T: NumericElement> CscArray<T> {
 
     /// Creates a CSC matrix from COO entries.
     ///
-    /// Entries are normalized to column-major order at this boundary.
+    /// Entries are normalized to column-major order, retaining duplicate
+    /// coordinates and explicit zeros.
     pub fn from_coo(coo: CooArray<T>) -> Self {
-        let nrows = coo.nrows();
-        let ncols = coo.ncols();
-        let nnz = coo.nnz();
-        let mut entries: Vec<_> = coo
-            .entries()
-            .map(|(row, col, value)| (row, col, *value))
-            .collect();
-        entries.sort_by_key(|&(row, col, _)| (col, row));
+        let (nrows, ncols) = (coo.nrows(), coo.ncols());
+        let entries = coo.sorted_entries::<true>();
+        drop(coo);
+        Self::from_column_entries::<false>(nrows, ncols, entries)
+    }
 
-        let mut data = Vec::with_capacity(nnz);
-        let mut row_indices = Vec::with_capacity(nnz);
-        let mut col_ptr = vec![0usize; ncols + 1];
-
-        let mut current_col = 0;
-        for (row, col, value) in entries {
-            // Update column pointers for skipped columns
-            while current_col < col {
-                current_col += 1;
-                col_ptr[current_col] = data.len();
-            }
-
-            data.push(value);
-            row_indices.push(row);
-        }
-
-        // Fill remaining column pointers
-        while current_col < ncols {
-            current_col += 1;
-            col_ptr[current_col] = data.len();
-        }
-
+    pub(super) fn from_column_entries<const COALESCE: bool>(
+        nrows: usize,
+        ncols: usize,
+        entries: impl IntoIterator<Item = (usize, usize, T)>,
+    ) -> Self {
+        let (data, row_indices, col_ptr) = pack_entries::<T, COALESCE>(ncols, entries);
         Self {
             nrows,
             ncols,
@@ -146,15 +129,15 @@ impl<T: NumericElement> CscArray<T> {
         }
     }
 
-    /// Converts to COO format.
+    /// Copies the stored entries to COO format in column traversal order.
     pub fn to_coo(&self) -> CooArray<T> {
-        let mut triplets = Vec::with_capacity(self.nnz());
-        for col in 0..self.ncols {
-            for (row, value) in self.col_entries(col) {
-                triplets.push((row, col, *value));
-            }
-        }
-        CooArray::from_triplets(self.nrows, self.ncols, triplets)
+        CooArray::from_compressed::<true>(
+            self.nrows,
+            self.ncols,
+            &self.col_ptr,
+            &self.row_indices,
+            &self.data,
+        )
     }
 
     fn compressed_mut(&mut self) -> CompressedMut<'_, T> {

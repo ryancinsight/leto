@@ -89,19 +89,25 @@ impl<T: NumericElement> CooArray<T> {
             .map(|((&row, &col), value)| (row, col, value))
     }
 
-    /// Materialize row-ordered triplets. Equal coordinates retain insertion order.
-    pub(super) fn sorted_row_entries(&self) -> Vec<(usize, usize, T)> {
+    /// Materialize major/minor triplets without reordering equal coordinates.
+    pub(super) fn sorted_entries<const CSC: bool>(&self) -> Vec<(usize, usize, T)> {
         let mut entries: Vec<_> = self
             .entries()
-            .map(|(row, col, &value)| (row, col, value))
+            .map(|(row, col, &value)| {
+                if CSC {
+                    (col, row, value)
+                } else {
+                    (row, col, value)
+                }
+            })
             .collect();
-        entries.sort_by_key(|&(row, col, _)| (row, col));
+        entries.sort_by_key(|&(major, minor, _)| (major, minor));
         entries
     }
 
     /// Sorts entries by row, then column (required for conversion to CSR).
     pub fn sort_by_row_column(&mut self) {
-        let entries = self.sorted_row_entries();
+        let entries = self.sorted_entries::<false>();
         self.clear();
         for (row, col, value) in entries {
             self.row_indices.push(row);
@@ -112,12 +118,43 @@ impl<T: NumericElement> CooArray<T> {
 
     /// Converts to CSR format, retaining duplicate coordinates and explicit zeros.
     pub fn to_csr(&self) -> CsrArray<T> {
-        CsrArray::from_row_entries(self.nrows, self.ncols, self.sorted_row_entries())
+        CsrArray::from_row_entries(self.nrows, self.ncols, self.sorted_entries::<false>())
     }
 
-    /// Converts to CSC format.
+    /// Converts to CSC format with the same shape and coordinates.
+    ///
+    /// Sums duplicates in insertion order and drops exact zeros. Use
+    /// [`CscArray::from_coo`] to retain duplicates and explicit zeros.
     pub fn to_csc(&self) -> CscArray<T> {
-        self.to_csr().to_csc()
+        CscArray::from_column_entries::<true>(self.nrows, self.ncols, self.sorted_entries::<true>())
+    }
+
+    /// Expand a compressed major axis straight into owned COO buffers.
+    pub(super) fn from_compressed<const CSC: bool>(
+        nrows: usize,
+        ncols: usize,
+        offsets: &[usize],
+        minors: &[usize],
+        values: &[T],
+    ) -> Self {
+        let nnz = offsets[offsets.len() - 1];
+        let mut majors = Vec::with_capacity(nnz);
+        for (major, run) in offsets.windows(2).enumerate() {
+            majors.extend(std::iter::repeat_n(major, run[1] - run[0]));
+        }
+        let minors = minors[..nnz].to_vec();
+        let (row_indices, col_indices) = if CSC {
+            (minors, majors)
+        } else {
+            (majors, minors)
+        };
+        Self {
+            nrows,
+            ncols,
+            row_indices,
+            col_indices,
+            data: values[..nnz].to_vec(),
+        }
     }
 }
 

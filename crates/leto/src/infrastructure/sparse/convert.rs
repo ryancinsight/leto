@@ -29,7 +29,7 @@ pub fn coo_to_csr_with_duplicates<T: NumericElement>(
     sum_duplicates: bool,
 ) -> CsrArray<T> {
     let (nrows, ncols) = (coo.nrows(), coo.ncols());
-    let mut entries = coo.sorted_row_entries();
+    let mut entries = coo.sorted_entries::<false>();
     drop(coo);
 
     if sum_duplicates {
@@ -108,38 +108,14 @@ mod duplicate_contract {
     }
 }
 
-/// Converts CSR to COO (triplet materialization, not a view).
-///
-/// Every CSR entry is expanded into an owned `(row, col, value)` triplet: the
-/// caller-visible `CooArray` owns fresh index/value vectors, so peak memory is
-/// roughly the CSR plus one COO. Prefer the CSR directly when the consumer
-/// only reads entries.
+/// Copies CSR entries into owned COO buffers in row traversal order.
 pub fn csr_to_coo_view<T: NumericElement>(csr: &CsrArray<T>) -> CooArray<T> {
-    let mut triplets = Vec::with_capacity(csr.nnz());
-
-    for row in 0..csr.nrows() {
-        for (col, value) in csr.row_entries(row) {
-            triplets.push((row, col, *value));
-        }
-    }
-
-    CooArray::from_triplets(csr.nrows(), csr.ncols(), triplets)
+    csr.to_coo()
 }
 
-/// Converts CSC to COO (triplet materialization, not a view).
-///
-/// Same ownership as [`csr_to_coo_view`]: the returned `CooArray` owns fresh
-/// index/value vectors sized to the nonzero count.
+/// Copies CSC entries into owned COO buffers in column traversal order.
 pub fn csc_to_coo_view<T: NumericElement>(csc: &CscArray<T>) -> CooArray<T> {
-    let mut triplets = Vec::with_capacity(csc.nnz());
-
-    for col in 0..csc.ncols() {
-        for (row, value) in csc.col_entries(col) {
-            triplets.push((row, col, *value));
-        }
-    }
-
-    CooArray::from_triplets(csc.nrows(), csc.ncols(), triplets)
+    csc.to_coo()
 }
 
 #[cfg(test)]
