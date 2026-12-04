@@ -502,9 +502,9 @@ Figures carried from the retired `checklist.md` ladder
 sparse-conversion row of `LETO-STABLE-QUALIFICATION` require preserving them
 across the canonical migration.
 The host and the measuring harness were not recorded, and no committed test
-reproduces them (`git grep -l GlobalAlloc -- crates` lists only
+reproduces them (`git grep -l GlobalAlloc -- ':(glob)crates/*/tests/**' ':(glob)crates/*/benches/**'` lists only
 `matmul_allocations.rs`, `complex_transpose_allocations.rs` and
-`operator_allocations.rs`). Treat each as a recorded value to re-measure
+`operator_allocations.rs`, none of them sparse). Treat each as a recorded value to re-measure
 before the canonical sparse migration, not as a gate.
 
 | Case | Input | Recorded | Before |
