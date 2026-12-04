@@ -114,6 +114,7 @@ class CargoTests(unittest.TestCase):
                 command = benchmark_command(context, REPOSITORY, "col_piv_qr")
                 self.assertNotIn("--target-dir", command)
                 self.assertNotIn("--profile", command)
+                self.assertEqual(command[-3:], ["--noplot", "--nresamples", "10000"])
                 self.assertTrue(
                     member_configuration.read_text(encoding="utf-8").startswith("[env]")
                 )

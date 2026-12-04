@@ -35,20 +35,17 @@ sample_size = 10
 warm_up_seconds = 1
 measurement_seconds = 5
 criterion_seconds = 18
-overhead_seconds = 7
-ceiling_seconds = 25
+overhead_seconds = 5
+ceiling_seconds = 23
 
-# Calibrated 2026-10-12: measured warm wall 46.5-51 s across runs under
-# shared-target contention against the 32.5 s nominal - the sweep analysis
-# and a 10% contention margin land in the overhead.
 [targets.leapfrog]
 case_count = 13
 sample_size = 10
 warm_up_seconds = 0.5
 measurement_seconds = 2
 criterion_seconds = 32.5
-overhead_seconds = 23.5
-ceiling_seconds = 56
+overhead_seconds = 17.5
+ceiling_seconds = 50
 
 [targets.layout_copy]
 case_count = 33
@@ -56,8 +53,8 @@ sample_size = 10
 warm_up_seconds = 0.3
 measurement_seconds = 0.5
 criterion_seconds = 26.4
-overhead_seconds = 13.6
-ceiling_seconds = 40
+overhead_seconds = 7.6
+ceiling_seconds = 34
 
 [targets.lbfgs]
 # Criterion defaults because this source does not override its configuration.
@@ -66,5 +63,14 @@ sample_size = 100
 warm_up_seconds = 3
 measurement_seconds = 5
 criterion_seconds = 64
-overhead_seconds = 11
-ceiling_seconds = 75
+overhead_seconds = 9
+ceiling_seconds = 73
+
+[targets.output_allocation]
+case_count = 6
+sample_size = 30
+warm_up_seconds = 0.5
+measurement_seconds = 2
+criterion_seconds = 15
+overhead_seconds = 6
+ceiling_seconds = 21

@@ -45,9 +45,10 @@ class BudgetTests(unittest.TestCase):
         configuration = load_configuration(REPOSITORY / ".config" / "bench.toml")
         self.assertEqual(sum(
             budget.ceiling_seconds for budget in configuration.targets.values()
-        ), 361)
+        ), 366)
         self.assertEqual(configuration.suite_seconds, 370)
-        self.assertEqual(configuration.targets["col_piv_qr"], TargetBudget(18, 7, 25))
+        self.assertEqual(configuration.targets["col_piv_qr"], TargetBudget(18, 5, 23))
+        self.assertEqual(configuration.targets["output_allocation"], TargetBudget(15, 6, 21))
         self.assertEqual(configuration.targets["kernels"], TargetBudget(144, 21, 165))
         self.assertEqual(select_targets(["col_piv_qr"], configuration), ["col_piv_qr"])
 
