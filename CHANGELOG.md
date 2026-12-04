@@ -2,6 +2,11 @@
 
 ## [0.52.1] - Unreleased
 
+- [patch] Core `CooArray::to_csc` preserves dimensions and coordinates while
+  summing duplicates in insertion order and dropping exact zeros. Use
+  `coo.to_csr().to_csc()` when transposition is intended.
+- [patch] Core CSR and CSC expand directly into their three owned COO
+  buffers and preserve stored entry order, duplicates and explicit zeros.
 - [patch] Leto Ops shares one validator for owned and borrowed CSR and
   CSC parts. Valid inputs check offset ranges and minor-index ordering
   in one pass over the runs. Error messages and precedence are preserved.
