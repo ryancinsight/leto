@@ -26,7 +26,7 @@ target inventory from Cargo metadata and requires it to match
 updating its case and timing model in the same change. Named group overrides
 record source-level sample-size and timing changes. The validator computes
 nominal Criterion time from each group's case count and warm-up plus measurement
-time. The five target ceilings sum to 297 seconds under a 300-second suite
+time. The five target ceilings sum to 361 seconds under a 370-second suite
 deadline; each target also reserves its configured warm-cache build and process
 allowance.
 
@@ -61,6 +61,60 @@ features, a recorded machine class and concurrent load, and median plus
 confidence-interval comparison against the relevant baseline revision. A
 timeout is a benchmark or production-path defect; do not increase the budget or
 reduce the workload to make it pass.
+
+## Sparse product and LU baselines
+
+The 0.52.6 fixture set adds borrowed and owned CSR SpMV and SpMM, banded
+SpGEMM, and end-to-end sparse LU under natural and AMD ordering. Both the
+Criterion cases and the allocation tests use the same matrix fixtures.
+Contiguous product timings use caller-owned outputs. Sparse LU timings
+include symbolic analysis, factorization, and solution.
+
+Release builds with Rust 1.97 and default features on macOS arm64 with 16
+logical processors. Criterion used 10 samples with 0.5 s for warm-up and
+0.5 s for measurement. The one-minute host load sampled during the sessions
+ranged from 9 to 17. Reproduce the focused run with:
+
+```sh
+cargo bench -p leto-ops --bench kernels --locked -- '^(spmv_view|spmv_owned|spmm_view|spmm_owned|spgemm|sparse_lu)/'
+cargo nextest run -p leto-ops --test sparse_allocations --locked -- --nocapture
+```
+
+| Case | Median, µs | 95% confidence interval, µs |
+| --- | ---: | ---: |
+| Owned SpMV, banded 4,096 | 9.645 | 9.522–9.781 |
+| Borrowed SpMV, banded 4,096 | 9.657 | 9.559–9.788 |
+| Owned SpMM, 512×16 RHS | 10.552 | 10.503–10.733 |
+| Borrowed SpMM, 512×16 RHS | 10.588 | 10.551–10.645 |
+| SpGEMM, banded 256 | 17.736 | 17.718–18.031 |
+| Natural sparse LU, arrowhead 128 | 1,312.928 | 1,295.703–1,333.054 |
+| AMD sparse LU, arrowhead 128 | 17.858 | 17.795–17.932 |
+
+At `d85f1f3`, the same banded SpGEMM case took 61.702 µs
+[60.644, 62.579]. The fixed 32-column scratch window reduced this to
+17.736 µs and preserved the stored-order sum and ascending columns.
+The speed comparison applies to the banded fixture. The sparse-map path
+also passes a cancellation test at the maximum representable output
+column extent.
+
+The allocation census records requests and peak live heap bytes on the
+test thread, excluding input preparation and caller-owned output buffers.
+
+| Case | Allocator calls | Peak additional bytes | Symbolic L + U entries |
+| --- | ---: | ---: | ---: |
+| Owned and borrowed SpMV, each | 0 | 0 | — |
+| Owned and borrowed SpMM, each | 0 | 0 | — |
+| Strided SpMV, each | 1 | 32,768 | — |
+| Transposed RHS SpMM, each | 1 | 65,536 | — |
+| Banded SpGEMM at `d85f1f3` | 771 | 68,264 | — |
+| Banded SpGEMM with fixed scratch | 23 | 67,592 | — |
+| Natural sparse LU | 42 | 340,984 | 16,384 |
+| AMD sparse LU | 55 | 28,560 | 382 |
+
+The LU tests check the manufactured all-ones solution and a separately
+computed residual. The counts include the same symbolic and numeric
+phases as the timing cases. The symbolic entry count includes U's
+diagonal and excludes L's implicit unit diagonal.
 
 ## Current state (fused multi-row AXPY, 0.19.7, 2026-06-13)
 

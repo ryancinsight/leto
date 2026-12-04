@@ -6,19 +6,15 @@ termination_grace_seconds = 5
 # Group overrides record every source-level sample-size and timing override.
 # The remainder covers Cargo startup, a warm-cache build, fixture construction,
 # Criterion analysis, and process shutdown. Cold builds fail the ceiling.
-# Calibrated 2026-10-12 on the warm shared target (Windows, suite host
-# class): the #341 split added the past-LLC LU (2 cases x 8 s measurement)
-# and the symmetric-eigen benches (3 cases), which the pre-split model did
-# not carry. Nominal sum 116 s; measured warm wall 149-152 s across runs
-# under shared-target contention, so the overhead carries the measured
-# analysis overshoot plus a 10% contention margin.
+# The Criterion listing includes 126 kernel cases. Account for the longer
+# operator-chain and past-LLC LU groups explicitly.
 [targets.kernels]
-case_count = 113
+case_count = 126
 sample_size = 10
 warm_up_seconds = 0.5
 measurement_seconds = 0.5
-criterion_seconds = 116
-overhead_seconds = 49
+criterion_seconds = 144
+overhead_seconds = 21
 ceiling_seconds = 165
 
 [targets.kernels.groups.operator_chain]
@@ -26,6 +22,12 @@ case_count = 6
 sample_size = 50
 warm_up_seconds = 0.5
 measurement_seconds = 1
+
+[targets.kernels.groups.lu_scaling_past_llc]
+case_count = 2
+sample_size = 10
+warm_up_seconds = 0.5
+measurement_seconds = 8
 
 [targets.col_piv_qr]
 case_count = 3

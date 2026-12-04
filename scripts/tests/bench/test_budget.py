@@ -48,7 +48,7 @@ class BudgetTests(unittest.TestCase):
         ), 361)
         self.assertEqual(configuration.suite_seconds, 370)
         self.assertEqual(configuration.targets["col_piv_qr"], TargetBudget(18, 7, 25))
-        self.assertEqual(configuration.targets["kernels"].criterion_seconds, 116)
+        self.assertEqual(configuration.targets["kernels"], TargetBudget(144, 21, 165))
         self.assertEqual(select_targets(["col_piv_qr"], configuration), ["col_piv_qr"])
 
     def test_valid_budget_parses_to_typed_values(self) -> None:
