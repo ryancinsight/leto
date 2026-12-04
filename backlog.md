@@ -273,12 +273,12 @@ open.
 ## LETO-BOARD-LEGACY-FOLD-2026-11-13 — Convert the remaining legacy board blocks and `checklist.md` to the DoR schema [patch] — todo
 - priority: verification; milestone: M-array-core
 - needs: none
-- basis: 9d322c397b8096875f8f6a8826a1e218c2d9b33d
+- basis: beebc302c3e6b676860e21c6184bd5ebffbe03c3
 - scope: `backlog.md` from `## Atlas in-house replacement roadmap` to its end, the `LETO-CRATES-METADATA-1` and `LETO-PYTHON-RELEASE-1` blocks, and `checklist.md`
-- Evidence: at 9d322c39 the tail holds 46 `[x]` and 13 unchecked `[ ]` lines (Stage A2, Phases 2-9) under headings with no id, status or priority; the two named blocks carry status `milestone`, no anchor and no priority, and still say 0.42.0 while crates.io lists `leto` 0.47.0 and `leto-ops` 0.46.4 and PyPI `leto-python` 0.46.1 (looked up 2026-11-13); `checklist.md` (280 lines) is a checklist file (`board_checklist_files` 1) that holds the stable-release acceptance cited by `LETO-STABLE-QUALIFICATION` and `LETO-REGISTRY-SCALAR-PROVIDER`.
+- Evidence: Stage A2 and Phases 2-3 are folded; Phases 4-7 and 9 remain under headings with no id, status or priority, with `[x]` and unchecked `[ ]` lines; the two named blocks carry status `milestone`, no anchor and no priority, and still say 0.42.0 while crates.io lists `leto` 0.47.0 and `leto-ops` 0.46.4 and PyPI `leto-python` 0.46.1 (looked up 2026-11-13); `checklist.md` (280 lines) is a checklist file (`board_checklist_files` 1) that holds the stable-release acceptance cited by `LETO-STABLE-QUALIFICATION` and `LETO-REGISTRY-SCALAR-PROVIDER`. No leto member `Cargo.toml` depends on `ndarray` (retired by `9a03735f` and `ee6582da`), so a remaining `[x]` line citing an `ndarray` differential cites a retired oracle.
 - Outcome: each remaining `[x]` line is checked against its landing commit and deleted; each `[ ]` line becomes a DoR item or is deleted with a reason (ADR 0001 operator overloading and ADR 0012 dqds already have records); the two blocks are verified against the registries and the trusted-publisher settings, then deleted or narrowed; `checklist.md` folds into items, with its stable-release acceptance moving into those items, and is deleted.
 - Acceptance: `board_checklist_files` 0; no board heading without an id, status and priority; `atlas-board-lint.py` passes.
-- Next step: verify Stage A2 and Phases 2-3, then the two registry blocks, against the tree and registries, in one slice.
+- Next step: verify Phases 4-7 and 9 against the tree and their landing commits and fold their unchecked lines, then the two registry blocks against the registries, then `checklist.md`, one slice each.
 
 <a id="LETO-HERMES-DISPATCH-UNARY-SCAN-2026-11-24"></a>
 ## LETO-HERMES-DISPATCH-UNARY-SCAN-2026-11-24 — Unary math and prefix scans bypass Hermes [patch] — todo
@@ -349,61 +349,6 @@ map: ndarray→leto, nalgebra→leto-ops linalg, rayon/tokio→moirai, std::simd
 burn→coeus, alloc→mnemosyne, capabilities→melinoe, GPU=wgpu+cuda-oxide behind
 coeus `ComputeBackend`. leto owns the CPU array substrate and stays CPU-only; GPU
 backends live in coeus/apollo and index leto-style host-side layout metadata.
-### Stage A2 — ndarray consolidation (support coeus/apollo) — milestone: M-array-core
-- [x] [patch] Extend stack fixed primitives for RITK spatial metadata:
-  `FixedVector::iter`, `FixedMatrix::iter`, and 3-D row-major/column-major
-  constructors/extractors. Verification: focused fixed primitive tests and
-  RITK consumer spatial gates.
-- [x] [minor] Add ndarray-stats variance/std parity for all-elements and axis
-  reductions (`var_all`, `std_all`, `var_axis`, `std_axis`) with finite `ddof`
-  validation and two-pass accumulation. Verification: closed-form population
-  and sample cases, ndarray `var`/`std`/`var_axis` differential, invalid empty
-  and non-positive/non-finite degrees-of-freedom rejection.
-- [x] [minor] Add quantile/median parity for all-elements and axis reductions
-  (`quantile_all`, `median_all`, `quantile_axis`, `median_axis`) with an
-  `Interpolation` enum covering Linear/Lower/Higher/Nearest/Midpoint. Shared
-  SSOT kernel sorts a caller-owned scratch slice; axis path reuses one scratch
-  buffer across lanes. Verification: closed-form interpolation oracles,
-  per-lane equivalence, unsorted input, empty/range/NaN rejection.
-- [x] [minor] Add covariance/Pearson correlation parity for rowvar observation
-  matrices (`covariance`, `pearson_correlation`). Shared degrees-of-freedom
-  validation comes from the variance contract; covariance uses two-pass centered
-  cross-products and correlation delegates to covariance. Verification:
-  closed-form sample/population covariance, diagonal == `var_axis`, symmetry,
-  perfect +/-1 correlation, normalized covariance identity, empty/ddof
-  rejection.
-- [ ] [minor] Provide any CPU kernel `coeus-leto` needs to retire coeus's
-  duplicate traversal (reductions incl. argmax/cumsum already present; add gaps
-  as coeus integration surfaces them).
-- [ ] [patch] Keep ndarray strictly a dev-dependency differential oracle; core
-  crates never depend on it in production.
-
-## Phase 2: ndarray API Parity Required by Apollo [minor] — milestone: M-array-core
-- [x] Add rank-specific aliases for `Array1`, `Array2`, `Array3` and corresponding view types. Verification: value test constructs `Array1` and `Array2` aliases and reads through views.
-- [x] Add a stable `RankMarker` / `RemoveAxis` helper for rank-dropping shape and stride calculations over ranks 1 through 4. Verification: value tests cover rank-3 axis removal and out-of-bounds rejection.
-- [x] Add `zeros`, `from_elem`, `from_vec`, `from_shape_fn`, `from_shape_vec`, and `into_vec` equivalents. Verification: value tests cover filled/generated/vector constructors, length mismatch rejection, and zero-copy contiguous `into_vec`.
-- [x] Add axis iteration APIs that cover row/column traversal without forcing copies. Verification: value test iterates matrix rows as read-only subviews; mutable iterator rejects zero-stride aliasing layouts at construction.
-- [x] Add named row and column convenience wrappers after axis iterator ergonomics are settled. Verification: value tests cover `rows`, `columns`, `rows_mut`, and `columns_mut` as zero-copy wrappers over the axis iterator implementation.
-- [x] Add `mapv`/typed conversion APIs for scalar storage used by Apollo verification and Python outputs. Verification: value and ndarray differential tests cover caller-owned `map_into`, allocating `mapv`, explicit f64-to-f32 conversion, contiguous traversal, and strided transposed inputs.
-- [x] Add mutable zip-map traversal for Apollo migration call sites. Verification: value tests cover contiguous shape-matched mutation, shape mismatch rejection, and strided transposed views.
-- [x] Add representative Apollo complex-storage map fixtures for `Array1<Complex64>` to `Array1<Complex32>` and half-pair storage conversion. Verification: `migration_fixtures` covers generated complex arrays, caller-owned output storage, and `mapv` precision conversion without hidden widening.
-- [ ] Add caller-owned output variants for all constructors and operations used in Apollo to preserve zero-copy and allocation control.
-- [ ] Add differential tests against `ndarray` for every Apollo-facing API before replacing a downstream crate dependency. Current coverage includes map-style traversal, keep-dim axis reductions, and 2D matmul; remaining coverage must include all transform-specific Apollo migration fixtures.
-
-## Phase 3: Coeus Tensor Substrate Requirements [minor] — milestone: M-array-core
-- [ ] Add shape/stride/layout contracts suitable for tensor batches, channels, and rank-generic model activations.
-  The iterator portion is now provider-complete: `&Array` and `&ArrayViewMut`
-  implement logical, stride-aware `IntoIterator`; plain mutable yielding is
-  available through fallible `try_iter_mut` and the indexed form, so aliased
-  layouts are rejected before any `&mut T` escapes. Remaining work is the
-  broader tensor-batch/channel contract, not basic iteration ergonomics.
-- [x] Add representative broadcast semantics compatible with tensor elementwise operations, including keep-dim `[N, 1] -> [N, C]` read-only broadcast into elementwise add/mul. Verification: `migration_fixtures` covers Coeus normalization-like row reductions and broadcasted arithmetic.
-- [x] Add reductions over axes with keep-dim output modes required by Coeus: `sum_axis_into`, `mean_axis_into`, `min_axis_into`, and `max_axis_into`. Verification: value and ndarray differential tests cover row/column reductions, strided transposed inputs, shape mismatch rejection, and empty-axis behavior.
-- [x] Add allocating convenience wrappers for axis reductions only after storage constructors are complete. Verification: value tests cover contiguous row/column reductions, strided transposed input, C-contiguous output, and empty-axis sum/mean semantics.
-- [x] Add 2D matmul coverage for contiguous inputs, transposed/strided inputs, caller-owned output, and differential parity against `ndarray`.
-- [x] Resolve batched matmul ownership: the `gap_audit.md` §C boundary decision places rank-3 batch contraction in Leto; implementation tracked in Phase 6.
-- [ ] Keep Leto non-differentiable. Coeus owns autodiff graph, gradient storage, and optimizer state; Leto owns layout/storage/views only.
-
 ## Phase 4: Operations, Performance, and Architecture [minor] — milestone: M-array-core
 - [x] Replace duplicated elementwise functions with one generic binary traversal kernel selected by ZST operation markers. Verification: direct `binary_map::<AddOp>`/`binary_map::<MulOp>` tests and transposed strided-view elementwise test.
 - [x] Extract shared logical flat-index conversion helpers for core constructors and leto-ops traversals. Verification: all constructor, map, elementwise, and reduction tests pass after the split.
