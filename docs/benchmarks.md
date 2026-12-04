@@ -493,5 +493,4 @@ Post-change (same binary, no unsafe code, no transient allocation):
 
 4/8 rows disjoint favoring Leto, 4/8 overlap (inconclusive, not a
 regression). This establishes layout-copy throughput only; full FFT
-behavior and steady-state allocation verification is Apollo's (tracked by
-backlog `LETO-FFT-LAYOUT-THROUGHPUT`).
+behavior and steady-state allocation verification is Apollo's.
