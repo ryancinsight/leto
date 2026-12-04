@@ -249,13 +249,13 @@ open.
 - priority: tightening; milestone: M-array-core
 - needs: none
 - basis: beebc302c3e6b676860e21c6184bd5ebffbe03c3
-- scope: `crates/leto-ops/tests/ops/coverage.rs`, `crates/leto-ops/tests/ops/graded_scan/case.rs`
+- scope: `crates/leto-ops/tests/ops/coverage.rs`, `crates/leto-ops/tests/ops/graded_scan/case.rs`, `crates/leto-ops/tests/ops/symmetric_qr/fixtures.rs`
 - Evidence: `Coverage::record(precision: i32, site, asserted: bool, counts, eps: f64)` (`coverage.rs:133-140`) takes a bare `bool` and both `precision` and `eps`, which are functions of the one
   format (`T::PRECISION`, `format::epsilon::<T>()` at `format.rs:51`). Callers: `case.rs:106`, `:123`, `:181`, `:198`, `symmetric_qr/fixtures.rs:165`, `:191`. Source: judge on leto#425, F5.
 - Outcome: a call names the format once and states whether the assertion ran by a two-variant type, so a precision and an epsilon of different formats cannot be passed together.
 - Acceptance: `git grep -nE 'enum Assertion' -- crates/leto-ops/tests` finds one definition with two variants; `Coverage::record` has no `bool` parameter and every one of the six callers passes an
   `Assertion`, so a renamed `bool` fails; `record` takes the format as one argument from which precision and epsilon derive; the `assert_rows` tallies and
-  `cargo nextest run -p leto-ops -E 'test(graded_scan)'` pass unchanged.
+  `cargo nextest run -p leto-ops -E 'test(graded_scan) | test(symmetric_eigen_qr_factor_sites)'` pass unchanged.
 - Next step: replace the `bool` with `enum Assertion { Ran, Skipped }` and derive `precision` and `eps` from a `Format` type parameter.
 
 ## Atlas in-house replacement roadmap — leto slice [arch]

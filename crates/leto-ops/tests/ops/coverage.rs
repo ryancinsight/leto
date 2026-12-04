@@ -200,7 +200,7 @@ mod growth_counts {
     }
 
     /// At `u = 2⁻⁸`, `λ = 7`: `γ̃_k < 1` holds for `k ≤ 624` and fails at
-    /// `625`, the item's exact evaluation (`√k ≈ 25.0` at `E = ln 2`).
+    /// `625`, the exact evaluation (`√k ≈ 25.0` at `E = ln 2`).
     #[test]
     fn growth_crosses_ln_2_at_625_roundings_for_unit_roundoff_2_pow_minus_8() {
         let eps = 2.0_f64.powi(-7);
@@ -264,8 +264,8 @@ mod vacuity_threshold {
     }
 
     /// The value path enters the residual only: `10⁶` value roundings leave
-    /// an orthogonality site below the threshold, and add to a residual site
-    /// whose vector path alone is below it.
+    /// every orthogonality site, symmetric included, below the threshold,
+    /// and add to a residual site whose vector path alone is below it.
     #[test]
     fn value_roundings_enter_the_residual_sites_only() {
         assert!(!derives_vacuous(
@@ -276,6 +276,11 @@ mod vacuity_threshold {
         assert!(!derives_vacuous(
             Site::SchurOrthogonality,
             counts(1.0e6, 158.0, 1),
+            eps()
+        ));
+        assert!(!derives_vacuous(
+            Site::SymmetricOrthogonality,
+            counts(1.0e6, 158.0, 6),
             eps()
         ));
         assert!(!derives_vacuous(
@@ -301,9 +306,9 @@ mod vacuity_threshold {
     }
 
     /// Both paths at once, order `1`: `E(N_r) + 2E(N_v)` sums to
-    /// `0.693136 < ln 2` at `(354, 10)` and to `0.693153 ≥ ln 2` at
-    /// `(203, 30)`, so the threshold lies between the two sums, nearer to
-    /// `ln 2` than `1e-5` on either side.
+    /// `0.6931358 < ln 2` at `(354, 10)` and to `0.6931530 ≥ ln 2` at
+    /// `(203, 30)`, so the threshold lies between the two sums: the first is
+    /// `1.14e-5` below `ln 2 = 0.6931472`, the second `5.86e-6` above it.
     #[test]
     fn mixed_residual_cases_pin_the_threshold_between_the_pure_crossings() {
         let site = Site::SvdResidual;
