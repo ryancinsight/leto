@@ -2,6 +2,11 @@
 
 ## [0.52.1] - Unreleased
 
+- [patch] Leto Ops COO compression sums duplicate coordinates in
+  insertion order in both CSR and CSC. Ordered input skips the index
+  permutation. Large unordered inputs group by the compressed axis before
+  sorting. Both paths reserve value and minor-index capacity from the
+  number of distinct coordinates.
 - [patch] Core `CooArray::to_csc` preserves dimensions and coordinates while
   summing duplicates in insertion order and dropping exact zeros. Use
   `coo.to_csr().to_csc()` when transposition is intended.

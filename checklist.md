@@ -32,13 +32,18 @@ remains and name the specific requirement and its test.
   endpoints, descending or out-of-range offsets, missing values, unsorted
   or duplicate indices and overflowing major dimensions. Empty shapes and
   the maximum minor extent pass, and the views alias all three input buffers.
-- [ ] **0.52.5** — Compare COO conversion, duplicate sum versus keep-last, exact zero and insertion order. Include an equal-key run whose floating-point cancellation changes with accumulation order. Use asymmetric rectangular coordinates and report orientation, stored count, dense values and copy behavior for every public route.
+- [x] **0.52.5** — Compare COO conversion, duplicate sum versus keep-last, exact zero and insertion order. Include an equal-key run whose floating-point cancellation changes with accumulation order. Use asymmetric rectangular coordinates and report orientation, stored count, dense values and copy behavior for every public route.
   - [x] Core COO conversion baseline — Rectangular cases pin orientation,
     duplicate summation versus keep-last, signed zero and NaN payloads.
     CSR and CSC expansion preserves traversal order and now uses the three
     result buffers directly. With 524,288 `f64` entries, each expansion
     peaked at 12 MiB of new live allocations versus 24 MiB at `73f761f`.
-    The Ops accumulation-order comparison remains open.
+  - [x] Ops COO conversion baseline — Both output orientations preserve
+    shape, sort minor indices and sum duplicates in insertion order. The
+    7×13 and 13×17 fixtures pin order-sensitive cancellation. The 7×13
+    case failed at `562b7a3`. Ordered and shuffled 524,288-triplet fixtures with 65,536
+    distinct coordinates peaked at 1,114,120 and 5,308,424 additional live
+    bytes respectively, down from 12,648,456 bytes each.
 - [ ] **0.52.6** — Capture product and factorization baselines with owned and borrowed SpMV/SpMM, natural/AMD ordering, fill, allocation counts and peak bytes. Separate isolated host timing from arithmetic evidence.
 - [ ] **0.52.7** — Prove standalone locked packaging and consumer resolution for Rust minimal, default and all features. Record nominal source identities, prerelease policy, package metadata and fresh registry installs without the Atlas development overlay.
 - [ ] **0.52.8** — Reconcile the active board with merged evidence and the legacy cleanup. Trace exported type usages for Prometheus, Athena, CFDrs, Electra, Apollo and Coeus. Match Leto's Atlas parity rows to their owning crate and initial test IDs. [#451](https://github.com/ryancinsight/leto/pull/451)
