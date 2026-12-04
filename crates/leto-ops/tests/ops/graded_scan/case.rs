@@ -2,8 +2,8 @@
 
 use super::super::a_posteriori::{self, BlockEigenvalue};
 use super::super::backward_error::{self, informative};
+use super::super::coverage::{Counts, Coverage, Site};
 use super::super::format::{epsilon, scale, Format};
-use super::coverage::{Counts, Coverage, Site};
 use leto::{Array2, Storage};
 use leto_ops::{schur, svd_decompose, take_dbdsqr_counts, take_francis_steps};
 

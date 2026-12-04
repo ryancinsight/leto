@@ -47,10 +47,10 @@
 )]
 
 use super::backward_error::{self, informative};
+use super::coverage::{Coverage, Row, Site};
 use super::format::{epsilon, scale, Format};
 use super::spectral_condition::condition_by_inverse_iteration;
 use case::{frobenius, nearest, Case};
-use coverage::{Coverage, Row, Site};
 use eunomia::{Bf16, F16};
 use families::{place, unit, Family, FAMILIES};
 use leto::Array2;
@@ -60,7 +60,6 @@ use leto_ops::{
 };
 
 mod case;
-mod coverage;
 mod families;
 
 fn check_case<T: Format>(

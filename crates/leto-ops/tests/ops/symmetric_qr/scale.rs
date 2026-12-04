@@ -4,6 +4,7 @@
 //! tridiagonal-QL eigensolver. Split out of [`super`] to keep each file
 //! near the 500-line target; shares its fixtures ([`super::fixtures`]).
 
+use super::super::coverage::Coverage;
 use super::super::format::{epsilon, Format};
 use super::fixtures::{assert_spectrum, backward_bound, certified, round_into, with_spectrum};
 use eunomia::{Bf16, F16};
@@ -13,11 +14,11 @@ use leto_ops::{
     SymmetricEigenWorkspace,
 };
 
-fn check_dynamic_range<T: RealScalar>() {
+pub(super) fn check_dynamic_range<T: Format>(coverage: &mut Coverage) {
     // Eigenvalues across twelve decades: the bound is normwise, so the small
     // ones are resolved to n²·ε·‖A‖_F absolutely, not relatively.
     let spectrum = [1e-12, 1e-9, 1e-6, 1e-3, 1e-1, 1.0];
-    assert_spectrum::<T>(&with_spectrum(&spectrum, 23), &spectrum);
+    assert_spectrum::<T>(coverage, &with_spectrum(&spectrum, 23), &spectrum);
 }
 
 /// `s·[[2,1,1],[1,2,1],[1,1,2]]` (eigenvalues `s·{1, 1, 4}`) at every
@@ -212,10 +213,11 @@ fn symmetric_eigen_qr_in_range_norm_matches_unscaled_jacobi() {
 
 #[test]
 fn symmetric_eigen_qr_spans_a_wide_dynamic_range_for_every_scalar() {
-    check_dynamic_range::<f64>();
-    check_dynamic_range::<f32>();
-    check_dynamic_range::<F16>();
-    check_dynamic_range::<Bf16>();
+    let coverage = &mut Coverage::default();
+    check_dynamic_range::<f64>(coverage);
+    check_dynamic_range::<f32>(coverage);
+    check_dynamic_range::<F16>(coverage);
+    check_dynamic_range::<Bf16>(coverage);
 }
 
 #[test]
