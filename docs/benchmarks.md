@@ -494,3 +494,25 @@ Post-change (same binary, no unsafe code, no transient allocation):
 4/8 rows disjoint favoring Leto, 4/8 overlap (inconclusive, not a
 regression). This establishes layout-copy throughput only; full FFT
 behavior and steady-state allocation verification is Apollo's.
+
+## Sparse conversion and edit allocation baselines
+
+Figures carried from the retired `checklist.md` ladder
+(`git show 76e91803:checklist.md`, lines 36-69). The 0.53.x series row and the
+sparse-conversion row of `LETO-STABLE-QUALIFICATION` require preserving them
+across the canonical migration.
+The host and the measuring harness were not recorded, and no committed test
+reproduces them (`git grep -l GlobalAlloc -- ':(glob)crates/*/tests/**' ':(glob)crates/*/benches/**'` lists only
+`matmul_allocations.rs`, `complex_transpose_allocations.rs` and
+`operator_allocations.rs`, none of them sparse). Treat each as a recorded value to re-measure
+before the canonical sparse migration, not as a gate.
+
+| Case | Input | Recorded | Before |
+| --- | --- | --- | --- |
+| Core CSR and CSC expansion to COO | 524,288 `f64` entries | peak 12 MiB of new live allocations | 24 MiB at `73f761f` |
+| Ops COO to CSR/CSC, ordered fixture | 524,288 triplets, 65,536 distinct coordinates | peak 1,114,120 additional live bytes | 12,648,456 bytes (revision not recorded) |
+| Ops COO to CSR/CSC, shuffled fixture | same triplets, shuffled | peak 5,308,424 additional live bytes | 12,648,456 bytes (revision not recorded) |
+| Ops CSC compression of an opposite-order dense view | 1,536x2,048, about 4% occupancy | 2,204,728 bytes retained, 3 allocator calls | 4,210,696 bytes, 35 calls at `0469697` |
+| Core owned CSR/CSC edit | 512x128, 8,192 `i32` entries; existing-value updates and insert/remove pairs with one reserved slot | 0 allocator calls in either format | not recorded |
+
+The edit row is to be retested after the canonical migration.
