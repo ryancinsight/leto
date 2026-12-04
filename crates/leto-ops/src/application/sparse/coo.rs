@@ -11,8 +11,8 @@
 //! # Theorem (COO→CSR preserves the assembled matrix)
 //! Let the triplets define `A[i,j] = Σ_{p : (rowᵢ,colⱼ)=(i,j)} valueₚ` (the
 //! duplicate-accumulation semantics). [`to_csr`](CooMatrix::to_csr) sorts the
-//! triplets by `(row, col)`, sums each maximal equal-`(i,j)` run into one entry,
-//! and drops entries whose sum is exactly zero. The result stores, for each
+//! triplets by `(row, col)`, sums each maximal equal-`(i,j)` run in insertion
+//! order, and drops entries whose sum is exactly zero. The result stores, for each
 //! `(i,j)` with `A[i,j] ≠ 0`, exactly that value with strictly increasing column
 //! indices per row — i.e. a valid CSR equal to `A`. Sorting is `O(nnz log nnz)`,
 //! the accumulation pass `O(nnz)`. ∎
@@ -20,6 +20,8 @@
 use super::{CscMatrix, CsrMatrix};
 use crate::domain::scalar::Scalar;
 use leto::{Array2, LetoError, Result};
+
+mod compression;
 
 /// Coordinate-list sparse matrix: an unordered, duplicate-tolerant triplet list
 /// for assembly. Convert to [`CsrMatrix`] with [`to_csr`](Self::to_csr) before
@@ -132,75 +134,38 @@ impl<T: Scalar> CooMatrix<T> {
         self.values.is_empty()
     }
 
-    /// Sort by `(major, minor)`, sum each equal pair, drop exact zeros, and
-    /// return `(values, minor_indices, major_ptr)` for the requested orientation.
-    /// `to_csr` passes `(rows, cols, nrows)`; `to_csc` passes `(cols, rows, ncols)`.
-    fn compress(
-        &self,
-        major: &[usize],
-        minor: &[usize],
-        n_major: usize,
-    ) -> (Vec<T>, Vec<usize>, Vec<usize>) {
-        let nnz_in = self.values.len();
-        let mut order: Vec<usize> = (0..nnz_in).collect();
-        order.sort_unstable_by_key(|&p| (major[p], minor[p]));
-
-        let mut values: Vec<T> = Vec::with_capacity(nnz_in);
-        let mut minors: Vec<usize> = Vec::with_capacity(nnz_in);
-        let mut major_ptr = vec![0usize; n_major + 1];
-
-        let mut k = 0;
-        while k < nnz_in {
-            let p = order[k];
-            let (i, j) = (major[p], minor[p]);
-            let mut sum = self.values[p];
-            let mut k2 = k + 1;
-            while k2 < nnz_in {
-                let q = order[k2];
-                if major[q] == i && minor[q] == j {
-                    sum = sum.add(self.values[q]);
-                    k2 += 1;
-                } else {
-                    break;
-                }
-            }
-            if sum != T::ZERO {
-                values.push(sum);
-                minors.push(j);
-                major_ptr[i + 1] += 1;
-            }
-            k = k2;
-        }
-        for i in 0..n_major {
-            major_ptr[i + 1] += major_ptr[i];
-        }
-        values.shrink_to_fit();
-        minors.shrink_to_fit();
-        (values, minors, major_ptr)
-    }
-
-    /// Compress to CSR, summing duplicate `(i, j)` entries and dropping exact
-    /// zeros (`O(nnz log nnz)`; see the [module theorem](crate::application::sparse)).
+    /// Compress to CSR, summing duplicates in insertion order and dropping
+    /// exact zeros. Already row-ordered input takes linear time.
     ///
-    /// Borrows the COO and allocates an `order` permutation plus CSR output
-    /// buffers. Values and column indices start at the `nnz` upper bound;
-    /// after coalescing, `shrink_to_fit` requests removal of spare capacity.
-    /// The allocator may retain capacity. The input triplets remain borrowed
-    /// throughout and are not reused for the output.
+    /// Borrows the input and allocates new output buffers. Ordered input
+    /// streams without a permutation. Unordered input allocates one index
+    /// permutation and can group its entries by row before sorting them.
+    /// Ordered and grouped inputs size column and value buffers from the
+    /// distinct coordinate count. All routes request removal of unused capacity.
     #[must_use = "to_csr returns the compressed matrix"]
     pub fn to_csr(&self) -> CsrMatrix<T> {
-        let (values, col_indices, row_ptr) =
-            self.compress(&self.row_indices, &self.col_indices, self.nrows);
+        let (values, col_indices, row_ptr) = compression::compress(
+            &self.row_indices,
+            &self.col_indices,
+            &self.values,
+            self.nrows,
+        );
         CsrMatrix::from_parts(values, col_indices, row_ptr, self.nrows, self.ncols)
             .expect("invariant: COO→CSR emits sorted, deduplicated, in-range entries")
     }
 
-    /// Compress to CSC, summing duplicate `(i, j)` entries and dropping exact
-    /// zeros (`O(nnz log nnz)`).
+    /// Compress to CSC, summing duplicates in insertion order and dropping
+    /// exact zeros. Already column-ordered input takes linear time.
+    ///
+    /// The same allocation rules as [`Self::to_csr`] apply in column order.
     #[must_use = "to_csc returns the column-compressed matrix"]
     pub fn to_csc(&self) -> CscMatrix<T> {
-        let (values, row_indices, col_ptr) =
-            self.compress(&self.col_indices, &self.row_indices, self.ncols);
+        let (values, row_indices, col_ptr) = compression::compress(
+            &self.col_indices,
+            &self.row_indices,
+            &self.values,
+            self.ncols,
+        );
         CscMatrix::from_parts(values, row_indices, col_ptr, self.nrows, self.ncols)
             .expect("invariant: COO→CSC emits sorted, deduplicated, in-range entries")
     }
@@ -326,3 +291,6 @@ mod tests {
         assert!(CooMatrix::from_triplets(2, 2, vec![0, 1], vec![0, 1], vec![1.0, 2.0]).is_ok());
     }
 }
+
+#[cfg(test)]
+mod order_tests;
