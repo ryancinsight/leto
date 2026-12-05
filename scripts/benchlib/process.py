@@ -153,28 +153,31 @@ def run_process(
     try:
         completed = runner.run(list(command), cwd=working_directory, timeout=remaining)
     except runner.ProcessTreeTimeout as timeout:
-        # The runner cleaned the tree up; the ceiling report is a value the
-        # caller prints, not an exception.
-        return ProcessResult(
+        # Atlas stopped the child tree. Keep the completed results and the
+        # last reported case available to the caller.
+        captured_stderr = (timeout.stderr or b"").decode("utf-8", errors="replace")
+        detail = str(timeout) + "\n"
+        if captured_stderr:
+            detail = captured_stderr.rstrip() + "\n" + detail
+        result = ProcessResult(
             returncode=TIMEOUT_EXIT_CODE,
-            stdout="",
-            stderr=str(timeout),
+            stdout=(timeout.stdout or b"").decode("utf-8", errors="replace"),
+            stderr=detail,
             timed_out=True,
         )
     except ValueError as error:
         raise ProcessTreeError(f"the Atlas runner rejected the request: {error}") from error
-
-    stdout = completed.stdout.decode("utf-8", errors="replace")
-    stderr = completed.stderr.decode("utf-8", errors="replace")
+    else:
+        result = ProcessResult(
+            returncode=completed.returncode,
+            stdout=completed.stdout.decode("utf-8", errors="replace"),
+            stderr=completed.stderr.decode("utf-8", errors="replace"),
+            timed_out=False,
+        )
     if not capture:
-        _replay(sys.stdout, stdout)
-        _replay(sys.stderr, stderr)
-    return ProcessResult(
-        returncode=completed.returncode,
-        stdout=stdout,
-        stderr=stderr,
-        timed_out=False,
-    )
+        _replay(sys.stdout, result.stdout)
+        _replay(sys.stderr, result.stderr)
+    return result
 
 
 def _replay(stream, text: str) -> None:
@@ -185,6 +188,9 @@ def _replay(stream, text: str) -> None:
     benchmark's own output is data, never a reason for the bounded run to
     crash.
     """
-    encoding = getattr(stream, "encoding", None) or "utf-8"
-    stream.write(text.encode(encoding, errors="replace").decode(encoding))
+    try:
+        stream.write(text)
+    except UnicodeEncodeError:
+        encoding = stream.encoding
+        stream.write(text.encode(encoding, errors="replace").decode(encoding))
     stream.flush()
