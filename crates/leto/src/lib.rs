@@ -9,6 +9,9 @@ pub mod domain;
 pub mod geometry;
 /// Infrastructure storage backends.
 pub mod infrastructure;
+/// Aequitas-dimensioned arrays with scalar storage.
+pub mod quantity_array;
+pub use quantity_array::{QuantityArray, QuantityField};
 
 // Re-exports
 pub use domain::convolution::{ConvolutionParameters, TransposedConvolutionParameters};
