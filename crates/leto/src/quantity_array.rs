@@ -61,7 +61,11 @@ impl<T: Copy, D, S: Storage<T>, const N: usize> QuantityArray<T, D, S, N> {
     /// Read a typed sample, returning `None` outside the logical shape.
     #[must_use]
     pub fn try_get(&self, index: [usize; N]) -> Option<Quantity<T, D>> {
-        self.values.get(index).ok().copied().map(Quantity::from_base)
+        self.values
+            .get(index)
+            .ok()
+            .copied()
+            .map(Quantity::from_base)
     }
 
     /// Read a typed sample.
