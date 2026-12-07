@@ -129,7 +129,7 @@ Resolve open ownership or admission questions before beta.
 
 ## LETO-SPARSE-FORMAT-CONSOLIDATION-2026-11-13 — Two sparse format families, `leto::*Array` and `leto_ops::*Matrix` [arch] — todo
 - priority: tightening; milestone: M-array-core
-- needs: none
+- needs: LETO-SPARSE-BASELINES-2026-12-04
 - basis: d2206475
 - scope: `crates/leto/src/infrastructure/sparse/`, `crates/leto-ops/src/application/sparse/`, the `leto` crate-root re-exports, and every consumer of the retired family
 - Evidence: at d2206475 `git grep -l -E '\b(CsrArray|CscArray|CooArray)\b'` over `*.rs` finds 7 files, all in `leto`, and one consumer file (prometheus `src/stoichiometry.rs`); `\b(CsrMatrix|CscMatrix|CooMatrix)\b` finds 42, all in `leto-ops`. `leto-ops` depends on `leto`. ADR 0028 (Accepted) governs the `*Array` family and ADR 0034 puts narrow CPU CSR kernels in Leto, so the survivor is a decision, not a default.
@@ -141,7 +141,7 @@ Resolve open ownership or admission questions before beta.
 
 ## LETO-CSR-INDEX-WIDTH-2026-09-27 — Narrow sparse index storage from usize to u32 [major] [arch] — todo
 - priority: tightening; milestone: M-array-core
-- needs: LETO-SPARSE-FORMAT-CONSOLIDATION-2026-11-13
+- needs: LETO-SPARSE-FORMAT-CONSOLIDATION-2026-11-13, LETO-SPARSE-BASELINES-2026-12-04
 - basis: d2206475
 - scope: `crates/leto-ops/src/application/sparse/` and `crates/leto/src/infrastructure/sparse/` (public format change); every consumer of the `&[usize]` accessors
 - Delivered: [ADR 0038](docs/adr/0038-csr-index-width.md) (Proposed): decision, the derived `f64` ceiling `1.308×` on `bench_spmv`, two unverified hypotheses about what binds SpMV, and the migration consequences.
@@ -300,15 +300,26 @@ Resolve open ownership or admission questions before beta.
 - Next step: replace the `bool` with `enum Assertion { Ran, Skipped }` and derive `precision` and `eps` from a `Format` type parameter.
 
 <a id="LETO-SPARSE-BASELINES-2026-12-04"></a>
-## LETO-SPARSE-BASELINES-2026-12-04 — Borrowed sparse products, SpGEMM and sparse LU have no timing or allocation baseline [patch] — todo
+## LETO-SPARSE-BASELINES-2026-12-04 — Sparse products and sparse LU timing, allocation and fill baselines [patch] — done
 - priority: verification; milestone: M-array-core
 - needs: none
 - basis: d85f1f36d1732a514eb3cc53cea2467a17bfb2de
-- scope: `crates/leto-ops/benches/kernels/` (`scaling.rs`, `oracle.rs`, `main.rs`), `crates/leto-ops/tests/sparse_allocations.rs`, `docs/benchmarks.md`
-- Evidence: at the basis `cargo bench -p leto-ops --bench kernels -- --list` times owned CSR SpMV (`spmv/`, `spmv_into`), CSC SpMV (`csc_spmv/`) and owned SpMM (`sparse_compare/sparse_spmm_256sq_x32_5pct`, `spmm`), and lists nothing for borrowed `spmv_view_into` and `spmm_view_into`, `spgemm`, or `SparseLuSolver` under `OrderingStrategy::Natural` and `AmdApproxMinDegree`. No sparse test counts allocations, peak bytes or fill: `git grep -l GlobalAlloc -- ':(glob)crates/*/tests/**' ':(glob)crates/*/benches/**'` lists only `matmul_allocations.rs`, `complex_transpose_allocations.rs` and `operator_allocations.rs`, none of them sparse. `LETO-SPARSE-FORMAT-CONSOLIDATION-2026-11-13` and `LETO-CSR-INDEX-WIDTH-2026-09-27` change this storage and do not list this item in `needs:`.
-- Outcome: the missing timing cases join the existing `kernels` target. Counters go in a nextest test, since a `#[global_allocator]` would distort a Criterion run: allocation count and peak live bytes for owned and borrowed SpMV and SpMM, SpGEMM and sparse LU under both orderings, plus symbolic fill (`SymbolicLu::l_nnz` + `u_nnz`).
-- Acceptance: (1) `cargo bench -p leto-ops --bench kernels -- --list` lists a case under each of `spmv_view/`, `spmm_view/`, `spgemm/`, `sparse_lu/natural_` and `sparse_lu/amd_`, and `-- --test` exits 0; the `spmv_view/` and `spmm_view/` cases call `spmv_view_into` and `spmm_view_into`, and the `sparse_lu/` cases name `OrderingStrategy::Natural` and `AmdApproxMinDegree` (`git grep -l -F <token> -- crates/leto-ops/benches` exits 0 for each of `spmv_view_into`, `spmm_view_into`, `OrderingStrategy::Natural` and `AmdApproxMinDegree`, run once per token because a joined pattern passes on any one of them); at the basis `--list | grep -c -E '^(spmv_view|spmm_view|spgemm|sparse_lu)/'` prints 0 and all four token searches exit 1. (2) `cargo nextest run -p leto-ops --test sparse_allocations` passes with exact-value assertions on each counter above; at the basis it exits 101 with ``error: no test target named `sparse_allocations` in `leto-ops` package``. (3) `docs/benchmarks.md` records medians with confidence intervals, host class and load, apart from the counters.
-- Next step: add the four timing functions to the `kernels` group in `main.rs`, reusing `banded_csr` and the `lu_sparse` test matrices. Start the counter test from the allocator in `matmul_allocations.rs`, which counts allocations and bytes but not peak live bytes: add live and peak tracking.
+
+- scope: `crates/leto-ops/benches/kernels/sparse.rs`, `crates/leto-ops/tests/sparse_allocations.rs`, `docs/benchmarks.md`
+- Evidence: the kernels target lists owned and borrowed SpMV and SpMM, SpGEMM and both sparse LU orderings. All listed cases pass the Criterion smoke run. The four allocation tests check numerical values, call counts or bounds, peak live bytes and exact symbolic fill.
+- Outcome: completed the 0.52.6 measurement checkpoint. The banded SpGEMM path now uses fixed scratch for local column ranges and emitted the same CSR with 23 allocator calls, down from 771.
+- Acceptance: [sparse product and LU baseline](docs/benchmarks.md#sparse-product-and-lu-baselines) records the measured confidence intervals, exact allocation observations and factor fill.
+
+<a id="LETO-BENCH-TARGET-INVENTORY"></a>
+
+## LETO-BENCH-TARGET-INVENTORY — Budget the existing output-allocation benchmark [patch] — todo
+- priority: verification; milestone: M-array-core
+- needs: none
+- basis: d85f1f36d1732a514eb3cc53cea2467a17bfb2de
+- scope: `.config/bench.toml`, `scripts/bench.py`, `crates/leto-ops/benches/output_allocation.rs`
+- Evidence: `python3 scripts/bench.py kernels` stops before launching Criterion because Cargo lists `output_allocation` and the committed budget does not. The existing case configuration is six cases with a nominal 15 seconds. The suite ceiling is 370 seconds.
+- Acceptance: reconcile the declared and budgeted target sets with measured warm runs, then run each binary and the full suite within the existing suite ceiling.
+
 
 <a id="LETO-STANDALONE-PACKAGING-2026-12-04"></a>
 ## LETO-STANDALONE-PACKAGING-2026-12-04 — leto-ops packaging and consumer resolution are unproven for minimal, default and all features [patch] — blocked

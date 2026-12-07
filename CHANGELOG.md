@@ -1,7 +1,17 @@
 # Changelog
 
+## Unreleased — Quantity arrays
+
+- [patch] Add statically dimensioned `QuantityArray<T, D, S, N>` and owned
+  rank-three `QuantityField<D, T>` with Aequitas point operations, explicit
+  scalar boundaries and no per-element dimension metadata. No allocation
+  or copy is required to adopt or recover an existing Leto array.
+
 ## [0.52.1] - Unreleased
 
+- [patch] SpGEMM reuses fixed scratch when an output row's contributing
+  columns fit in a 32-column window. Wider rows use sparse accumulation.
+  Added timing and allocation baselines for the sparse product and LU paths.
 - [patch] Leto Ops COO compression sums duplicate coordinates in
   insertion order in both CSR and CSC. Ordered input skips the index
   permutation. Large unordered inputs group by the compressed axis before

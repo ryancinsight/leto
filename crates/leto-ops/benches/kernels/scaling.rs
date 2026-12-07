@@ -1,9 +1,10 @@
 //! Decomposition and sparse scaling benchmarks.
 
+use super::sparse_fixtures::banded_csr;
 use super::{
     black_box, bunch_kaufman, cholesky_decompose, csc_spmv_into, full_piv_lu, lu_decompose,
     pinned_values, qr_decompose, spmv_into, svd_decompose, symmetric_eigen_qr, udu_decompose,
-    Array, Criterion, CscMatrix, CsrMatrix,
+    Array, Criterion, CscMatrix,
 };
 use eunomia::FloatElement;
 
@@ -59,31 +60,6 @@ pub(super) fn bench_bunch_kaufman_scaling(c: &mut Criterion) {
         });
     }
     group.finish();
-}
-
-/// Banded CSR matrix with  nonzeros per interior row — the
-/// structure of a 1-D stencil / discretized-PDE operator, the canonical Krylov
-/// SpMV workload. Column indices are strictly increasing within each row (CSR
-/// invariant); the diagonal is heavy so the operand is well-scaled.
-fn banded_csr(n: usize, half_bw: usize) -> CsrMatrix<f64> {
-    let mut values = Vec::new();
-    let mut col_indices = Vec::new();
-    let mut row_ptr = Vec::with_capacity(n + 1);
-    row_ptr.push(0);
-    for i in 0..n {
-        let lo = i.saturating_sub(half_bw);
-        let hi = (i + half_bw + 1).min(n);
-        for j in lo..hi {
-            col_indices.push(j);
-            values.push(if j == i {
-                (2 * half_bw + 1) as f64
-            } else {
-                -1.0
-            });
-        }
-        row_ptr.push(values.len());
-    }
-    CsrMatrix::from_parts(values, col_indices, row_ptr, n, n).expect("banded CSR is valid")
 }
 
 /// SpMV  scaling instrument.  is a 7-point-stencil banded operator
