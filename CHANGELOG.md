@@ -6,6 +6,9 @@
   rank-three `QuantityField<D, T>` with Aequitas point operations, explicit
   scalar boundaries and no per-element dimension metadata. No allocation
   or copy is required to adopt or recover an existing Leto array.
+- [patch] Depend on Aequitas 0.6.0 (was 0.5.0). The quantity-array and
+  stencil APIs keep their shapes against the new Aequitas release, so
+  downstream graphs resolve a single Aequitas version.
 
 ## [0.52.1] - Unreleased
 
