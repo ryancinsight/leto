@@ -1,0 +1,50 @@
+name: Eunomia complex scalar qualification
+
+on:
+  pull_request:
+    paths:
+      - 'crates/leto-ops/src/domain/scalar/**'
+      - '.github/workflows/eunomia-complex-qualification.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  complex-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        provider: [registry, main-rehearsal]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4
+        with:
+          toolchain: 1.97.0
+      - uses: Swatinem/rust-cache@23869a5bd66c73db3c0ac40331f3206eb23791dc
+        with:
+          shared-key: leto-eunomia-complex-${{ matrix.provider }}
+          save-if: false
+      - name: Rehearse exact unpublished provider without altering tracked manifest
+        if: matrix.provider == 'main-rehearsal'
+        shell: bash
+        run: |
+          mkdir -p .cargo
+          cat > .cargo/eunomia-qualification.toml <<'EOF'
+          [patch.crates-io]
+          eunomia = { git = "https://github.com/ryancinsight/eunomia", rev = "1ca5c21c5e5a1701ac4f00a723835b0c5ad879a9" }
+          EOF
+          cargo --config .cargo/eunomia-qualification.toml update --workspace
+          git diff -- Cargo.lock
+      - name: Registry scalar tests
+        if: matrix.provider == 'registry'
+        run: cargo test --locked -p leto-ops --lib complex_scalar_contract
+      - name: Mainline scalar tests
+        if: matrix.provider == 'main-rehearsal'
+        run: cargo --config .cargo/eunomia-qualification.toml test --locked -p leto-ops --lib complex_scalar_contract
+      - name: Mainline dependent targets
+        if: matrix.provider == 'main-rehearsal'
+        run: cargo --config .cargo/eunomia-qualification.toml check --locked -p leto -p leto-ops --all-targets
