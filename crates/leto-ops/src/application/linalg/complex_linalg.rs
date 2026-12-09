@@ -5,7 +5,7 @@
 
 #![cfg_attr(test, allow(clippy::unwrap_used, reason = "test scope"))]
 
-use eunomia::Complex;
+use eunomia::{Complex, NumericElement};
 use leto::{Array1, Array2, LetoError, Result};
 
 type C64 = Complex<f64>;
@@ -74,7 +74,7 @@ impl ComplexLu {
                 factors[k * n + i] = fac;
                 for j in i + 1..n {
                     let v = factors[k * n + j];
-                    factors[k * n + j] = v - fac * factors[i * n + j];
+                    factors[k * n + j] = (-fac).scalar_fmadd(factors[i * n + j], v);
                 }
             }
         }
@@ -90,14 +90,14 @@ impl ComplexLu {
         for i in 0..self.n {
             let mut value = rhs[i];
             for (j, previous) in rhs[..i].iter().enumerate() {
-                value -= self.factors[i * self.n + j] * *previous;
+                value = (-self.factors[i * self.n + j]).scalar_fmadd(*previous, value);
             }
             rhs[i] = value;
         }
         for i in (0..self.n).rev() {
             let mut value = rhs[i];
             for (j, next) in rhs.iter().enumerate().skip(i + 1) {
-                value -= self.factors[i * self.n + j] * *next;
+                value = (-self.factors[i * self.n + j]).scalar_fmadd(*next, value);
             }
             rhs[i] = value / self.factors[i * self.n + i];
         }
@@ -304,5 +304,22 @@ mod tests {
             pivot_key(C64::new(f64::from_bits(1), 0.0)),
             f64::from_bits(1)
         );
+    }
+
+    #[test]
+    fn elimination_preserves_finite_update_after_product_overflow() {
+        let large = f64::MAX * 0.75;
+        let z = C64::new(large, large);
+        let a = Array2::from_vec(
+            [2, 2],
+            vec![C64::new(1.0, 0.0), z, C64::new(1.0, 1.0), z],
+        )
+        .expect("matrix");
+        let b = Array1::from_vec([2], vec![z, z]).expect("rhs");
+        let lu = ComplexLu::factor(&a).expect("factorization");
+        assert_eq!(lu.factors[3], C64::new(large, -large));
+        let x = complex_solve(&a, &b).expect("solve");
+        assert_eq!(x[0], C64::new(0.0, 0.0));
+        assert_eq!(x[1], C64::new(1.0, 0.0));
     }
 }
