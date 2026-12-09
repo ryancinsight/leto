@@ -1,0 +1,56 @@
+name: Complex LU provider qualification
+
+on:
+  pull_request:
+    paths:
+      - 'crates/leto-ops/src/application/linalg/complex_linalg.rs'
+      - '.github/workflows/complex-lu-provider.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  candidate:
+    name: Complex LU against pinned Eunomia candidate
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CARGO_INCREMENTAL: "0"
+      PROVIDER_SHA: 51b670b9273e8588f89c4399df10128086aa781e
+    steps:
+      - name: Check out Leto candidate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4
+        with:
+          toolchain: 1.97.0
+      - name: Materialize the exact provider revision
+        run: |
+          set -euo pipefail
+          git clone --filter=blob:none --no-checkout https://github.com/ryancinsight/eunomia.git "$RUNNER_TEMP/eunomia"
+          git -C "$RUNNER_TEMP/eunomia" checkout --detach "$PROVIDER_SHA"
+          test "$(git -C "$RUNNER_TEMP/eunomia" rev-parse HEAD)" = "$PROVIDER_SHA"
+      - name: Test with temporary provider overlay, never publish it
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          provider = Path(os.environ["RUNNER_TEMP"]) / "eunomia" / "crates"
+          manifest = Path("Cargo.toml")
+          manifest.write_text(manifest.read_text() + "\n[patch.crates-io]\n" +
+              f'eunomia = {{ path = "{provider / "eunomia"}" }}\n' +
+              f'eunomia-derive = {{ path = "{provider / "eunomia-derive"}" }}\n')
+          scalar = Path("crates/leto-ops/src/domain/scalar/impls.rs")
+          old = "impl<T> Scalar for Complex<T> where T: Scalar + core::ops::Neg<Output = T> {}"
+          new = "impl<T> Scalar for Complex<T> where T: Scalar + eunomia::RealElement + core::ops::Neg<Output = T> {}"
+          text = scalar.read_text()
+          assert text.count(old) == 1
+          scalar.write_text(text.replace(old, new))
+          PY
+          cargo update -p eunomia -p eunomia-derive
+          cargo tree -p leto-ops -i eunomia
+          cargo test --locked -p leto-ops complex_linalg
+          cargo check --locked -p leto --no-default-features
