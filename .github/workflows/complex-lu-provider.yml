@@ -16,7 +16,7 @@ jobs:
     timeout-minutes: 30
     env:
       CARGO_INCREMENTAL: "0"
-      PROVIDER_SHA: 51b670b9273e8588f89c4399df10128086aa781e
+      PROVIDER_SHA: d4a11353998838b1e36947d8d1c9d02cc56b4108
     steps:
       - name: Check out Leto candidate
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -40,7 +40,11 @@ jobs:
           import os
           provider = Path(os.environ["RUNNER_TEMP"]) / "eunomia" / "crates"
           manifest = Path("Cargo.toml")
-          manifest.write_text(manifest.read_text() + "\n[patch.crates-io]\n" +
+          text = manifest.read_text()
+          old = 'eunomia = { package = "eunomia", version = "0.12.1",'
+          new = 'eunomia = { package = "eunomia", version = "0.13.0",'
+          assert text.count(old) == 1
+          manifest.write_text(text.replace(old, new) + "\n[patch.crates-io]\n" +
               f'eunomia = {{ path = "{provider / "eunomia"}" }}\n' +
               f'eunomia-derive = {{ path = "{provider / "eunomia-derive"}" }}\n')
           scalar = Path("crates/leto-ops/src/domain/scalar/impls.rs")
@@ -51,6 +55,7 @@ jobs:
           scalar.write_text(text.replace(old, new))
           PY
           cargo update -p eunomia -p eunomia-derive
-          cargo tree -p leto-ops -i eunomia
+          cargo tree -p leto-ops -i eunomia@0.13.0
+          cargo tree -p leto-ops --duplicates
           cargo test --locked -p leto-ops complex_linalg
           cargo check --locked -p leto --no-default-features
