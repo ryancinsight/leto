@@ -31,7 +31,10 @@ impl ComplexLu {
             )));
         }
         let mut factors: Vec<C64> = a.iter().copied().collect();
-        if factors.iter().any(|z| !z.re.is_finite() || !z.im.is_finite()) {
+        if factors
+            .iter()
+            .any(|z| !z.re.is_finite() || !z.im.is_finite())
+        {
             return Err(LetoError::NumericalBreakdown(
                 "complex LU: nonfinite matrix entry".into(),
             ));
@@ -248,11 +251,8 @@ mod tests {
                 ],
             )
             .expect("matrix");
-            let b = Array1::from_vec(
-                [2],
-                vec![C64::new(2.0 * s, 0.0), C64::new(5.0 * s, 0.0)],
-            )
-            .expect("rhs");
+            let b = Array1::from_vec([2], vec![C64::new(2.0 * s, 0.0), C64::new(5.0 * s, 0.0)])
+                .expect("rhs");
             let lu = ComplexLu::factor(&a).expect("factorization");
             assert_eq!(lu.permutation, vec![1, 0]);
             assert_eq!(lu.factors[2], C64::new(0.5, 0.0));
@@ -278,11 +278,8 @@ mod tests {
             vec![C64::new(big, big), zero, zero, C64::new(small, small)],
         )
         .expect("matrix");
-        let b = Array1::from_vec(
-            [2],
-            vec![C64::new(big, big), C64::new(small, small)],
-        )
-        .expect("rhs");
+        let b =
+            Array1::from_vec([2], vec![C64::new(big, big), C64::new(small, small)]).expect("rhs");
         let x = complex_solve(&a, &b).expect("solve");
         assert_eq!(x[0], C64::new(1.0, 0.0));
         assert_eq!(x[1], C64::new(1.0, 0.0));
@@ -303,6 +300,9 @@ mod tests {
         let high = C64::new(f64::MAX * 0.625, f64::MAX * 0.625);
         let low = C64::new(f64::MAX * 0.5625, f64::MAX * 0.5625);
         assert!(pivot_key(high) > pivot_key(low));
-        assert_eq!(pivot_key(C64::new(f64::from_bits(1), 0.0)), f64::from_bits(1));
+        assert_eq!(
+            pivot_key(C64::new(f64::from_bits(1), 0.0)),
+            f64::from_bits(1)
+        );
     }
 }
