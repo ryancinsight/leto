@@ -113,7 +113,7 @@ fn miller<T: RealField>(
         seed[1] / next
     };
     for value in out {
-        *value = *value * scale;
+        *value *= scale;
     }
 }
 
@@ -129,7 +129,7 @@ fn regular_series<T: RealField>(x: T, n: usize, leading: T, spherical: bool) -> 
             T::from_count(4 * q) * T::from_count(n + q)
         };
         term = -(term * x) * x / denominator;
-        sum = sum + term;
+        sum += term;
     }
     sum
 }
@@ -164,7 +164,7 @@ pub fn cylindrical_j<T: RealField>(n: usize, x: T) -> T {
     let result = if ax < T::from_f64(0.5) {
         let mut leading = T::ONE;
         for l in 1..=n {
-            leading = leading * (ax / T::from_count(l) / T::from_f64(2.0));
+            leading *= ax / T::from_count(l) / T::from_f64(2.0);
             if leading == T::ZERO {
                 break;
             }
@@ -230,7 +230,7 @@ pub fn spherical_j_sequence_into<T: RealField>(
         let mut leading = T::ONE;
         for (l, value) in output.iter_mut().enumerate() {
             if l != 0 {
-                leading = leading * (x / T::from_count(2 * l + 1));
+                leading *= x / T::from_count(2 * l + 1);
             }
             *value = regular_series(x, l, leading, true);
         }
@@ -393,7 +393,9 @@ mod tests {
         let mut output = [zero; 65];
         let mut scratch = [T::ZERO; 65];
         for (x, n, expected) in CASES {
-            assert!(spherical_sequence_into(T::from_f64(x), &mut output[..=n], &mut scratch).is_ok());
+            assert!(
+                spherical_sequence_into(T::from_f64(x), &mut output[..=n], &mut scratch).is_ok()
+            );
             let actual = output[n];
             for (got, want) in [actual.j, actual.y, actual.dj, actual.dy]
                 .into_iter()
