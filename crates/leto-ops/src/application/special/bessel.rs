@@ -217,8 +217,11 @@ pub fn spherical_j_sequence_into<T: RealField>(
     x: T,
     output: &mut [T],
 ) -> Result<(), SphericalBesselError> {
-    if output.is_empty() || output.len() > 65 || !x.is_finite()
-        || x < T::ZERO || x > T::from_f64(128.0)
+    if output.is_empty()
+        || output.len() > 65
+        || !x.is_finite()
+        || x < T::ZERO
+        || x > T::from_f64(128.0)
     {
         return Err(SphericalBesselError::Domain);
     }
@@ -269,12 +272,23 @@ pub fn spherical_sequence_into<T: RealField>(
         return Err(SphericalBesselError::Domain);
     }
     let len = output.len();
-    let regular = workspace.get_mut(..len).ok_or(SphericalBesselError::Workspace)?;
+    let regular = workspace
+        .get_mut(..len)
+        .ok_or(SphericalBesselError::Workspace)?;
     spherical_j_sequence_into(x, regular)?;
     let y0 = -x.cos() / x;
     let y1 = (y0 - x.sin()) / x;
-    let j1 = if len > 1 { regular[1] } else { spherical_seeds(x)[1] };
-    output[0] = SphericalBesselSample { j: regular[0], y: y0, dj: -j1, dy: -y1 };
+    let j1 = if len > 1 {
+        regular[1]
+    } else {
+        spherical_seeds(x)[1]
+    };
+    output[0] = SphericalBesselSample {
+        j: regular[0],
+        y: y0,
+        dj: -j1,
+        dy: -y1,
+    };
     let mut prev = y0;
     let mut cur = y1;
     for l in 1..len {
@@ -291,8 +305,9 @@ pub fn spherical_sequence_into<T: RealField>(
             cur = next;
         }
     }
-    if output.iter().all(|v| v.j.is_finite() && v.y.is_finite()
-        && v.dj.is_finite() && v.dy.is_finite())
+    if output
+        .iter()
+        .all(|v| v.j.is_finite() && v.y.is_finite() && v.dj.is_finite() && v.dy.is_finite())
     {
         Ok(())
     } else {
@@ -306,22 +321,84 @@ mod tests {
 
     // Independently generated SciPy spherical_jn/yn fixtures.
     const CASES: [(f64, usize, [f64; 4]); 6] = [
-        (0.1, 1, [0.033300011902557616, -100.49875069427084, 0.33233392841712928, 2000.0249722326364]),
-        (0.5, 8, [1.1261439602121288e-10, -1046527178.0488364, 1.7988649406220202e-9, 18802560106.089794]),
-        (core::f64::consts::TAU, 8, [0.023518365710172531, -0.61287553204703493, 0.021220457411049949, 0.52404988239361217]),
-        (core::f64::consts::TAU, 16, [5.2538066574012187e-7, -9932.2037259359768, 1.2405006855126807e-6, 24761.836946516778]),
-        (3.0 * core::f64::consts::PI, 16, [0.00016401775210422921, -23.936554653343563, 0.00023078041921490702, 34.958540173688732]),
-        (32.0, 32, [0.026680863840593833, -0.061838090833518919, 0.0082459451771163955, 0.017490025657238006]),
+        (
+            0.1,
+            1,
+            [
+                0.033300011902557616,
+                -100.49875069427084,
+                0.33233392841712928,
+                2000.0249722326364,
+            ],
+        ),
+        (
+            0.5,
+            8,
+            [
+                1.1261439602121288e-10,
+                -1046527178.0488364,
+                1.7988649406220202e-9,
+                18802560106.089794,
+            ],
+        ),
+        (
+            core::f64::consts::TAU,
+            8,
+            [
+                0.023518365710172531,
+                -0.61287553204703493,
+                0.021220457411049949,
+                0.52404988239361217,
+            ],
+        ),
+        (
+            core::f64::consts::TAU,
+            16,
+            [
+                5.2538066574012187e-7,
+                -9932.2037259359768,
+                1.2405006855126807e-6,
+                24761.836946516778,
+            ],
+        ),
+        (
+            3.0 * core::f64::consts::PI,
+            16,
+            [
+                0.00016401775210422921,
+                -23.936554653343563,
+                0.00023078041921490702,
+                34.958540173688732,
+            ],
+        ),
+        (
+            32.0,
+            32,
+            [
+                0.026680863840593833,
+                -0.061838090833518919,
+                0.0082459451771163955,
+                0.017490025657238006,
+            ],
+        ),
     ];
 
     fn compare<T: RealField>() {
-        let zero = SphericalBesselSample { j: T::ZERO, y: T::ZERO, dj: T::ZERO, dy: T::ZERO };
+        let zero = SphericalBesselSample {
+            j: T::ZERO,
+            y: T::ZERO,
+            dj: T::ZERO,
+            dy: T::ZERO,
+        };
         let mut output = [zero; 65];
         let mut scratch = [T::ZERO; 65];
         for (x, n, expected) in CASES {
             spherical_sequence_into(T::from_f64(x), &mut output[..=n], &mut scratch).unwrap();
             let actual = output[n];
-            for (got, want) in [actual.j, actual.y, actual.dj, actual.dy].into_iter().zip(expected) {
+            for (got, want) in [actual.j, actual.y, actual.dj, actual.dy]
+                .into_iter()
+                .zip(expected)
+            {
                 let want = T::from_f64(want);
                 let tol = T::from_f64(128.0) * T::EPSILON * want.abs();
                 assert!((got - want).abs() <= tol, "order {n}, x {x}");
@@ -345,7 +422,12 @@ mod tests {
         spherical_j_sequence_into(0.0, &mut regular).unwrap();
         assert_eq!(regular, [1.0, 0.0, 0.0, 0.0]);
         assert!(spherical_j_sequence_into(f64::NAN, &mut regular).is_err());
-        let zero = SphericalBesselSample { j: 0.0_f32, y: 0.0, dj: 0.0, dy: 0.0 };
+        let zero = SphericalBesselSample {
+            j: 0.0_f32,
+            y: 0.0,
+            dj: 0.0,
+            dy: 0.0,
+        };
         assert_eq!(
             spherical_sequence_into(0.01, &mut [zero; 65], &mut [0.0; 65]),
             Err(SphericalBesselError::NonFinite)

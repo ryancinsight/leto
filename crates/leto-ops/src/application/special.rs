@@ -15,7 +15,10 @@
 use eunomia::RealField;
 
 pub mod bessel;
-pub use bessel::{cylindrical_j, cylindrical_j0, cylindrical_j1, spherical_j_sequence_into, spherical_sequence_into, SphericalBesselError, SphericalBesselSample};
+pub use bessel::{
+    cylindrical_j, cylindrical_j0, cylindrical_j1, spherical_j_sequence_into,
+    spherical_sequence_into, SphericalBesselError, SphericalBesselSample,
+};
 
 /// Unnormalized cardinal sine `sinc(x) = sin(x)/x`, with the removable
 /// singularity `sinc(0) = 1`.
