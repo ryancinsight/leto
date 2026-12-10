@@ -327,7 +327,7 @@ mod tests {
             [
                 0.033300011902557616,
                 -100.49875069427084,
-                0.33233392841712928,
+                0.332_333_928_417_129_3,
                 2000.0249722326364,
             ],
         ),
@@ -345,18 +345,18 @@ mod tests {
             core::f64::consts::TAU,
             8,
             [
-                0.023518365710172531,
-                -0.61287553204703493,
-                0.021220457411049949,
-                0.52404988239361217,
+                0.023_518_365_710_172_53,
+                -0.612_875_532_047_034_9,
+                0.021_220_457_411_049_95,
+                0.524_049_882_393_612_2,
             ],
         ),
         (
             core::f64::consts::TAU,
             16,
             [
-                5.2538066574012187e-7,
-                -9932.2037259359768,
+                5.253_806_657_401_219e-7,
+                -9_932.203_725_935_977,
                 1.2405006855126807e-6,
                 24761.836946516778,
             ],
@@ -365,10 +365,10 @@ mod tests {
             3.0 * core::f64::consts::PI,
             16,
             [
-                0.00016401775210422921,
+                0.000_164_017_752_104_229_2,
                 -23.936554653343563,
                 0.00023078041921490702,
-                34.958540173688732,
+                34.958_540_173_688_73,
             ],
         ),
         (
@@ -376,8 +376,8 @@ mod tests {
             32,
             [
                 0.026680863840593833,
-                -0.061838090833518919,
-                0.0082459451771163955,
+                -0.061_838_090_833_518_92,
+                0.008_245_945_177_116_396,
                 0.017490025657238006,
             ],
         ),
@@ -393,7 +393,7 @@ mod tests {
         let mut output = [zero; 65];
         let mut scratch = [T::ZERO; 65];
         for (x, n, expected) in CASES {
-            spherical_sequence_into(T::from_f64(x), &mut output[..=n], &mut scratch).unwrap();
+            assert!(spherical_sequence_into(T::from_f64(x), &mut output[..=n], &mut scratch).is_ok());
             let actual = output[n];
             for (got, want) in [actual.j, actual.y, actual.dj, actual.dy]
                 .into_iter()
@@ -419,7 +419,7 @@ mod tests {
     #[test]
     fn origin_and_rejections() {
         let mut regular = [0.0_f64; 4];
-        spherical_j_sequence_into(0.0, &mut regular).unwrap();
+        assert!(spherical_j_sequence_into(0.0, &mut regular).is_ok());
         assert_eq!(regular, [1.0, 0.0, 0.0, 0.0]);
         assert!(spherical_j_sequence_into(f64::NAN, &mut regular).is_err());
         let zero = SphericalBesselSample {
