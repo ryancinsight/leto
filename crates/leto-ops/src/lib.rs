@@ -142,8 +142,9 @@ pub use application::diff::{FiniteDifference, FiniteDifferenceScheme};
 /// Generic 3-D finite-difference operator (provider-SSOT for kwavers/CFDrs/helios
 /// first-derivative kernels: central 2nd/4th/6th + Yee staggered forward/backward).
 pub use application::diff::{FiniteDifference3D, FiniteDifference3DScheme};
-/// Rectangular second-order projected curl and its positive Euclidean transpose.
-pub use application::diff::{InvalidYeeLayout, YeeCurl};
+/// Projected Yee curl and its positive Euclidean transpose for rectangular,
+/// periodic, and reflected layouts.
+pub use application::diff::{InvalidYeeLayout, YeeCurl, YeeWall};
 /// Fields holding only a window of a grid's x-planes, for fused passes run a
 /// slab at a time.
 pub use application::diff::{PlaneWindow, PlaneWindowMut};

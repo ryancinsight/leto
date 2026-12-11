@@ -1,5 +1,5 @@
 use super::super::super::coefficients::staggered_first_derivative_coefficients;
-use super::{count, InvalidYeeLayout, RealField, YeeCurl};
+use super::{count, InvalidYeeLayout, RealField, YeeCurl, YeeWall};
 
 impl<T: RealField> YeeCurl<T> {
     /// Construct a second-order operator from cell extents and spacings.
@@ -7,7 +7,7 @@ impl<T: RealField> YeeCurl<T> {
     /// Rejects zero/overflowing extents, nonfinite/nonpositive spacings, and
     /// spacing reciprocals that are not positive and representable.
     pub fn new(cells: [usize; 3], spacing: [T; 3]) -> Result<Self, InvalidYeeLayout> {
-        Self::new_layout(cells, spacing)
+        Self::new_layout(cells, spacing, [[YeeWall::Even; 2]; 3])
     }
 
     /// Construct a fully periodic torus, wrapping each coordinate independently.
@@ -20,7 +20,7 @@ impl<T: RealField> YeeCurl<T> {
         cells: [usize; 3],
         spacing: [T; 3],
     ) -> Result<YeeCurl<T, true>, InvalidYeeLayout> {
-        YeeCurl::new_layout(cells, spacing)
+        YeeCurl::new_layout(cells, spacing, [[YeeWall::Even; 2]; 3])
     }
 
     /// Construct a fourth-order periodic torus using Leto's staggered taps.
@@ -33,12 +33,37 @@ impl<T: RealField> YeeCurl<T> {
         cells: [usize; 3],
         spacing: [T; 3],
     ) -> Result<YeeCurl<T, true, 2>, InvalidYeeLayout> {
-        YeeCurl::new_layout(cells, spacing)
+        YeeCurl::new_layout(cells, spacing, [[YeeWall::Even; 2]; 3])
+    }
+
+    /// Construct a rectangle with independent lower/upper wall parity per axis.
+    /// The const parameter is the half-order: 1 is second order, 2 is fourth.
+    ///
+    /// For an electric-edge representation tangential electric data are odd
+    /// on a PEC wall and even on a PMC wall. This is a geometric closure:
+    /// material and wall-volume metrics are not included in the transpose.
+    /// Nonzero input at eliminated nodal planes is ignored.
+    ///
+    /// # Errors
+    /// Rejects unsupported order, too few cells for the stencil and invalid
+    /// geometry. Currently second and fourth orders are supported.
+    pub fn new_reflected<const ORDER: usize>(
+        cells: [usize; 3],
+        spacing: [T; 3],
+        walls: [[YeeWall; 2]; 3],
+    ) -> Result<YeeCurl<T, false, ORDER, true>, InvalidYeeLayout> {
+        YeeCurl::new_layout(cells, spacing, walls)
     }
 }
 
-impl<T: RealField, const PERIODIC: bool, const HALF_ORDER: usize> YeeCurl<T, PERIODIC, HALF_ORDER> {
-    fn new_layout(cells: [usize; 3], spacing: [T; 3]) -> Result<Self, InvalidYeeLayout> {
+impl<T: RealField, const PERIODIC: bool, const HALF_ORDER: usize, const REFLECTED: bool>
+    YeeCurl<T, PERIODIC, HALF_ORDER, REFLECTED>
+{
+    fn new_layout(
+        cells: [usize; 3],
+        spacing: [T; 3],
+        walls: [[YeeWall; 2]; 3],
+    ) -> Result<Self, InvalidYeeLayout> {
         let zero = T::from_f64(0.0);
         if cells.contains(&0) || spacing.iter().any(|s| !s.is_finite() || *s <= zero) {
             return Err(InvalidYeeLayout);
@@ -46,7 +71,10 @@ impl<T: RealField, const PERIODIC: bool, const HALF_ORDER: usize> YeeCurl<T, PER
         let taps = if HALF_ORDER == 1 {
             [T::from_f64(1.0); HALF_ORDER]
         } else {
-            if !PERIODIC || HALF_ORDER != 2 || cells.iter().any(|&size| size < 2 * HALF_ORDER) {
+            if !(PERIODIC || REFLECTED)
+                || HALF_ORDER != 2
+                || cells.iter().any(|&size| size < 2 * HALF_ORDER)
+            {
                 return Err(InvalidYeeLayout);
             }
             let shared = staggered_first_derivative_coefficients::<T>(HALF_ORDER)
@@ -78,6 +106,7 @@ impl<T: RealField, const PERIODIC: bool, const HALF_ORDER: usize> YeeCurl<T, PER
             faces,
             inv,
             taps,
+            walls,
         })
     }
 }

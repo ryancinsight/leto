@@ -12,6 +12,24 @@ fn scalar(i: usize) -> f64 {
     f64::from(u32::try_from(i).expect("test coordinate"))
 }
 
+fn assert_divergence_entry_points_match<const HALF_ORDER: usize>(
+    op: &YeeCurl<f64, true, HALF_ORDER>,
+    faces: &[Vec<f64>; 3],
+) {
+    let faces = faces.each_ref().map(Vec::as_slice);
+    let mut periodic = vec![f64::NAN; faces[0].len()];
+    let mut shared = periodic.clone();
+    op.periodic_face_divergence_into(faces, &mut periodic)
+        .expect("periodic entry point");
+    op.face_divergence_into(faces, &mut shared)
+        .expect("shared entry point");
+    assert!(periodic.iter().any(|value| value.abs() > 1.0e-6));
+    assert!(periodic
+        .iter()
+        .zip(shared)
+        .all(|(a, b)| a.to_bits() == b.to_bits()));
+}
+
 #[test]
 fn torus_identifies_seam_and_keeps_second_order_across_it() {
     fn error(n: usize) -> f64 {
@@ -69,6 +87,7 @@ fn torus_curl_pair_is_adjoint_and_matches_both_divergences() {
     };
     let e = array(0.12);
     let h = array(0.31);
+    assert_divergence_entry_points_match(&op, &h);
     let mut ce = array(0.0);
     let mut cth = array(0.0);
     let dot = |a: &[Vec<f64>; 3], b: &[Vec<f64>; 3]| {
@@ -183,6 +202,7 @@ fn fourth_order_primal_and_dual_divergence_cancel_their_respective_curls() {
     };
     let e = make(0.4);
     let h = make(0.12);
+    assert_divergence_entry_points_match(&op, &h);
     let mut ce = make(0.0);
     let mut cth = make(0.0);
     let active = |_, _| true;
@@ -207,7 +227,7 @@ fn fourth_order_primal_and_dual_divergence_cancel_their_respective_curls() {
     };
     assert!((dot(&ce, &h) - dot(&e, &cth)).abs() < 2.0e-13);
     let mut div = vec![f64::NAN; size];
-    op.periodic_face_divergence_into(ce.each_ref().map(Vec::as_slice), &mut div)
+    op.face_divergence_into(ce.each_ref().map(Vec::as_slice), &mut div)
         .expect("matched periodic div");
     assert!(div.iter().all(|d| d.abs() < 2.0e-14));
     op.dual_divergence_into(cth.each_ref().map(Vec::as_slice), &mut div)
