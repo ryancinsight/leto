@@ -46,6 +46,8 @@
 mod kernels;
 mod map;
 mod operator;
+mod yee_curl;
+pub use yee_curl::{InvalidYeeLayout, YeeCurl};
 #[cfg(test)]
 mod tests;
 
