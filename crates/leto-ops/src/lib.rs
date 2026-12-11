@@ -136,7 +136,9 @@ pub use application::diff::{
     TapCoefficients, MAX_HALF_ORDER,
 };
 /// Arbitrary-even-order staggered gradient/divergence pair for a Yee leapfrog.
-pub use application::diff::{Axis, Components, ComponentsMut, InvalidYeeLayout, StaggeredLeapfrog3D, YeeCurl};
+pub use application::diff::{
+    Axis, Components, ComponentsMut, InvalidYeeLayout, StaggeredLeapfrog3D, YeeCurl,
+};
 /// Generic 1-D finite-difference operator.
 pub use application::diff::{FiniteDifference, FiniteDifferenceScheme};
 /// Generic 3-D finite-difference operator (provider-SSOT for kwavers/CFDrs/helios
