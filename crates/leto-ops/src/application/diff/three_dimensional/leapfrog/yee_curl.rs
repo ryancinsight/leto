@@ -7,14 +7,15 @@ use super::Axis;
 use eunomia::RealField;
 
 const AXES: [Axis; 3] = [Axis::X, Axis::Y, Axis::Z];
-/// A validated rectangular curl layout.
+/// A validated second-order Yee curl layout.
 ///
-/// Component buffers are in x/y/z order, each flattened with z varying
-/// fastest, then y, then x. Both directions use the same fixed projection
-/// over edge component and index. The transpose uses the Euclidean inner
-/// product, without material or integration weights.
+/// Component buffers are in x/y/z order, with z varying fastest, then y and
+/// x. A periodic layout stores one unique sample per cell, per component or
+/// vertex, without duplicate seam planes. Both directions use the same
+/// caller-supplied edge projection. The transpose is Euclidean, without
+/// material or integration weights.
 #[derive(Clone, Copy, Debug)]
-pub struct YeeCurl<T> {
+pub struct YeeCurl<T, const PERIODIC: bool = false> {
     edges: [[usize; 3]; 3],
     faces: [[usize; 3]; 3],
     inv: [T; 3],
@@ -55,15 +56,22 @@ fn sample_or_zero<T: Copy>(data: &[T], shape: [usize; 3], p: [usize; 3], zero: T
 // Positive Euclidean transpose of the rectangular forward directional
 // difference. Contributions outside the ordinary incidence array are zero.
 #[inline]
-fn transpose_difference<T: RealField>(
+fn transpose_difference<T: RealField, const PERIODIC: bool>(
     sample: impl Fn([usize; 3]) -> T,
     p: [usize; 3],
     axis: usize,
     inverse_spacing: T,
+    extent: usize,
     zero: T,
 ) -> T {
     let lo = if p[axis] == 0 {
-        zero
+        if PERIODIC {
+            let mut q = p;
+            q[axis] = extent - 1;
+            sample(q)
+        } else {
+            zero
+        }
     } else {
         let mut q = p;
         q[axis] -= 1;
@@ -78,18 +86,43 @@ impl<T: RealField> YeeCurl<T> {
     /// Rejects zero/overflowing extents, nonfinite/nonpositive spacings, and
     /// spacing reciprocals that are not positive and representable.
     pub fn new(cells: [usize; 3], spacing: [T; 3]) -> Result<Self, InvalidYeeLayout> {
+        Self::new_layout(cells, spacing)
+    }
+
+    /// Construct a fully periodic torus, wrapping each coordinate independently.
+    ///
+    /// Sample positions retain the usual edge/face staggering. Duplicate
+    /// endpoint planes must not be supplied, even for a one-cell axis.
+    /// # Errors
+    /// Rejects zero/overflowing extents and invalid spacing.
+    pub fn new_periodic(
+        cells: [usize; 3],
+        spacing: [T; 3],
+    ) -> Result<YeeCurl<T, true>, InvalidYeeLayout> {
+        YeeCurl::new_layout(cells, spacing)
+    }
+}
+
+impl<T: RealField, const PERIODIC: bool> YeeCurl<T, PERIODIC> {
+    fn new_layout(cells: [usize; 3], spacing: [T; 3]) -> Result<Self, InvalidYeeLayout> {
         let zero = T::from_f64(0.0);
         if cells.contains(&0) || spacing.iter().any(|s| !s.is_finite() || *s <= zero) {
             return Err(InvalidYeeLayout);
         }
-        let [x, y, z] = cells;
-        let (xp, yp, zp) = (
-            x.checked_add(1).ok_or(InvalidYeeLayout)?,
-            y.checked_add(1).ok_or(InvalidYeeLayout)?,
-            z.checked_add(1).ok_or(InvalidYeeLayout)?,
-        );
-        let edges = [[x, yp, zp], [xp, y, zp], [xp, yp, z]];
-        let faces = [[xp, y, z], [x, yp, z], [x, y, zp]];
+        let (edges, faces) = if PERIODIC {
+            ([cells; 3], [cells; 3])
+        } else {
+            let [x, y, z] = cells;
+            let (xp, yp, zp) = (
+                x.checked_add(1).ok_or(InvalidYeeLayout)?,
+                y.checked_add(1).ok_or(InvalidYeeLayout)?,
+                z.checked_add(1).ok_or(InvalidYeeLayout)?,
+            );
+            (
+                [[x, yp, zp], [xp, y, zp], [xp, yp, z]],
+                [[xp, y, z], [x, yp, z], [x, y, zp]],
+            )
+        };
         let inv = spacing.map(T::recip);
         if edges.iter().chain(&faces).any(|s| count(*s).is_none())
             || inv.iter().any(|v| !v.is_finite() || *v <= zero)
@@ -121,7 +154,8 @@ impl<T: RealField> YeeCurl<T> {
     /// rectangular edge data, writing one divergence value per vertex.
     ///
     /// Each term is (upper edge − lower edge) divided by axis spacing;
-    /// an absent exterior edge contributes zero. This is the topological
+    /// on a torus the lower edge wraps, and on a rectangle an absent exterior
+    /// edge contributes zero. This is the topological
     /// incidence with uniform spacing factors, not a wall half-volume
     /// correction or a material Hodge star. It annihilates the unprojected
     /// positive curl transpose at every vertex. If a PEC tangential-edge
@@ -146,11 +180,12 @@ impl<T: RealField> YeeCurl<T> {
         }
         let zero = T::from_f64(0.0);
         let difference = |axis: usize, p| {
-            transpose_difference(
+            transpose_difference::<T, PERIODIC>(
                 |q| sample_or_zero(edges[axis], self.edges[axis], q, zero),
                 p,
                 axis,
                 self.inv[axis],
+                self.edges[axis][axis],
                 zero,
             )
         };
@@ -235,8 +270,15 @@ impl<T: RealField> YeeCurl<T> {
             let b = (a + 1) % 3;
             let c = (a + 2) % 3;
             for (index, p) in points(shape).enumerate() {
-                let positive = (get(c, next(p, b)) - get(c, p)) * self.inv[b];
-                let negative = (get(b, next(p, c)) - get(b, p)) * self.inv[c];
+                let advance = |axis| {
+                    let mut q = next(p, axis);
+                    if PERIODIC && q[axis] == self.faces[a][axis] {
+                        q[axis] = 0;
+                    }
+                    q
+                };
+                let positive = (get(c, advance(b)) - get(c, p)) * self.inv[b];
+                let negative = (get(b, advance(c)) - get(b, p)) * self.inv[c];
                 let value =
                     correct(AXES[a], AXES[b], p, positive) - correct(AXES[a], AXES[c], p, negative);
                 sink(a, p, index, value);
@@ -310,11 +352,12 @@ impl<T: RealField> YeeCurl<T> {
         }
         let zero = T::from_f64(0.0);
         let dt = |a: usize, axis: usize, p: [usize; 3]| {
-            transpose_difference(
+            transpose_difference::<T, PERIODIC>(
                 |q| sample_or_zero(h[a], self.faces[a], q, zero),
                 p,
                 axis,
                 self.inv[axis],
+                self.faces[a][axis],
                 zero,
             )
         };
