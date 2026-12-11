@@ -38,9 +38,7 @@ fn next(mut p: [usize; 3], axis: usize) -> [usize; 3] {
 }
 
 fn points(s: [usize; 3]) -> impl Iterator<Item = [usize; 3]> {
-    (0..s[0]).flat_map(move |i| {
-        (0..s[1]).flat_map(move |j| (0..s[2]).map(move |k| [i, j, k]))
-    })
+    (0..s[0]).flat_map(move |i| (0..s[1]).flat_map(move |j| (0..s[2]).map(move |k| [i, j, k])))
 }
 
 impl<T: RealField> YeeCurl<T> {
@@ -94,12 +92,19 @@ impl<T: RealField> YeeCurl<T> {
         out: ComponentsMut<'_, T>,
         active: F,
     ) -> Result<(), InvalidYeeLayout> {
-        if !self.valid(e.each_ref().map(|v| v.len()), out.each_ref().map(|v| v.len())) {
+        if !self.valid(
+            e.each_ref().map(|v| v.len()),
+            out.each_ref().map(|v| v.len()),
+        ) {
             return Err(InvalidYeeLayout);
         }
         let zero = T::from_f64(0.0);
         let get = |a: usize, p| {
-            if active(a, p) { e[a][idx(self.edges[a], p)] } else { zero }
+            if active(a, p) {
+                e[a][idx(self.edges[a], p)]
+            } else {
+                zero
+            }
         };
         for (a, target) in out.into_iter().enumerate() {
             let b = (a + 1) % 3;
@@ -121,7 +126,10 @@ impl<T: RealField> YeeCurl<T> {
         out: ComponentsMut<'_, T>,
         active: F,
     ) -> Result<(), InvalidYeeLayout> {
-        if !self.valid(out.each_ref().map(|v| v.len()), h.each_ref().map(|v| v.len())) {
+        if !self.valid(
+            out.each_ref().map(|v| v.len()),
+            h.each_ref().map(|v| v.len()),
+        ) {
             return Err(InvalidYeeLayout);
         }
         let zero = T::from_f64(0.0);
@@ -168,10 +176,12 @@ mod tests {
     fn fixture(shapes: [[usize; 3]; 3], phase: f64) -> [Vec<f64>; 3] {
         shapes.map(|s| {
             let mut value = phase;
-            (0..s.iter().product::<usize>()).map(|_| {
-                value += 0.723;
-                value.sin()
-            }).collect()
+            (0..s.iter().product::<usize>())
+                .map(|_| {
+                    value += 0.723;
+                    value.sin()
+                })
+                .collect()
         })
     }
 
@@ -180,31 +190,50 @@ mod tests {
         let cells = [7, 6, 5];
         let spacing = [0.3, 0.7, 1.1];
         let op = YeeCurl::new(cells, spacing).expect("valid layout");
-        let active = |a: usize, p: [usize; 3]| {
-            (0..3).all(|d| d == a || (p[d] > 0 && p[d] < cells[d]))
-        };
+        let active =
+            |a: usize, p: [usize; 3]| (0..3).all(|d| d == a || (p[d] > 0 && p[d] < cells[d]));
         let e = fixture(op.edge_shapes(), 0.1);
         let h = fixture(op.face_shapes(), 0.9);
         let mut ce = zeros(op.face_shapes());
         let mut cth = zeros(op.edge_shapes());
-        op.curl_into(e.each_ref().map(Vec::as_slice), ce.each_mut().map(Vec::as_mut_slice), active)
-            .expect("compatible buffers");
-        op.transpose_into(h.each_ref().map(Vec::as_slice), cth.each_mut().map(Vec::as_mut_slice), active)
-            .expect("compatible buffers");
-        let lhs: f64 = ce.iter().flatten().zip(h.iter().flatten()).map(|(a,b)| a*b).sum();
-        let rhs: f64 = e.iter().flatten().zip(cth.iter().flatten()).map(|(a,b)| a*b).sum();
-        assert!((lhs-rhs).abs() < 1.0e-11);
+        op.curl_into(
+            e.each_ref().map(Vec::as_slice),
+            ce.each_mut().map(Vec::as_mut_slice),
+            active,
+        )
+        .expect("compatible buffers");
+        op.transpose_into(
+            h.each_ref().map(Vec::as_slice),
+            cth.each_mut().map(Vec::as_mut_slice),
+            active,
+        )
+        .expect("compatible buffers");
+        let lhs: f64 = ce
+            .iter()
+            .flatten()
+            .zip(h.iter().flatten())
+            .map(|(a, b)| a * b)
+            .sum();
+        let rhs: f64 = e
+            .iter()
+            .flatten()
+            .zip(cth.iter().flatten())
+            .map(|(a, b)| a * b)
+            .sum();
+        assert!((lhs - rhs).abs() < 1.0e-11);
         let shapes = op.face_shapes();
         for p in points(cells) {
-            let div: f64 = (0..3).map(|a| {
-                (ce[a][idx(shapes[a], next(p,a))] - ce[a][idx(shapes[a],p)]) / spacing[a]
-            }).sum();
+            let div: f64 = (0..3)
+                .map(|a| {
+                    (ce[a][idx(shapes[a], next(p, a))] - ce[a][idx(shapes[a], p)]) / spacing[a]
+                })
+                .sum();
             assert!(div.abs() < 1.0e-12);
         }
         for a in 0..3 {
             for p in points(shapes[a]) {
                 if p[a] == 0 || p[a] == cells[a] {
-                    assert!(ce[a][idx(shapes[a],p)].abs() < f64::EPSILON);
+                    assert!(ce[a][idx(shapes[a], p)].abs() < f64::EPSILON);
                 }
             }
         }
@@ -218,7 +247,16 @@ mod tests {
         let op = YeeCurl::new([1, 1, 1], [1.0_f64; 3]).expect("valid layout");
         let e = zeros(op.edge_shapes());
         let mut out = [vec![7.0], vec![7.0], vec![7.0]];
-        assert!(op.curl_into(e.each_ref().map(Vec::as_slice), out.each_mut().map(Vec::as_mut_slice), |_,_| true).is_err());
-        assert!(out.iter().flatten().all(|v| (*v - 7.0).abs() < f64::EPSILON));
+        assert!(op
+            .curl_into(
+                e.each_ref().map(Vec::as_slice),
+                out.each_mut().map(Vec::as_mut_slice),
+                |_, _| true
+            )
+            .is_err());
+        assert!(out
+            .iter()
+            .flatten()
+            .all(|v| (*v - 7.0).abs() < f64::EPSILON));
     }
 }
