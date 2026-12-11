@@ -2,6 +2,7 @@
 
 use core::alloc::{GlobalAlloc, Layout};
 use core::cell::Cell;
+use eunomia::F64;
 use leto::{Array1, Array2, Result, SliceArg};
 use leto_ops::{
     factor_symbolic_with_ordering, spgemm, spmm_into, spmm_view_into, spmv_into, spmv_view_into,
@@ -41,12 +42,14 @@ fn record(calls: usize, bytes: isize) {
 }
 
 // SAFETY: the allocator forwards the original pointers and layouts to System.
-// Only the measured thread updates its allocation counters.
+// Only the measured thread updates its allocation counters. A valid layout
+// size (including a successful reallocation) fits in isize; cast_signed
+// preserves that value without introducing a panicking allocator path.
 unsafe impl GlobalAlloc for CountingAllocator {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         let ptr = unsafe { System.alloc(layout) };
         if !ptr.is_null() {
-            record(1, layout.size() as isize);
+            record(1, layout.size().cast_signed());
         }
         ptr
     }
@@ -54,20 +57,20 @@ unsafe impl GlobalAlloc for CountingAllocator {
     unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
         let ptr = unsafe { System.alloc_zeroed(layout) };
         if !ptr.is_null() {
-            record(1, layout.size() as isize);
+            record(1, layout.size().cast_signed());
         }
         ptr
     }
 
     unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
-        record(0, -(layout.size() as isize));
+        record(0, -(layout.size().cast_signed()));
         unsafe { System.dealloc(ptr, layout) };
     }
 
     unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
         let updated = unsafe { System.realloc(ptr, layout, new_size) };
         if !updated.is_null() {
-            record(1, new_size as isize - layout.size() as isize);
+            record(1, new_size.cast_signed() - layout.size().cast_signed());
         }
         updated
     }
@@ -87,7 +90,7 @@ fn measure<T>(label: &str, work: impl FnOnce() -> T) -> (T, Census) {
 fn stencil_row_sum(order: usize, row: usize) -> f64 {
     let missing_left = HALF_BAND.saturating_sub(row);
     let missing_right = HALF_BAND.saturating_sub(order - row - 1);
-    (1 + missing_left + missing_right) as f64
+    F64::from_count(1 + missing_left + missing_right).0
 }
 
 #[test]
@@ -113,7 +116,10 @@ fn owned_and_borrowed_sparse_dense_products_allocate_only_for_strided_inputs() -
         });
         result?;
         assert_eq!(census.calls, copies);
-        assert_eq!(census.peak as usize, copies * SPMV_ORDER * size_of::<f64>());
+        assert_eq!(
+            census.peak.cast_unsigned(),
+            copies * SPMV_ORDER * size_of::<f64>()
+        );
         for (i, &value) in y.iter().enumerate() {
             assert_eq!(value, stencil_row_sum(SPMV_ORDER, i));
         }
@@ -140,7 +146,10 @@ fn owned_and_borrowed_sparse_dense_products_allocate_only_for_strided_inputs() -
         });
         result?;
         assert_eq!(census.calls, copies);
-        assert_eq!(census.peak as usize, copies * out.len() * size_of::<f64>());
+        assert_eq!(
+            census.peak.cast_unsigned(),
+            copies * out.len() * size_of::<f64>()
+        );
         for (i, row) in out.chunks_exact(SPMM_COLUMNS).enumerate() {
             assert!(row
                 .iter()
@@ -204,17 +213,19 @@ fn sparse_lu_tracks_natural_and_amd_fill_and_allocations() -> Result<()> {
         };
         let (result, census) = measure(name, || solver.solve_view(&a, &b.view()));
         let solution = result?;
-        let tolerance = 32.0 * LU_ORDER as f64 * f64::EPSILON;
+        let tolerance = 32.0 * F64::from_count(LU_ORDER).0 * f64::EPSILON;
         for i in 0..LU_ORDER {
             assert!((solution[i] - 1.0).abs() <= tolerance);
         }
         let sum: f64 = (1..LU_ORDER).map(|i| solution[i]).sum();
-        assert!(((LU_ORDER + 1) as f64 * solution[0] - sum - b[0]).abs() <= 4.0 * tolerance);
+        assert!(
+            (F64::from_count(LU_ORDER + 1).0 * solution[0] - sum - b[0]).abs() <= 4.0 * tolerance
+        );
         for i in 1..LU_ORDER {
             assert!((2.0 * solution[i] - solution[0] - b[i]).abs() <= tolerance);
         }
         assert!(census.calls > 0);
-        assert!(census.peak as usize >= fill * size_of::<f64>());
+        assert!(census.peak.cast_unsigned() >= fill * size_of::<f64>());
         results.push(census.peak);
     }
     assert!(
