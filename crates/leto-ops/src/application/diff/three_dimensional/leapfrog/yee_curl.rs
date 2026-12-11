@@ -3,8 +3,10 @@
 //! Scalar reference kernel. Grid owners supply geometry; physics owners supply
 //! a fixed diagonal edge projection. The same projection must be used in both
 //! directions. No electromagnetic policy lives here.
+use super::Axis;
 use eunomia::RealField;
 
+const AXES: [Axis; 3] = [Axis::X, Axis::Y, Axis::Z];
 /// A validated rectangular curl layout.
 ///
 /// Component buffers are in x/y/z order, each flattened with z varying
@@ -93,6 +95,27 @@ impl<T: RealField> YeeCurl<T> {
         out: [&mut [T]; 3],
         active: F,
     ) -> Result<(), InvalidYeeLayout> {
+        self.curl_terms_into(e, out, active, |_, _, _, term| term)
+    }
+
+    /// Apply a caller-owned correction to each directional difference before
+    /// the two terms of a face curl are subtracted.
+    ///
+    /// The callback receives the output face component, derivative axis,
+    /// output face index, and the signed difference along the increasing
+    /// coordinate (including inverse spacing, excluding the curl sign).
+    /// It runs once per term, in positive-then-negative curl order. The
+    /// correction owns its state; this operator keeps no term arrays.
+    ///
+    /// # Errors
+    /// Rejects inconsistent buffer lengths before writing or calling the correction.
+    pub fn curl_terms_into(
+        &self,
+        e: [&[T]; 3],
+        out: [&mut [T]; 3],
+        active: impl Fn(usize, [usize; 3]) -> bool,
+        mut correct: impl FnMut(Axis, Axis, [usize; 3], T) -> T,
+    ) -> Result<(), InvalidYeeLayout> {
         if !self.valid(
             e.each_ref().map(|v| v.len()),
             out.each_ref().map(|v| v.len()),
@@ -111,8 +134,10 @@ impl<T: RealField> YeeCurl<T> {
             let b = (a + 1) % 3;
             let c = (a + 2) % 3;
             for p in points(self.faces[a]) {
-                target[idx(self.faces[a], p)] = (get(c, next(p, b)) - get(c, p)) * self.inv[b]
-                    - (get(b, next(p, c)) - get(b, p)) * self.inv[c];
+                let positive = (get(c, next(p, b)) - get(c, p)) * self.inv[b];
+                let negative = (get(b, next(p, c)) - get(b, p)) * self.inv[c];
+                target[idx(self.faces[a], p)] =
+                    correct(AXES[a], AXES[b], p, positive) - correct(AXES[a], AXES[c], p, negative);
             }
         }
         Ok(())
@@ -126,6 +151,28 @@ impl<T: RealField> YeeCurl<T> {
         h: [&[T]; 3],
         out: [&mut [T]; 3],
         active: F,
+    ) -> Result<(), InvalidYeeLayout> {
+        self.transpose_terms_into(h, out, active, |_, _, _, term| term)
+    }
+
+    /// Apply a caller-owned correction to each directional transpose
+    /// difference before subtracting the two terms of an active edge.
+    ///
+    /// Arguments match [`Self::curl_terms_into`] with the output edge as the
+    /// location. The derivative is the positive transpose of the forward
+    /// difference (lower minus upper), before the curl sign is applied.
+    /// Inactive edges are set to zero without invoking the correction. The
+    /// corrected operations are not necessarily adjoint operators: the
+    /// caller owns the mathematical pairing of any nonidentity corrections.
+    ///
+    /// # Errors
+    /// Rejects inconsistent buffer lengths before writing or calling the correction.
+    pub fn transpose_terms_into(
+        &self,
+        h: [&[T]; 3],
+        out: [&mut [T]; 3],
+        active: impl Fn(usize, [usize; 3]) -> bool,
+        mut correct: impl FnMut(Axis, Axis, [usize; 3], T) -> T,
     ) -> Result<(), InvalidYeeLayout> {
         if !self.valid(
             out.each_ref().map(|v| v.len()),
@@ -156,7 +203,8 @@ impl<T: RealField> YeeCurl<T> {
             let c = (a + 2) % 3;
             for p in points(self.edges[a]) {
                 target[idx(self.edges[a], p)] = if active(a, p) {
-                    dt(b, c, p) - dt(c, b, p)
+                    correct(AXES[a], AXES[c], p, dt(b, c, p))
+                        - correct(AXES[a], AXES[b], p, dt(c, b, p))
                 } else {
                     zero
                 };
