@@ -114,12 +114,35 @@ impl<T: RealField> YeeCurl<T> {
         e: [&[T]; 3],
         out: [&mut [T]; 3],
         active: impl Fn(usize, [usize; 3]) -> bool,
-        mut correct: impl FnMut(Axis, Axis, [usize; 3], T) -> T,
+        correct: impl FnMut(Axis, Axis, [usize; 3], T) -> T,
     ) -> Result<(), InvalidYeeLayout> {
-        if !self.valid(
-            e.each_ref().map(|v| v.len()),
+        let mut out = out;
+        self.curl_terms_with(
+            e,
             out.each_ref().map(|v| v.len()),
-        ) {
+            active,
+            correct,
+            |component, _, index, value| out[component][index] = value,
+        )
+    }
+
+    /// Stream final face values in x/y/z component order, z varying fastest.
+    ///
+    /// The sink receives component ordinal, coordinate, linear buffer index and
+    /// value exactly once per destination. The operator allocates no
+    /// intermediate outputs. Corrections follow [`Self::curl_terms_into`].
+    ///
+    /// # Errors
+    /// Rejects incorrect lengths before calling any callback or sink.
+    pub fn curl_terms_with(
+        &self,
+        e: [&[T]; 3],
+        output_lengths: [usize; 3],
+        active: impl Fn(usize, [usize; 3]) -> bool,
+        mut correct: impl FnMut(Axis, Axis, [usize; 3], T) -> T,
+        mut sink: impl FnMut(usize, [usize; 3], usize, T),
+    ) -> Result<(), InvalidYeeLayout> {
+        if !self.valid(e.each_ref().map(|v| v.len()), output_lengths) {
             return Err(InvalidYeeLayout);
         }
         let zero = T::from_f64(0.0);
@@ -130,14 +153,15 @@ impl<T: RealField> YeeCurl<T> {
                 zero
             }
         };
-        for (a, target) in out.into_iter().enumerate() {
+        for (a, &shape) in self.faces.iter().enumerate() {
             let b = (a + 1) % 3;
             let c = (a + 2) % 3;
-            for p in points(self.faces[a]) {
+            for (index, p) in points(shape).enumerate() {
                 let positive = (get(c, next(p, b)) - get(c, p)) * self.inv[b];
                 let negative = (get(b, next(p, c)) - get(b, p)) * self.inv[c];
-                target[idx(self.faces[a], p)] =
+                let value =
                     correct(AXES[a], AXES[b], p, positive) - correct(AXES[a], AXES[c], p, negative);
+                sink(a, p, index, value);
             }
         }
         Ok(())
@@ -172,12 +196,38 @@ impl<T: RealField> YeeCurl<T> {
         h: [&[T]; 3],
         out: [&mut [T]; 3],
         active: impl Fn(usize, [usize; 3]) -> bool,
-        mut correct: impl FnMut(Axis, Axis, [usize; 3], T) -> T,
+        correct: impl FnMut(Axis, Axis, [usize; 3], T) -> T,
     ) -> Result<(), InvalidYeeLayout> {
-        if !self.valid(
+        let mut out = out;
+        self.transpose_terms_with(
+            h,
             out.each_ref().map(|v| v.len()),
-            h.each_ref().map(|v| v.len()),
-        ) {
+            active,
+            correct,
+            |component, _, index, value| out[component][index] = value,
+        )
+    }
+
+    /// Stream final edge values in x/y/z component order, z varying fastest.
+    ///
+    /// The sink receives component ordinal, coordinate, linear buffer index and
+    /// value exactly once per destination. A projected-out edge still reaches the sink with zero,
+    /// but never invokes a directional correction.
+    ///
+    /// The operator allocates no
+    /// intermediate outputs. Corrections follow [`Self::transpose_terms_into`].
+    ///
+    /// # Errors
+    /// Rejects incorrect lengths before calling any callback or sink.
+    pub fn transpose_terms_with(
+        &self,
+        h: [&[T]; 3],
+        output_lengths: [usize; 3],
+        active: impl Fn(usize, [usize; 3]) -> bool,
+        mut correct: impl FnMut(Axis, Axis, [usize; 3], T) -> T,
+        mut sink: impl FnMut(usize, [usize; 3], usize, T),
+    ) -> Result<(), InvalidYeeLayout> {
+        if !self.valid(output_lengths, h.each_ref().map(|v| v.len())) {
             return Err(InvalidYeeLayout);
         }
         let zero = T::from_f64(0.0);
@@ -198,16 +248,17 @@ impl<T: RealField> YeeCurl<T> {
             };
             (lo - get(a, p)) * self.inv[axis]
         };
-        for (a, target) in out.into_iter().enumerate() {
+        for (a, &shape) in self.edges.iter().enumerate() {
             let b = (a + 1) % 3;
             let c = (a + 2) % 3;
-            for p in points(self.edges[a]) {
-                target[idx(self.edges[a], p)] = if active(a, p) {
+            for (index, p) in points(shape).enumerate() {
+                let value = if active(a, p) {
                     correct(AXES[a], AXES[c], p, dt(b, c, p))
                         - correct(AXES[a], AXES[b], p, dt(c, b, p))
                 } else {
                     zero
                 };
+                sink(a, p, index, value);
             }
         }
         Ok(())
