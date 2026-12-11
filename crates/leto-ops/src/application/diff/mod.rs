@@ -27,6 +27,6 @@ pub use finite_difference::FiniteDifference;
 pub use schemes::FiniteDifferenceScheme;
 pub use three_dimensional::{
     central_first_derivative_coefficients, staggered_first_derivative_coefficients, Axis,
-    Components, ComponentsMut, FiniteDifference3D, FiniteDifference3DScheme, InvalidYeeLayout,
-    PlaneWindow, PlaneWindowMut, StaggeredLeapfrog3D, TapCoefficients, YeeCurl, MAX_HALF_ORDER,
+    FiniteDifference3D, FiniteDifference3DScheme, InvalidYeeLayout, PlaneWindow, PlaneWindowMut,
+    StaggeredLeapfrog3D, TapCoefficients, YeeCurl, MAX_HALF_ORDER,
 };
