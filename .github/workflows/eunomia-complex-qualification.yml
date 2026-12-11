@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - 'crates/leto-ops/src/domain/scalar/**'
+      - 'scripts/qualify_eunomia_consumer.py'
       - '.github/workflows/eunomia-complex-qualification.yml'
 
 permissions:
@@ -16,7 +17,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        provider: [registry, main-rehearsal]
+        include:
+          - provider: registry-floor
+            expected: '0.12.1'
+            constraint: '=0.12.1'
+          - provider: registry-current
+            expected: '0.12.2'
+            constraint: '^0.12.1'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -28,23 +35,19 @@ jobs:
         with:
           shared-key: leto-eunomia-complex-${{ matrix.provider }}
           save-if: false
-      - name: Rehearse exact unpublished provider without altering tracked manifest
-        if: matrix.provider == 'main-rehearsal'
-        shell: bash
+      - name: Normalize both Leto package archives
+        run: cargo package --locked --no-verify -p leto -p leto-ops
+      - name: Compile and run a fresh external consumer
+        env:
+          EXPECTED: ${{ matrix.expected }}
+          CONSTRAINT: ${{ matrix.constraint }}
         run: |
-          mkdir -p .cargo
-          cat > .cargo/eunomia-qualification.toml <<'EOF'
-          [patch.crates-io]
-          eunomia = { git = "https://github.com/ryancinsight/eunomia", rev = "1ca5c21c5e5a1701ac4f00a723835b0c5ad879a9" }
-          EOF
-          cargo --config .cargo/eunomia-qualification.toml update --workspace
-          git diff -- Cargo.lock
-      - name: Registry scalar tests
-        if: matrix.provider == 'registry'
-        run: cargo test --locked -p leto-ops --lib complex_scalar_contract
-      - name: Mainline scalar tests
-        if: matrix.provider == 'main-rehearsal'
-        run: cargo --config .cargo/eunomia-qualification.toml test --locked -p leto-ops --lib complex_scalar_contract
-      - name: Mainline dependent targets
-        if: matrix.provider == 'main-rehearsal'
-        run: cargo --config .cargo/eunomia-qualification.toml check --locked -p leto -p leto-ops --all-targets
+          PACKAGE_DIR="$(cargo metadata --locked --no-deps --format-version 1 | jq -er .target_directory)/package"
+          python3 scripts/qualify_eunomia_consumer.py "$PACKAGE_DIR" "$EXPECTED" "$CONSTRAINT"
+      - name: Check the workspace with the same crates.io provider
+        env:
+          EXPECTED: ${{ matrix.expected }}
+        run: |
+          cargo update -p eunomia --precise "$EXPECTED"
+          cargo test --locked -p leto-ops --lib complex_scalar_contract
+          cargo check --locked -p leto -p leto-ops --all-targets
