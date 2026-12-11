@@ -1,3 +1,4 @@
+use eunomia::F64;
 use leto::Array1;
 use leto_ops::{CooMatrix, CsrMatrix};
 
@@ -23,7 +24,7 @@ pub fn banded_csr(n: usize, half_bw: usize) -> CsrMatrix<f64> {
         for j in lo..hi {
             col_indices.push(j);
             values.push(if j == i {
-                (2 * half_bw + 1) as f64
+                F64::from_count(2 * half_bw + 1).0
             } else {
                 -1.0
             });
@@ -37,7 +38,7 @@ pub fn banded_csr(n: usize, half_bw: usize) -> CsrMatrix<f64> {
 /// hub first and fills in its leaves. AMD can eliminate the leaves first.
 pub fn arrowhead_system() -> (CsrMatrix<f64>, Array1<f64>) {
     let mut coo = CooMatrix::with_capacity(LU_ORDER, LU_ORDER, 3 * LU_ORDER - 2);
-    coo.push(0, 0, (LU_ORDER + 1) as f64);
+    coo.push(0, 0, F64::from_count(LU_ORDER + 1).0);
     for i in 1..LU_ORDER {
         coo.push(0, i, -1.0);
     }
