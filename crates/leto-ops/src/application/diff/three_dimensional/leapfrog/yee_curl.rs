@@ -43,6 +43,35 @@ fn points(s: [usize; 3]) -> impl Iterator<Item = [usize; 3]> {
     (0..s[0]).flat_map(move |i| (0..s[1]).flat_map(move |j| (0..s[2]).map(move |k| [i, j, k])))
 }
 
+#[inline]
+fn sample_or_zero<T: Copy>(data: &[T], shape: [usize; 3], p: [usize; 3], zero: T) -> T {
+    if (0..3).all(|axis| p[axis] < shape[axis]) {
+        data[idx(shape, p)]
+    } else {
+        zero
+    }
+}
+
+// Positive Euclidean transpose of the rectangular forward directional
+// difference. Contributions outside the ordinary incidence array are zero.
+#[inline]
+fn transpose_difference<T: RealField>(
+    sample: impl Fn([usize; 3]) -> T,
+    p: [usize; 3],
+    axis: usize,
+    inverse_spacing: T,
+    zero: T,
+) -> T {
+    let lo = if p[axis] == 0 {
+        zero
+    } else {
+        let mut q = p;
+        q[axis] -= 1;
+        sample(q)
+    };
+    (lo - sample(p)) * inverse_spacing
+}
+
 impl<T: RealField> YeeCurl<T> {
     /// Construct a second-order operator from cell extents and spacings.
     /// # Errors
@@ -80,6 +109,55 @@ impl<T: RealField> YeeCurl<T> {
     #[must_use]
     pub const fn face_shapes(&self) -> [[usize; 3]; 3] {
         self.faces
+    }
+
+    /// Vertex extents for the dual divergence of the three edge components.
+    #[must_use]
+    pub const fn vertex_shape(&self) -> [usize; 3] {
+        [self.edges[1][0], self.edges[0][1], self.edges[0][2]]
+    }
+
+    /// Apply the negative transpose of the vertex-to-edge gradient to
+    /// rectangular edge data, writing one divergence value per vertex.
+    ///
+    /// Each term is (upper edge − lower edge) divided by axis spacing;
+    /// an absent exterior edge contributes zero. This is the topological
+    /// incidence with uniform spacing factors, not a wall half-volume
+    /// correction or a material Hodge star. It annihilates the unprojected
+    /// positive curl transpose at every vertex. If a PEC tangential-edge
+    /// projection is applied, that identity only holds at strict interior
+    /// vertices: the operator reports, rather than discards, wall residuals.
+    /// Use edge displacement/flux with the consumer's material and wall
+    /// metric policy; no physical boundary closure is selected here.
+    ///
+    /// # Errors
+    /// Rejects incorrect buffer lengths or an unrepresentable vertex count
+    /// before writing any output.
+    pub fn dual_divergence_into(
+        &self,
+        edges: [&[T]; 3],
+        out: &mut [T],
+    ) -> Result<(), InvalidYeeLayout> {
+        let vertices = self.vertex_shape();
+        if count(vertices) != Some(out.len())
+            || !(0..3).all(|axis| count(self.edges[axis]) == Some(edges[axis].len()))
+        {
+            return Err(InvalidYeeLayout);
+        }
+        let zero = T::from_f64(0.0);
+        let difference = |axis: usize, p| {
+            transpose_difference(
+                |q| sample_or_zero(edges[axis], self.edges[axis], q, zero),
+                p,
+                axis,
+                self.inv[axis],
+                zero,
+            )
+        };
+        for (target, p) in out.iter_mut().zip(points(vertices)) {
+            *target = zero - difference(0, p) - difference(1, p) - difference(2, p);
+        }
+        Ok(())
     }
 
     fn valid(&self, e: [usize; 3], f: [usize; 3]) -> bool {
@@ -231,22 +309,14 @@ impl<T: RealField> YeeCurl<T> {
             return Err(InvalidYeeLayout);
         }
         let zero = T::from_f64(0.0);
-        let get = |a: usize, p: [usize; 3]| {
-            if (0..3).all(|i| p[i] < self.faces[a][i]) {
-                h[a][idx(self.faces[a], p)]
-            } else {
-                zero
-            }
-        };
         let dt = |a: usize, axis: usize, p: [usize; 3]| {
-            let lo = if p[axis] == 0 {
-                zero
-            } else {
-                let mut q = p;
-                q[axis] -= 1;
-                get(a, q)
-            };
-            (lo - get(a, p)) * self.inv[axis]
+            transpose_difference(
+                |q| sample_or_zero(h[a], self.faces[a], q, zero),
+                p,
+                axis,
+                self.inv[axis],
+                zero,
+            )
         };
         for (a, &shape) in self.edges.iter().enumerate() {
             let b = (a + 1) % 3;
