@@ -77,6 +77,6 @@ pub use coefficients::{
     central_first_derivative_coefficients, staggered_first_derivative_coefficients,
     TapCoefficients, MAX_HALF_ORDER,
 };
-pub use leapfrog::{Axis, StaggeredLeapfrog3D};
+pub use leapfrog::{Axis, Components, ComponentsMut, InvalidYeeLayout, StaggeredLeapfrog3D, YeeCurl};
 pub use operator::FiniteDifference3D;
 pub use window::{PlaneWindow, PlaneWindowMut};
