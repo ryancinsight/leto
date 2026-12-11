@@ -136,12 +136,14 @@ pub use application::diff::{
     TapCoefficients, MAX_HALF_ORDER,
 };
 /// Arbitrary-even-order staggered gradient/divergence pair for a Yee leapfrog.
-pub use application::diff::{Axis, InvalidYeeLayout, StaggeredLeapfrog3D, YeeCurl};
+pub use application::diff::{Axis, StaggeredLeapfrog3D};
 /// Generic 1-D finite-difference operator.
 pub use application::diff::{FiniteDifference, FiniteDifferenceScheme};
 /// Generic 3-D finite-difference operator (provider-SSOT for kwavers/CFDrs/helios
 /// first-derivative kernels: central 2nd/4th/6th + Yee staggered forward/backward).
 pub use application::diff::{FiniteDifference3D, FiniteDifference3DScheme};
+/// Rectangular second-order projected curl and its positive Euclidean transpose.
+pub use application::diff::{InvalidYeeLayout, YeeCurl};
 /// Fields holding only a window of a grid's x-planes, for fused passes run a
 /// slab at a time.
 pub use application::diff::{PlaneWindow, PlaneWindowMut};

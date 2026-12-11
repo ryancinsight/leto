@@ -44,7 +44,8 @@ fn points(s: [usize; 3]) -> impl Iterator<Item = [usize; 3]> {
 impl<T: RealField> YeeCurl<T> {
     /// Construct a second-order operator from cell extents and spacings.
     /// # Errors
-    /// Rejects zero/overflowing extents and nonfinite/nonpositive spacings.
+    /// Rejects zero/overflowing extents, nonfinite/nonpositive spacings, and
+    /// spacing reciprocals that are not positive and representable.
     pub fn new(cells: [usize; 3], spacing: [T; 3]) -> Result<Self, InvalidYeeLayout> {
         let zero = T::from_f64(0.0);
         if cells.contains(&0) || spacing.iter().any(|s| !s.is_finite() || *s <= zero) {
