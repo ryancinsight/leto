@@ -1,0 +1,53 @@
+name: Eunomia complex scalar qualification
+
+on:
+  pull_request:
+    paths:
+      - 'crates/leto-ops/src/domain/scalar/**'
+      - 'scripts/qualify_eunomia_consumer.py'
+      - '.github/workflows/eunomia-complex-qualification.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  complex-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - provider: registry-floor
+            expected: '0.12.1'
+            constraint: '=0.12.1'
+          - provider: registry-current
+            expected: '0.12.2'
+            constraint: '^0.12.1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4
+        with:
+          toolchain: 1.97.0
+      - uses: Swatinem/rust-cache@23869a5bd66c73db3c0ac40331f3206eb23791dc
+        with:
+          shared-key: leto-eunomia-complex-${{ matrix.provider }}
+          save-if: false
+      - name: Normalize both Leto package archives
+        run: cargo package --locked --no-verify -p leto -p leto-ops
+      - name: Compile and run a fresh external consumer
+        env:
+          EXPECTED: ${{ matrix.expected }}
+          CONSTRAINT: ${{ matrix.constraint }}
+        run: |
+          PACKAGE_DIR="$(cargo metadata --locked --no-deps --format-version 1 | jq -er .target_directory)/package"
+          python3 scripts/qualify_eunomia_consumer.py "$PACKAGE_DIR" "$EXPECTED" "$CONSTRAINT"
+      - name: Check the workspace with the same crates.io provider
+        env:
+          EXPECTED: ${{ matrix.expected }}
+        run: |
+          cargo update -p eunomia --precise "$EXPECTED"
+          cargo test --locked -p leto-ops --lib complex_scalar_contract
+          cargo check --locked -p leto -p leto-ops --all-targets
