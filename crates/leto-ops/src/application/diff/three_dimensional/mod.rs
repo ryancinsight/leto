@@ -73,6 +73,8 @@ pub enum FiniteDifference3DScheme {
     StaggeredBackward,
 }
 
+pub mod yee;
+
 pub use coefficients::{
     central_first_derivative_coefficients, staggered_first_derivative_coefficients,
     TapCoefficients, MAX_HALF_ORDER,
