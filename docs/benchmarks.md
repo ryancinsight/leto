@@ -26,9 +26,10 @@ target inventory from Cargo metadata and requires it to match
 updating its case and timing model in the same change. Named group overrides
 record source-level sample-size and timing changes. The validator computes
 nominal Criterion time from each group's case count and warm-up plus measurement
-time. The five target ceilings sum to 361 seconds under a 370-second suite
-deadline; each target also reserves its configured warm-cache build and process
-allowance.
+time. The six target ceilings sum to 366 seconds under a 370-second suite
+deadline. The bounded runner uses 10,000 bootstrap resamples per case.
+Direct `cargo bench` retains Criterion's own configuration. The run prints
+each completed binary's elapsed time and preserves partial results on timeout.
 
 The runner preserves Cargo's target directory, profiles, pinned Rust toolchain,
 and member `.cargo/config.toml` environment. Inside the Atlas stack it invokes

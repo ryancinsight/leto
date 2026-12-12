@@ -11,6 +11,9 @@ from benchlib.environment import CargoContext
 from benchlib.process import Deadline, ProcessTreeError, run_process
 
 PACKAGE = "leto-ops"
+# The bounded runner caps post-sampling analysis while keeping each case's
+# configured warm-up, measurements and confidence-interval calculation.
+BOOTSTRAP_RESAMPLES = 10_000
 
 
 def metadata_command(context: CargoContext, repository: Path) -> list[str]:
@@ -41,6 +44,8 @@ def benchmark_command(
         str(repository / "Cargo.toml"),
         "--",
         "--noplot",
+        "--nresamples",
+        str(BOOTSTRAP_RESAMPLES),
     ]
 
 
