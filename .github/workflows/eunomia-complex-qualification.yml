@@ -5,6 +5,8 @@ on:
     paths:
       - 'crates/leto-ops/src/domain/scalar/**'
       - 'scripts/qualify_eunomia_consumer.py'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
       - '.github/workflows/eunomia-complex-qualification.yml'
 
 permissions:
@@ -21,9 +23,12 @@ jobs:
           - provider: registry-floor
             expected: '0.12.1'
             constraint: '=0.12.1'
-          - provider: registry-current
+          # 0.12.2 shipped the narrowed `T: RealElement` bound that 0.13.0
+          # keeps, so pin it exactly: Cargo.lock holds 0.12.1, and no other
+          # lane sees the narrowed contract.
+          - provider: registry-narrowed
             expected: '0.12.2'
-            constraint: '^0.12.1'
+            constraint: '=0.12.2'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
