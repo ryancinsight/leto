@@ -71,6 +71,9 @@ class RustReleaseWorkflowTests(unittest.TestCase):
             return tomllib.loads((ROOT / path / "Cargo.toml").read_text(encoding="utf-8"))
 
         workspace = manifest("")["workspace"]
+        # Existing 0.52 consumers pass Aequitas 0.5 lengths across the stencil API.
+        if workspace["package"]["version"].startswith("0.52."):
+            self.assertEqual(workspace["dependencies"]["aequitas"]["version"], "0.5.0")
         expected = {}
         for member in workspace["members"]:
             package = manifest(member)["package"]
