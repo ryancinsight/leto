@@ -6,9 +6,12 @@
   rank-three `QuantityField<D, T>` with Aequitas point operations, explicit
   scalar boundaries and no per-element dimension metadata. No allocation
   or copy is required to adopt or recover an existing Leto array.
-- [patch] Depend on Aequitas 0.6.0 (was 0.5.0). The quantity-array and
-  stencil APIs keep their shapes against the new Aequitas release, so
-  downstream graphs resolve a single Aequitas version.
+- [patch] Keep Aequitas 0.5 on the 0.52 line. The public
+  `Laplacian2D::new` constructor accepts its `Length` type. Migrating to
+  0.6 requires a separate breaking release because Cargo treats those
+  quantities as distinct Rust types.
+- [patch] Use registry sources for Hermes, Mnemosyne, Moirai and Themis.
+  The automatic release cohort covers only the two public Rust packages.
 
 ## [0.52.1] - Unreleased
 
