@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — Quantity arrays
+## [0.52.2] - Unreleased (Leto core)
 
 - [patch] Add statically dimensioned `QuantityArray<T, D, S, N>` and owned
   rank-three `QuantityField<D, T>` with Aequitas point operations, explicit
@@ -54,7 +54,7 @@
   result of these reductions is unspecified and can differ between the
   contiguous and strided routes.
 
-## [0.52.0] - Unreleased
+## [0.52.0] - 2026-11-20
 
 ### Breaking
 
@@ -62,7 +62,7 @@
   same Aequitas identity throughout the consumer graph. Spacing remains
   canonical metres and the numerical stencil is unchanged.
 
-## [0.51.0] - Unreleased
+## [0.51.0] - 2026-11-19
 
 ### Breaking
 
@@ -71,7 +71,7 @@
   0.10. Update callers that exchange typed quantities, scalar wrappers, or
   kernel values across these crates together. See [ADR 0040](docs/adr/0040-registry-scalar-provider.md).
 
-## [0.50.0] - Unreleased
+## [0.50.0] - 2026-11-16
 
 ### Fixed
 
@@ -132,14 +132,14 @@
   automatic publisher are preserved; this patch does not establish release
   readiness for the unpublished provider cohort.
 
-## Unreleased
+## Historical provider compatibility notes (before 0.52.0)
 
 ### Changed
 
 - [patch] The Eunomia requirement widens to `>=0.10.0, <0.13.0`, admitting the published Eunomia 0.12 provider line while retaining the 0.10 and 0.11 lines. No numeric, dimensional or API behavior changes.
 
 
-## [0.47.0] - Unreleased
+## [0.47.0] - 2026-10-30
 
 ### Added
 
@@ -175,7 +175,7 @@
   Public paths and re-exports are unchanged. Redundant
   `RealField + FloatElement` bounds collapse to `RealField`.
 
-## [0.46.4] - Unreleased
+## [0.46.4] - 2026-10-21
 
 ### Added
 
@@ -185,7 +185,7 @@
   per-element `fmadd` order as two `axpy_slice` calls on that path.
   Driver: athena's fused CG update (ATHENA-FUSED-UPDATE-20261020).
 
-## [0.46.3] - Unreleased
+## [0.46.3] - 2026-10-20
 
 ### Fixed
 
@@ -206,7 +206,7 @@
   rounding error. Recovery promises neither universal finite sums nor correct
   rounding. Native Leto/LetoOps advance together; private Python/FFI work is separate.
 
-## [0.46.2] - Unreleased
+## [0.46.2] - 2026-10-20
 
 ### Changed
 
@@ -216,7 +216,7 @@
   Fixed reduction order; bitwise-identical for exact integer data,
   rounding-level otherwise. Advance the native libraries to 0.46.2.
 
-## [0.46.1] - Unreleased
+## [0.46.1] - 2026-10-19
 
 - Require the published Hermes 0.9.1 compatibility bridge when admitting Eunomia 0.11; normalized packages must exclude the incompatible Hermes 0.9.0 family.
 
@@ -252,7 +252,7 @@ All notable changes to Leto are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/) and the project adheres to
 SemVer 2.0.0. Pre-1.0 minor bumps may include additive API surface.
 
-## [0.46.0] - Unreleased
+## [0.46.0] - 2026-10-15
 
 ### Breaking
 
@@ -270,7 +270,7 @@ SemVer 2.0.0. Pre-1.0 minor bumps may include additive API surface.
   integrated Moirai 0.9.3 line and refresh its merged source. The API gate
   compares the exact committed locked graphs.
 
-## [Unreleased]
+## Historical changes between 0.41.0 and 0.46.0
 
 ### Changed
 
