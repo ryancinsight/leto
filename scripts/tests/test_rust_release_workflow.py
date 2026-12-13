@@ -1,8 +1,10 @@
-"""Executable contract for Leto's unarmed Rust release workflow."""
+"""Executable contract for Leto's scoped Rust release workflow."""
 
 from __future__ import annotations
 
 import io
+import json
+import tomllib
 import os
 import re
 import subprocess
@@ -16,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / ".github" / "workflows" / "rust-release.yml"
 ATLAS = "https://github.com/ryancinsight/atlas.git"
 COMMAND_TIMEOUT_SECONDS = 60
-PENDING_REVISION = "0227830912a12dbae0ff62b3f16575899fc9087e"
+PENDING_REVISION = "b760c699a7191eb512db8708dab318c1c651517e"
 
 
 def yaml_block(text: str, heading: str, indent: int) -> str:
@@ -54,7 +56,7 @@ def run(
 
 
 class RustReleaseWorkflowTests(unittest.TestCase):
-    def test_automatic_publisher_receives_only_the_empty_cohort(self) -> None:
+    def test_automatic_publisher_matches_public_manifests(self) -> None:
         text = WORKFLOW.read_text(encoding="utf-8")
         pending = yaml_block(text, "publish-pending:", 2)
         self.assertIn(
@@ -65,8 +67,23 @@ class RustReleaseWorkflowTests(unittest.TestCase):
             "if: github.event_name == 'push' || github.event_name == 'schedule'",
             pending,
         )
-        self.assertRegex(pending, r"(?m)^      cohort-json: '\{\}'$")
-        self.assertEqual(text.count("cohort-json: '{}'"), 1)
+        def manifest(path: str) -> dict:
+            return tomllib.loads((ROOT / path / "Cargo.toml").read_text(encoding="utf-8"))
+
+        workspace = manifest("")["workspace"]
+        expected = {}
+        for member in workspace["members"]:
+            package = manifest(member)["package"]
+            if package.get("publish") is False:
+                continue
+            version = package["version"]
+            if version == {"workspace": True}:
+                version = workspace["package"]["version"]
+            expected[package["name"]] = version
+        self.assertEqual(set(expected), {"leto", "leto-ops"})
+        cohorts = re.findall(r"(?m)^      cohort-json: '(.+)'$", pending)
+        self.assertEqual([json.loads(value) for value in cohorts], [expected])
+        self.assertIn("semver-baseline-source: locked-registry", pending)
 
         manual = yaml_block(text, "publish:", 2)
         self.assertIn("github.event_name == 'workflow_dispatch'", manual)
