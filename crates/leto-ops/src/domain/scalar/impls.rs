@@ -299,7 +299,14 @@ impl_scalar_simd!(Bf16);
 /// ordering-dependent surfaces stay real by construction, bound on
 /// [`RealScalar`](crate::domain::real::RealScalar), which complex does not
 /// implement because the complex field admits no total order.
-impl<T> Scalar for Complex<T> where T: Scalar + core::ops::Neg<Output = T> {}
+// Delegate component admissibility to Eunomia's actual complex element
+// contract. This also supports published providers predating RealElement.
+impl<T> Scalar for Complex<T>
+where
+    T: Scalar + core::ops::Neg<Output = T>,
+    Complex<T>: NumericElement,
+{
+}
 
 impl_scalar_plain!(i8);
 impl_scalar_plain!(u8);
@@ -311,3 +318,33 @@ impl_scalar_plain!(i64);
 impl_scalar_plain!(u64);
 impl_scalar_plain!(isize);
 impl_scalar_plain!(usize);
+
+#[cfg(test)]
+mod complex_scalar_contract {
+    use super::*;
+
+    #[test]
+    fn supported_complex_components_remain_scalars() {
+        fn require_scalar<T: Scalar>() {}
+        require_scalar::<Complex<f32>>();
+        require_scalar::<Complex<f64>>();
+        require_scalar::<Complex<F16>>();
+        require_scalar::<Complex<Bf16>>();
+        require_scalar::<Complex<i8>>();
+        require_scalar::<Complex<i16>>();
+        require_scalar::<Complex<i32>>();
+        require_scalar::<Complex<i64>>();
+        require_scalar::<Complex<isize>>();
+    }
+
+    #[test]
+    fn complex_slice_arithmetic_uses_scalar_contract() {
+        let a = [Complex::new(1.0_f64, 2.0), Complex::new(3.0, -1.0)];
+        let b = [Complex::new(2.0_f64, -1.0), Complex::new(-2.0, 4.0)];
+        let mut out = [Complex::new(0.0_f64, 0.0); 2];
+        <Complex<f64> as Scalar>::add_slice(&a, &b, &mut out);
+        assert_eq!(out, [Complex::new(3.0, 1.0), Complex::new(1.0, 3.0)]);
+        <Complex<f64> as Scalar>::mul_slice(&a, &b, &mut out);
+        assert_eq!(out, [Complex::new(4.0, 3.0), Complex::new(-2.0, 14.0)]);
+    }
+}
