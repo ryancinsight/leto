@@ -138,6 +138,10 @@ class RustReleaseWorkflowTests(unittest.TestCase):
             if action_pin is None:
                 self.fail("shared workflow must pin the crates-pending action")
 
+            # An older planner missed breaking entries caught only after merge.
+            ci = (WORKFLOW.parent / "ci.yml").read_text(encoding="utf-8")
+            self.assertIn(action_pin.group(0), yaml_block(ci, "package-plan:", 2))
+
             plan = yaml_block(shared.stdout, "plan:", 2)
             semver = yaml_block(shared.stdout, "semver:", 2)
             publish = yaml_block(shared.stdout, "publish:", 2)

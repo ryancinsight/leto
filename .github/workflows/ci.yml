@@ -60,7 +60,7 @@ jobs:
       # Canonical read-only packaging verification. A wait/empty ready set
       # remains a release prerequisite, not proof that this cohort verifies.
       - name: Verify the pending workspace package cohort
-        uses: ryancinsight/atlas/.github/actions/crates-pending@0e074f34e4ca63423c4e4ba86a39734269492555
+        uses: ryancinsight/atlas/.github/actions/crates-pending@d9d002ae0849540de9b0a0a3d32ab4cbb54b73c9
         with:
           command: plan
           owner: ryancinsight
