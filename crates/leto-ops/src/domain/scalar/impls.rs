@@ -2,7 +2,7 @@
 //! for the integers, and the complex lift.
 
 use crate::domain::strategy::{SimdOperations, SimdStrategy};
-use eunomia::{Bf16, Complex, NumericElement, F16};
+use eunomia::{Bf16, Complex, NumericElement, RealElement, F16};
 
 use super::fallback::{
     scalar_axpy_rows_batch_fallback, scalar_axpy_rows_fallback, scalar_gemv_strided_fallback,
@@ -299,14 +299,11 @@ impl_scalar_simd!(Bf16);
 /// ordering-dependent surfaces stay real by construction, bound on
 /// [`RealScalar`](crate::domain::real::RealScalar), which complex does not
 /// implement because the complex field admits no total order.
-// Delegate component admissibility to Eunomia's actual complex element
-// contract. This also supports published providers predating RealElement.
-impl<T> Scalar for Complex<T>
-where
-    T: Scalar + core::ops::Neg<Output = T>,
-    Complex<T>: NumericElement,
-{
-}
+// Components are real by Eunomia 0.13's `RealElement` contract, the exact
+// bound under which `Complex<T>` is a `NumericElement`. Naming it here keeps
+// the admitted set legible and rejects `Complex<Complex<T>>`, whose ordering
+// and square root Eunomia no longer supports.
+impl<T> Scalar for Complex<T> where T: Scalar + RealElement + core::ops::Neg<Output = T> {}
 
 impl_scalar_plain!(i8);
 impl_scalar_plain!(u8);

@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.53.0] - Unreleased
+
+### Breaking
+
+- [major] Leto and Leto Ops 0.53.0 require Eunomia 0.13.1, Aequitas
+  0.11.0, Mnemosyne Memory 0.11.0 and Hermes 0.12.0. All four are
+  pre-1.0 minor releases whose types appear in the public API, so callers
+  move them together. `Laplacian2D::new` and the quantity arrays use
+  Aequitas 0.11 `Length` and quantity types. Earlier versions are
+  incompatible Rust types. The Eunomia floor is 0.13.1 rather than 0.13.0
+  because 0.13.0's correctly rounded complex products took the exact
+  wide-accumulator path on every call, which made Hermitian QR about 19x
+  slower; 0.13.1 keeps the same results with a certified fast path.
+- [major] `Complex<T>` implements Leto Ops `Scalar` only for
+  `T: Scalar + RealElement + Neg<Output = T>`, which is Eunomia 0.13's
+  bound for `Complex<T>: NumericElement`. Every real float and integer
+  component is still accepted. `Complex<Complex<T>>` is rejected because
+  Eunomia no longer provides its ordering or square root.
+- [major] Integer element arithmetic follows Eunomia 0.13 and Hermes 0.12.
+  Dividing `I8`, `I16` or `I32` values or slices by a zero divisor panics,
+  like the primitive operation, instead of returning `0`. Signed
+  `abs(MIN)` saturates to `MAX`. Use `NumericElement::checked_div` when the
+  divisor can be zero.
+- [patch] `f32` and reduced-precision unit conversions round once against
+  the exact coefficient. Their last bits can differ from 0.52, and a round
+  trip through a subnormal coefficient is no longer exact.
+- The Eunomia complex-scalar qualification runs one lane at the 0.13.1
+  floor. The 0.12.2 lane only stood in for the narrowed component bound.
+  Python bindings stay at 0.46.2.
+
 ## [0.52.2] - Unreleased (Leto core)
 
 - [patch] Add statically dimensioned `QuantityArray<T, D, S, N>` and owned

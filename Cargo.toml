@@ -7,7 +7,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.52.2"
+version = "0.53.0"
 edition = "2021"
 rust-version = "1.95"
 authors = ["Ryan Clanton <ryanclanton@outlook.com>"]
@@ -17,18 +17,18 @@ readme = "README.md"
 
 [workspace.dependencies]
 # â”€â”€ Local Workspace Crates â”€â”€
-leto = { version = "0.52.1", path = "crates/leto" }
-leto-ops = { version = "0.52.0", path = "crates/leto-ops" }
+leto = { version = "0.53.0", path = "crates/leto" }
+leto-ops = { version = "0.53.0", path = "crates/leto-ops" }
 
 # â”€â”€ Systems and Parallelization â”€â”€
 # Use the same registry sources locally and in packaged consumer builds.
-mnemosyne = { package = "mnemosyne-memory", version = "0.10.0", features = ["eunomia"] }
+mnemosyne = { package = "mnemosyne-memory", version = "0.11.0", features = ["eunomia"] }
 # Moirai keeps the allocator 0.10 dependency private.
 moirai = { package = "moirai-runtime", version = "0.12.0", default-features = false, features = ["async", "iter", "parallel", "local", "melinoe"] }
 # Hermes provides the fused dual-output `axpy_pair` kernel behind `axpy_pair_slice`.
-hermes-simd = { version = "0.11.0" }
-eunomia = { package = "eunomia", version = "0.12.1", default-features = false }
-aequitas = { package = "aequitas", version = "0.5.0", default-features = false }
+hermes-simd = { version = "0.12.0" }
+eunomia = { package = "eunomia", version = "0.13.1", default-features = false }
+aequitas = { package = "aequitas", version = "0.11.0", default-features = false }
 themis = { package = "themis-topology", version = "0.11.1", default-features = false }
 
 # â”€â”€ Dev-only compatibility deps were removed per LETO-NDARRAY-BOUNDARY-1 â”€â”€
