@@ -403,9 +403,9 @@ dependencies = [
 
 [[package]]
 name = "eunomia"
-version = "0.13.0"
+version = "0.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "602c8f4215e0869681cee0ad6107f84df243e21999764ea95fec66d7dfa5e32a"
+checksum = "ea80ef31ebfdb14ffb8b4ef046607f7be96cfa966b88ba301be4d912887e77f8"
 dependencies = [
  "bytemuck",
  "libm",

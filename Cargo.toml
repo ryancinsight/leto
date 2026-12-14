@@ -27,7 +27,7 @@ mnemosyne = { package = "mnemosyne-memory", version = "0.11.0", features = ["eun
 moirai = { package = "moirai-runtime", version = "0.12.0", default-features = false, features = ["async", "iter", "parallel", "local", "melinoe"] }
 # Hermes provides the fused dual-output `axpy_pair` kernel behind `axpy_pair_slice`.
 hermes-simd = { version = "0.12.0" }
-eunomia = { package = "eunomia", version = "0.13.0", default-features = false }
+eunomia = { package = "eunomia", version = "0.13.1", default-features = false }
 aequitas = { package = "aequitas", version = "0.11.0", default-features = false }
 themis = { package = "themis-topology", version = "0.11.1", default-features = false }
 
