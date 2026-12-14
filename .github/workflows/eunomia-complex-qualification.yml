@@ -20,15 +20,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # The workspace floor, 0.13.0, carries the `T: RealElement` complex
+          # component bound, so one lane covers both the floor and the
+          # narrowed contract the 0.12.2 lane used to stand in for.
           - provider: registry-floor
-            expected: '0.12.1'
-            constraint: '=0.12.1'
-          # 0.12.2 shipped the narrowed `T: RealElement` bound that 0.13.0
-          # keeps, so pin it exactly: Cargo.lock holds 0.12.1, and no other
-          # lane sees the narrowed contract.
-          - provider: registry-narrowed
-            expected: '0.12.2'
-            constraint: '=0.12.2'
+            expected: '0.13.0'
+            constraint: '=0.13.0'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
