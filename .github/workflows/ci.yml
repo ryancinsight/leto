@@ -117,6 +117,12 @@ jobs:
           ATLAS_TOOLING_CHECKOUT: ${{ runner.temp }}/atlas
         run: python -m unittest discover -s tests/bench -t tests -p 'test_*.py'
 
+      - name: Test the release workflow contract
+        # The automatic publisher's cohort must name every publishable
+        # manifest at its version; a stale cohort fails the release plan
+        # after merge (leto#557 shipped leto-ops 0.53.1 with 0.53.0 listed).
+        run: python -m unittest scripts/tests/test_rust_release_workflow.py
+
       - name: Install the pinned Rust toolchain
         uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4
         with:
