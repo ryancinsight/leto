@@ -4,12 +4,12 @@
 
 ### Changed
 
-- [patch] Leto Ops requires Moirai 0.12.1 instead of 0.12.0. Moirai 0.12.1
+- [patch] Leto Ops 0.53.1 requires Moirai 0.12.1 instead of 0.12.0. Moirai 0.12.1
   moves onto Mnemosyne Memory 0.11, so the graph carries a single Mnemosyne
   Memory 0.11, the version Leto already uses, instead of 0.10.2 beside
   0.11.0.
 
-## [0.53.0] - Unreleased
+## [0.53.0] - 2026-12-14
 
 ### Breaking
 
