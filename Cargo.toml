@@ -18,13 +18,13 @@ readme = "README.md"
 [workspace.dependencies]
 # â”€â”€ Local Workspace Crates â”€â”€
 leto = { version = "0.53.0", path = "crates/leto" }
-leto-ops = { version = "0.53.0", path = "crates/leto-ops" }
+leto-ops = { version = "0.53.1", path = "crates/leto-ops" }
 
 # â”€â”€ Systems and Parallelization â”€â”€
 # Use the same registry sources locally and in packaged consumer builds.
 mnemosyne = { package = "mnemosyne-memory", version = "0.11.0", features = ["eunomia"] }
-# Moirai keeps the allocator 0.10 dependency private.
-moirai = { package = "moirai-runtime", version = "0.12.0", default-features = false, features = ["async", "iter", "parallel", "local", "melinoe"] }
+# Moirai 0.12.1 resolves the same Mnemosyne Memory 0.11 as Leto.
+moirai = { package = "moirai-runtime", version = "0.12.1", default-features = false, features = ["async", "iter", "parallel", "local", "melinoe"] }
 # Hermes provides the fused dual-output `axpy_pair` kernel behind `axpy_pair_slice`.
 hermes-simd = { version = "0.12.0" }
 eunomia = { package = "eunomia", version = "0.13.1", default-features = false }
