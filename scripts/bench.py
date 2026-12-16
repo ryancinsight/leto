@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+import time
 from pathlib import Path
 from typing import Sequence
 
@@ -31,6 +32,7 @@ CONFIG = REPOSITORY / ".config" / "bench.toml"
 def execute(requested: Sequence[str]) -> int:
     """Run selected binaries within their ceilings and one suite deadline."""
     configuration = load_configuration(CONFIG)
+    suite_start = time.monotonic()
     suite = Deadline.after(configuration.suite_seconds)
     with cargo_context(REPOSITORY) as context:
         declared = read_declared_targets(
@@ -43,6 +45,7 @@ def execute(requested: Sequence[str]) -> int:
         targets = select_targets(requested, configuration)
         for target in targets:
             budget = configuration.targets[target]
+            start = time.monotonic()
             deadline = operation_deadline(suite, budget.ceiling_seconds)
             print(
                 f"benchmark {target}: ceiling {budget.ceiling_seconds:g}s "
@@ -74,9 +77,15 @@ def execute(requested: Sequence[str]) -> int:
                     file=sys.stderr,
                 )
                 return result.returncode
+            elapsed = time.monotonic() - start
+            print(f"benchmark {target}: completed in {elapsed:.2f}s", flush=True)
     if suite.remaining() <= 0:
-        print("error: benchmark suite exceeded 300s including cleanup", file=sys.stderr)
+        print(
+            f"error: benchmark suite exceeded {configuration.suite_seconds:g}s including cleanup",
+            file=sys.stderr,
+        )
         return TIMEOUT_EXIT_CODE
+    print(f"benchmark run: completed in {time.monotonic() - suite_start:.2f}s")
     return 0
 
 

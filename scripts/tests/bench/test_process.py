@@ -3,7 +3,9 @@ the benchmark-facing surface over the Atlas runner (ADR 0067)."""
 
 from __future__ import annotations
 
+import io
 import os
+import subprocess
 import sys
 import time
 import unittest
@@ -19,9 +21,8 @@ from benchlib import process  # noqa: E402
 class FakeRunner:
     """A stand-in for the imported Atlas module, for the mapping tests."""
 
-    class ProcessTreeTimeout(TimeoutError):
-        def __init__(self, message: str) -> None:
-            super().__init__(message)
+    class ProcessTreeTimeout(subprocess.TimeoutExpired):
+        pass
 
     def __init__(self, *, timeout: bool = False, returncode: int = 0) -> None:
         self._timeout = timeout
@@ -32,10 +33,13 @@ class FakeRunner:
     def run(self, command, *, cwd=None, env=None, input=None, timeout):
         self.commands.append(list(command))
         self.timeouts.append(timeout)
-        import subprocess
-
         if self._timeout:
-            raise self.ProcessTreeTimeout("timed out")
+            raise self.ProcessTreeTimeout(
+                command,
+                timeout,
+                output=b"case result\n",
+                stderr=b"last case\n",
+            )
         return subprocess.CompletedProcess(command, self._returncode, b"out", b"err")
 
 
@@ -85,18 +89,26 @@ class PinnedConsumerTests(unittest.TestCase):
         self.assertEqual(result.stderr, "err")
         self.assertFalse(result.timed_out)
 
-    def test_the_runner_timeout_maps_to_the_ceiling_report(self) -> None:
+    def test_the_runner_timeout_preserves_partial_output(self) -> None:
         fake = FakeRunner(timeout=True)
-        with mock.patch.object(process, "_load_runner", return_value=fake):
+        captured_out, captured_err = io.StringIO(), io.StringIO()
+        with mock.patch.object(process, "_load_runner", return_value=fake), \
+                mock.patch.object(sys, "stdout", captured_out), \
+                mock.patch.object(sys, "stderr", captured_err):
             result = process.run_process(
                 ["cargo", "bench"],
                 working_directory=Path("/repo"),
                 deadline=process.Deadline.after(30.0),
                 termination_grace_seconds=1.5,
-                capture=True,
+                capture=False,
             )
         self.assertTrue(result.timed_out)
         self.assertEqual(result.returncode, process.TIMEOUT_EXIT_CODE)
+        self.assertEqual(result.stdout, "case result\n")
+        self.assertTrue(result.stderr.startswith("last case\n"))
+        self.assertIn("timed out", result.stderr)
+        self.assertEqual(captured_out.getvalue(), result.stdout)
+        self.assertEqual(captured_err.getvalue(), result.stderr)
 
     def test_a_past_deadline_never_launches(self) -> None:
         expired = process.Deadline(time.monotonic() - 1.0)
@@ -112,8 +124,6 @@ class PinnedConsumerTests(unittest.TestCase):
             loader.assert_not_called()
 
     def test_uncaptured_output_reaches_the_callers_streams(self) -> None:
-        import io
-
         fake = FakeRunner(returncode=0)
         captured_out, captured_err = io.StringIO(), io.StringIO()
         with mock.patch.object(process, "_load_runner", return_value=fake), \
@@ -128,6 +138,12 @@ class PinnedConsumerTests(unittest.TestCase):
             )
         self.assertEqual(captured_out.getvalue(), "out")
         self.assertEqual(captured_err.getvalue(), "err")
+
+    def test_replay_replaces_characters_the_terminal_cannot_encode(self) -> None:
+        sink = io.BytesIO()
+        destination = io.TextIOWrapper(sink, encoding="ascii")
+        process._replay(destination, "1.0 µs → 0.5 µs")
+        self.assertEqual(sink.getvalue(), b"1.0 ?s ? 0.5 ?s")
 
 
 class SuiteDeadlineTests(unittest.TestCase):
