@@ -18,7 +18,7 @@ readme = "README.md"
 [workspace.dependencies]
 # â”€â”€ Local Workspace Crates â”€â”€
 leto = { version = "0.53.0", path = "crates/leto" }
-leto-ops = { version = "0.53.1", path = "crates/leto-ops" }
+leto-ops = { version = "0.53.2", path = "crates/leto-ops" }
 
 # â”€â”€ Systems and Parallelization â”€â”€
 # Use the same registry sources locally and in packaged consumer builds.
