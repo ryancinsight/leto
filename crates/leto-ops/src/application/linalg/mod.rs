@@ -89,7 +89,9 @@ pub use norms::{
     NormMax,
 };
 pub use products::kron;
-pub use properties::{matrix_rank, matrix_rank_with_tolerance, trace};
+pub use properties::{
+    matrix_rank, matrix_rank_diagnostics, matrix_rank_with_tolerance, trace, MatrixRankDiagnostics,
+};
 pub use qr::{qr_decompose, solve_least_squares, QrDecomposition};
 pub use schur::{schur, RealSchur};
 pub use svd::{pinv, singular_values, svd_decompose, SvdDecomposition};

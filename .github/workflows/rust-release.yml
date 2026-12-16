@@ -72,4 +72,4 @@ jobs:
       rust-toolchain: "1.97.0"
       semver-baseline-source: locked-registry
       tag-prefix: crate-
-      cohort-json: '{"leto":"0.53.0","leto-ops":"0.53.1"}'
+      cohort-json: '{"leto":"0.53.0","leto-ops":"0.53.2"}'
