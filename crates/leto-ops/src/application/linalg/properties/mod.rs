@@ -9,5 +9,7 @@ pub mod rank;
 /// Main-diagonal sum (trace).
 pub mod trace;
 
-pub use rank::{matrix_rank, matrix_rank_with_tolerance};
+pub use rank::{
+    matrix_rank, matrix_rank_diagnostics, matrix_rank_with_tolerance, MatrixRankDiagnostics,
+};
 pub use trace::trace;
