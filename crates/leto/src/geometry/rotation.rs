@@ -1,6 +1,8 @@
 //! Checked construction of rigid rotations from orthonormal world-space bases.
 
+use super::frame::CoordinateFrame;
 use super::{Quaternion, UnitQuaternion, Vector3};
+use aequitas::systems::si::dimensions::Dimensionless;
 use eunomia::RealField;
 use thiserror::Error;
 
@@ -46,7 +48,7 @@ pub enum RotationBasisError {
     NotRightHanded,
 }
 
-impl<T: RealField> UnitQuaternion<T> {
+impl<T: RealField, F: CoordinateFrame> UnitQuaternion<T, F> {
     /// Construct a rotation from its world-space matrix columns.
     ///
     /// The supplied `x_axis`, `y_axis`, and `z_axis` are the columns of the
@@ -68,9 +70,9 @@ impl<T: RealField> UnitQuaternion<T> {
     /// left-handed.
     #[inline]
     pub fn try_from_rotation_columns(
-        x_axis: Vector3<T>,
-        y_axis: Vector3<T>,
-        z_axis: Vector3<T>,
+        x_axis: Vector3<T, Dimensionless, F>,
+        y_axis: Vector3<T, Dimensionless, F>,
+        z_axis: Vector3<T, Dimensionless, F>,
         tolerance: T,
     ) -> core::result::Result<Self, RotationBasisError> {
         let zero = T::ZERO;

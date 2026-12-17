@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.54.0] - unreleased
+
+### Breaking
+
+- [minor] Leto 0.54.0 gives `Point`, `Vector`, `Unit`, `Translation3`,
+  `Isometry3` and `UnitQuaternion` an aequitas dimension and a coordinate
+  frame. Both parameters default to `Dimensionless` and `Unframed`, so
+  `Point3<T>` still names the previous raw value. `coords` and `data` are
+  private; use `coords`, `as_array` and `from_array`. `From<Vector> for Point`
+  is removed. A displacement becomes a position only through
+  `Point::from_displacement_from_origin`. `UnitQuaternion::from_axis_angle`
+  takes an aequitas `Angle`. Position and displacement still share the
+  dimension marker: aequitas has no affine length split yet
+  (`TODO(aequitas#212)`).
+- [minor] Leto Ops 0.54.0 depends on Aequitas 0.11.0 in its public signatures.
+  `phase_error_for_correlation` (formerly
+  `phase_error_degrees_for_correlation`) returns an `Angle`.
+  `phase_shift_correlation_curve` takes `&[Angle<T>]`. `wrap_to_pi` takes and
+  returns `Angle<f64>`; a full turn is 360 `Degree`, not a handwritten `2π`.
+  `ray_line_integrals` and `ray_line_integrals_into` take an `Xyz` length
+  `Point3<f32, _, Xyz>` origin, a length `Vector3` spacing and a `Length<f32>`
+  step. The march still runs on the metre components.
+
 ## [Unreleased]
 
 ### Changed

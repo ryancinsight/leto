@@ -3,84 +3,92 @@
 //! Element-wise operators build the result with [`core::array::from_fn`] — one
 //! const-generic expression each, no hand-rolled loops — and monomorphize to
 //! the same code as a fixed-width implementation.
+//!
+//! Both operands carry the same dimension and frame. A length does not add to
+//! a dimensionless vector, and an LPS vector does not add to a k-j-i vector.
 
 use super::Vector;
+use crate::geometry::frame::CoordinateFrame;
 use core::ops::{Add, AddAssign, Div, DivAssign, Mul, MulAssign, Neg, Sub, SubAssign};
 
-impl<T: Add<Output = T> + Copy, const N: usize> Add for Vector<T, N> {
+impl<T: Add<Output = T> + Copy, const N: usize, D, F: CoordinateFrame> Add for Vector<T, N, D, F> {
     type Output = Self;
     #[inline(always)]
     fn add(self, rhs: Self) -> Self {
-        Self {
-            data: core::array::from_fn(|i| self.data[i] + rhs.data[i]),
-        }
+        Self::from_array(core::array::from_fn(|i| self.data[i] + rhs.data[i]))
     }
 }
 
-impl<T: Sub<Output = T> + Copy, const N: usize> Sub for Vector<T, N> {
+impl<T: Sub<Output = T> + Copy, const N: usize, D, F: CoordinateFrame> Sub for Vector<T, N, D, F> {
     type Output = Self;
     #[inline(always)]
     fn sub(self, rhs: Self) -> Self {
-        Self {
-            data: core::array::from_fn(|i| self.data[i] - rhs.data[i]),
-        }
+        Self::from_array(core::array::from_fn(|i| self.data[i] - rhs.data[i]))
     }
 }
 
-impl<T: Neg<Output = T> + Copy, const N: usize> Neg for Vector<T, N> {
+impl<T: Neg<Output = T> + Copy, const N: usize, D, F: CoordinateFrame> Neg for Vector<T, N, D, F> {
     type Output = Self;
     #[inline(always)]
     fn neg(self) -> Self {
-        Self {
-            data: core::array::from_fn(|i| -self.data[i]),
-        }
+        Self::from_array(core::array::from_fn(|i| -self.data[i]))
     }
 }
 
-impl<T: Mul<Output = T> + Copy, const N: usize> Mul<T> for Vector<T, N> {
+impl<T: Mul<Output = T> + Copy, const N: usize, D, F: CoordinateFrame> Mul<T>
+    for Vector<T, N, D, F>
+{
     type Output = Self;
-    /// Scalar multiplication.
+    /// Scalar multiplication. The scalar is dimensionless; the dimension and
+    /// frame of `self` are unchanged.
     #[inline(always)]
     fn mul(self, scalar: T) -> Self {
-        Self {
-            data: core::array::from_fn(|i| self.data[i] * scalar),
-        }
+        Self::from_array(core::array::from_fn(|i| self.data[i] * scalar))
     }
 }
 
-impl<T: Div<Output = T> + Copy, const N: usize> Div<T> for Vector<T, N> {
+impl<T: Div<Output = T> + Copy, const N: usize, D, F: CoordinateFrame> Div<T>
+    for Vector<T, N, D, F>
+{
     type Output = Self;
-    /// Scalar division.
+    /// Scalar division. The scalar is dimensionless; the dimension and frame
+    /// of `self` are unchanged.
     #[inline(always)]
     fn div(self, scalar: T) -> Self {
-        Self {
-            data: core::array::from_fn(|i| self.data[i] / scalar),
-        }
+        Self::from_array(core::array::from_fn(|i| self.data[i] / scalar))
     }
 }
 
-impl<T: Add<Output = T> + Copy, const N: usize> AddAssign for Vector<T, N> {
+impl<T: Add<Output = T> + Copy, const N: usize, D, F: CoordinateFrame> AddAssign
+    for Vector<T, N, D, F>
+{
     #[inline(always)]
     fn add_assign(&mut self, rhs: Self) {
         *self = *self + rhs;
     }
 }
 
-impl<T: Sub<Output = T> + Copy, const N: usize> SubAssign for Vector<T, N> {
+impl<T: Sub<Output = T> + Copy, const N: usize, D, F: CoordinateFrame> SubAssign
+    for Vector<T, N, D, F>
+{
     #[inline(always)]
     fn sub_assign(&mut self, rhs: Self) {
         *self = *self - rhs;
     }
 }
 
-impl<T: Mul<Output = T> + Copy, const N: usize> MulAssign<T> for Vector<T, N> {
+impl<T: Mul<Output = T> + Copy, const N: usize, D, F: CoordinateFrame> MulAssign<T>
+    for Vector<T, N, D, F>
+{
     #[inline(always)]
     fn mul_assign(&mut self, scalar: T) {
         *self = *self * scalar;
     }
 }
 
-impl<T: Div<Output = T> + Copy, const N: usize> DivAssign<T> for Vector<T, N> {
+impl<T: Div<Output = T> + Copy, const N: usize, D, F: CoordinateFrame> DivAssign<T>
+    for Vector<T, N, D, F>
+{
     #[inline(always)]
     fn div_assign(&mut self, scalar: T) {
         *self = *self / scalar;

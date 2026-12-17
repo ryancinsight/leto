@@ -12,7 +12,9 @@
     reason = "benchmark setup treats a violated precondition as a failure"
 )]
 
+use aequitas::systems::si::{dimensions::Length as LengthDimension, quantities::Length};
 use criterion::{criterion_group, criterion_main, Criterion};
+use leto::geometry::{Point3, Vector3, Xyz};
 use leto::{Array1, Array2, Array3};
 use leto_ops::{
     embedding_gather, ray_line_integrals, sum_axis, topk_axis, triangular, TriangularMode,
@@ -86,10 +88,10 @@ fn bench_ray_integrals(c: &mut Criterion) {
             black_box(
                 ray_line_integrals(
                     black_box(&field_view),
-                    [0.0; 3],
-                    [1.0; 3],
+                    Point3::<f32, LengthDimension, Xyz>::from_array([0.0; 3]),
+                    Vector3::<f32, LengthDimension, Xyz>::from_array([1.0; 3]),
                     black_box(&ray_view),
-                    1.0,
+                    Length::from_base(1.0),
                 )
                 .unwrap(),
             )

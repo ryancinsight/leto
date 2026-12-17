@@ -261,7 +261,7 @@ impl FixedMatrix<f64, 2, 2> {
 fn cross3(u: [f64; 3], v: [f64; 3]) -> [f64; 3] {
     Vector3::new(u[0], u[1], u[2])
         .cross(Vector3::new(v[0], v[1], v[2]))
-        .data
+        .into_array()
 }
 
 /// Normalize a 3-vector in place, routed through [`Vector3::normalize`].
@@ -274,7 +274,7 @@ fn normalize3(v: &mut [f64; 3]) {
     let vector = Vector3::new(v[0], v[1], v[2]);
     let norm = vector.norm();
     if norm > 0.0 {
-        *v = (vector * norm.recip()).data;
+        *v = (vector * norm.recip()).into_array();
     } else {
         *v = [1.0, 0.0, 0.0];
     }
