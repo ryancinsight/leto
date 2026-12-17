@@ -23,6 +23,8 @@
 
 use crate::application::index::validate_mutable_output;
 use crate::application::interpolation::trilinear_index_space;
+use aequitas::systems::si::{dimensions::Length as LengthDimension, quantities::Length};
+use leto::geometry::{Point3, Vector3, Xyz};
 use leto::{Array, ArrayView, ArrayViewMut, Layout, LetoError, Result, VecStorage};
 
 /// Number of `f32` lanes per packed ray (`origin.xyz`, then `direction.xyz`).
@@ -77,10 +79,38 @@ fn segment_count(length: f32, step: f32) -> Result<u32> {
 /// Integrate `field` along each ray of `rays` into `out` (one value per ray).
 ///
 /// `field` is the `[nx, ny, nz]` node field with node `(ix, iy, iz)` at
-/// `origin + index * spacing` per axis; `rays` is `[n, 6]` packed
-/// `[origin xyz, direction xyz]` records; `out` must be `[n]` exactly.
-/// Strided and offset views are served on `rays` and `out`; the output must
-/// be injective.
+/// `origin + index * spacing` per axis. `origin` is a position and `spacing`
+/// is a per-axis displacement, both lengths in the [`Xyz`] frame (axis 0 = x).
+/// They are different types, so the two cannot be swapped. `rays` is `[n, 6]`
+/// packed `[origin xyz, direction xyz]` records in that same frame, already in
+/// metres; `out` must be `[n]` exactly. Strided and offset views are served on
+/// `rays` and `out`; the output must be injective.
+///
+/// Lengths are reduced to metres once, before the march. The march itself is
+/// unchanged.
+///
+/// Swapping the position and the spacing is a type error:
+///
+/// ```compile_fail,E0308
+/// use aequitas::systems::si::dimensions::Length;
+/// use aequitas::systems::si::quantities::Length as Metres;
+/// use leto::geometry::{Point3, Vector3, Xyz};
+/// use leto::{Array2, Array3};
+/// use leto_ops::ray_line_integrals;
+/// let field = Array3::<f32>::zeros([2, 2, 2]);
+/// let rays = Array2::<f32>::zeros([1, 6]);
+/// let origin = Point3::<f32, Length, Xyz>::from_array([0.0, 0.0, 0.0]);
+/// let spacing = Vector3::<f32, Length, Xyz>::from_array([1.0, 1.0, 1.0]);
+/// let field = field.view();
+/// let rays = rays.view();
+/// let _ = ray_line_integrals(
+///     &field,
+///     spacing,
+///     origin,
+///     &rays,
+///     Metres::from_base(1.0),
+/// );
+/// ```
 ///
 /// # Errors
 ///
@@ -91,12 +121,15 @@ fn segment_count(length: f32, step: f32) -> Result<u32> {
 /// and the layout errors for invalid storage lengths or an aliased output.
 pub fn ray_line_integrals_into(
     field: &ArrayView<'_, f32, 3>,
-    origin: [f32; 3],
-    spacing: [f32; 3],
+    origin: Point3<f32, LengthDimension, Xyz>,
+    spacing: Vector3<f32, LengthDimension, Xyz>,
     rays: &ArrayView<'_, f32, 2>,
-    step: f32,
+    step: Length<f32>,
     out: &mut ArrayViewMut<'_, f32, 1>,
 ) -> Result<()> {
+    let origin = *origin.as_array();
+    let spacing = *spacing.as_array();
+    let step = step.into_base();
     let dims = field.shape();
     if dims.contains(&0) {
         return Err(LetoError::InvalidInput(format!(
@@ -205,10 +238,10 @@ pub fn ray_line_integrals_into(
 /// See [`ray_line_integrals_into`] for the contract and errors.
 pub fn ray_line_integrals(
     field: &ArrayView<'_, f32, 3>,
-    origin: [f32; 3],
-    spacing: [f32; 3],
+    origin: Point3<f32, LengthDimension, Xyz>,
+    spacing: Vector3<f32, LengthDimension, Xyz>,
     rays: &ArrayView<'_, f32, 2>,
-    step: f32,
+    step: Length<f32>,
 ) -> Result<Array<f32, VecStorage<f32>, 1>> {
     let [n_rays, _] = rays.shape();
     let layout = Layout::c_contiguous([n_rays])?;

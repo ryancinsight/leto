@@ -24,6 +24,6 @@ fn fixed_points_expose_coordinates_by_value() {
     let point3 = Point3::new(3_i32, 4, 5);
 
     assert_eq!((point2.x, point2.y), (1, 2));
-    assert_eq!(point3.coords, Vector3::new(3, 4, 5));
+    assert_eq!(point3.coords(), &Vector3::new(3, 4, 5));
     assert_eq!((point3.x, point3.y, point3.z), (3, 4, 5));
 }

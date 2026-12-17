@@ -40,5 +40,5 @@ pub(crate) fn accumulation_tolerance<T: eunomia::RealField>(n: usize) -> T {
 pub use correlation::pearson;
 pub use error::{normalized_rmse, nrmse, rmse};
 pub use percentile::percentile_range;
-pub use phase::{phase_error_degrees_for_correlation, phase_shift_correlation_curve};
+pub use phase::{phase_error_for_correlation, phase_shift_correlation_curve};
 pub use snr::{psnr, validation_psnr_from_relative_rmse};

@@ -93,7 +93,7 @@ pub use sparse::{
     spgemm, spmm, spmm_into, spmm_view_into, spmv, spmv_into, spmv_view_into, CsrMatrix, CsrView,
 };
 pub use statistics::{
-    normalized_rmse, nrmse, pearson, percentile_range, phase_error_degrees_for_correlation,
+    normalized_rmse, nrmse, pearson, percentile_range, phase_error_for_correlation,
     phase_shift_correlation_curve, psnr, rmse, validation_psnr_from_relative_rmse,
 };
 pub use stencil::laplacian_2d_into;

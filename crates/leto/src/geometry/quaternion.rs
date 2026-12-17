@@ -1,6 +1,10 @@
 //! [`Quaternion`] and the rotation type [`UnitQuaternion`].
 
+use super::frame::{CoordinateFrame, Unframed};
 use super::{Unit, Vector3};
+use aequitas::systems::si::quantities::Angle;
+use core::fmt;
+use core::marker::PhantomData;
 use core::ops::{Add, Div, Mul, Neg, Sub};
 use eunomia::{NumericElement, RealField};
 
@@ -164,39 +168,90 @@ impl<T: RealField> Quaternion<T> {
 }
 
 /// A unit quaternion — a rotation in 3-space.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+///
+/// `F` is the frame the rotation was built in. It does not rotate a vector
+/// from another frame. The quaternion components themselves are dimensionless.
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(
+    feature = "serde",
+    serde(bound(
+        serialize = "T: serde::Serialize",
+        deserialize = "T: serde::Deserialize<'de> + Copy + Default"
+    ))
+)]
 #[repr(transparent)]
-pub struct UnitQuaternion<T> {
+pub struct UnitQuaternion<T, F = Unframed> {
     q: Quaternion<T>,
+    marker: PhantomData<F>,
 }
 
-impl<T: RealField> UnitQuaternion<T> {
-    /// The identity rotation.
+impl<T: Copy, F> Copy for UnitQuaternion<T, F> {}
+
+impl<T: Clone, F> Clone for UnitQuaternion<T, F> {
     #[inline]
-    pub fn identity() -> Self {
+    fn clone(&self) -> Self {
         Self {
-            q: Quaternion::identity(),
+            q: self.q.clone(),
+            marker: PhantomData,
         }
     }
+}
 
-    /// Rotation by `angle` (radians) about a unit `axis`.
-    ///
-    /// `q = cos(θ/2) + sin(θ/2)·(axis)`.
+impl<T: PartialEq, F> PartialEq for UnitQuaternion<T, F> {
     #[inline]
-    pub fn from_axis_angle(axis: Unit<T, 3>, angle: T) -> Self {
-        let half = angle * T::from_f64(0.5);
-        let s = half.sin();
-        let a = axis.as_vector();
-        Self {
-            q: Quaternion::new(half.cos(), a.data[0] * s, a.data[1] * s, a.data[2] * s),
-        }
+    fn eq(&self, other: &Self) -> bool {
+        self.q == other.q
     }
+}
 
+impl<T: Eq, F> Eq for UnitQuaternion<T, F> {}
+
+impl<T: fmt::Debug, F> fmt::Debug for UnitQuaternion<T, F> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("UnitQuaternion")
+            .field("q", &self.q)
+            .finish()
+    }
+}
+
+impl<T, F> UnitQuaternion<T, F> {
     /// Wrap a quaternion asserted by the caller to be unit-norm.
     #[inline(always)]
     pub const fn new_unchecked(q: Quaternion<T>) -> Self {
-        Self { q }
+        Self {
+            q,
+            marker: PhantomData,
+        }
+    }
+}
+
+impl<T: RealField, F: CoordinateFrame> UnitQuaternion<T, F> {
+    /// The identity rotation.
+    #[inline]
+    pub fn identity() -> Self {
+        Self::new_unchecked(Quaternion::identity())
+    }
+
+    /// Rotation by `angle` about a unit `axis` in frame `F`.
+    ///
+    /// `angle` is an aequitas [`Angle`]. The base unit is the radian, so a
+    /// value built with `Angle::from_base` is the angle previously passed as
+    /// a raw radian. A degree measurement uses `Angle::from_unit::<Degree>`
+    /// and is reduced here, once.
+    ///
+    /// `q = cos(θ/2) + sin(θ/2)·(axis)`.
+    #[inline]
+    pub fn from_axis_angle(axis: Unit<T, 3, F>, angle: Angle<T>) -> Self {
+        let half = angle.into_base() * T::from_f64(0.5);
+        let s = half.sin();
+        let a = axis.as_vector();
+        Self::new_unchecked(Quaternion::new(
+            half.cos(),
+            a.data[0] * s,
+            a.data[1] * s,
+            a.data[2] * s,
+        ))
     }
 
     /// The underlying quaternion.
@@ -208,9 +263,7 @@ impl<T: RealField> UnitQuaternion<T> {
     /// Inverse rotation (the conjugate, since the quaternion is unit-norm).
     #[inline]
     pub fn inverse(self) -> Self {
-        Self {
-            q: self.q.conjugate(),
-        }
+        Self::new_unchecked(self.q.conjugate())
     }
 
     /// Rotate a vector, `v' = q·v·q⁻¹`.
@@ -218,10 +271,11 @@ impl<T: RealField> UnitQuaternion<T> {
     /// Evaluated in the Rodrigues form `t = 2·(q.xyz × v); v + q.w·t + q.xyz × t`
     /// rather than the literal two-quaternion sandwich: ~30 flops vs ~56, on a
     /// per-vertex-transform hot path. Differentially verified against the
-    /// sandwich in tests.
+    /// sandwich in tests. The vector's dimension is preserved and its frame
+    /// must be `F`.
     #[inline]
-    pub fn transform_vector(self, v: Vector3<T>) -> Vector3<T> {
-        let u = Vector3::new(self.q.x, self.q.y, self.q.z);
+    pub fn transform_vector<D>(self, v: Vector3<T, D, F>) -> Vector3<T, D, F> {
+        let u = Vector3::<T, D, F>::from_array([self.q.x, self.q.y, self.q.z]);
         let t = u.cross(v) * T::from_f64(2.0);
         v + t * self.q.w + u.cross(t)
     }
@@ -229,7 +283,7 @@ impl<T: RealField> UnitQuaternion<T> {
     /// Compose two rotations (`self` applied after `rhs`).
     #[inline]
     pub fn mul_unit(self, rhs: Self) -> Self {
-        Self { q: self.q * rhs.q }
+        Self::new_unchecked(self.q * rhs.q)
     }
 
     /// Interpolate rotations along the shortest spherical path.
@@ -273,6 +327,8 @@ impl<T: RealField> UnitQuaternion<T> {
 mod tests {
     use super::*;
     use crate::geometry::{RotationBasisError, Vector};
+    use aequitas::systems::si::quantities::Angle;
+    use aequitas::systems::si::units::Degree;
 
     #[test]
     fn quaternion_product_and_conjugate() {
@@ -287,10 +343,23 @@ mod tests {
     }
 
     #[test]
+    fn degree_quarter_turn_matches_radian_base() {
+        let z = Unit::new_normalize(Vector::from_array([0.0_f64, 0.0, 1.0]));
+        let from_radians =
+            UnitQuaternion::from_axis_angle(z, Angle::from_base(core::f64::consts::FRAC_PI_2));
+        let from_degrees = UnitQuaternion::from_axis_angle(z, Angle::from_unit::<Degree>(90.0));
+        let radians = from_radians.transform_vector(Vector3::new(1.0, 0.0, 0.0));
+        let degrees = from_degrees.transform_vector(Vector3::new(1.0, 0.0, 0.0));
+        for axis in 0..3 {
+            assert!((radians[axis] - degrees[axis]).abs() < 1e-12);
+        }
+    }
+
+    #[test]
     fn rotation_90_about_z_maps_x_to_y() {
         let z = Unit::new_normalize(Vector::from_array([0.0_f64, 0.0, 1.0]));
-        let r = UnitQuaternion::from_axis_angle(z, core::f64::consts::FRAC_PI_2);
-        let rotated = r.transform_vector(Vector::from_array([1.0_f64, 0.0, 0.0]));
+        let r = UnitQuaternion::from_axis_angle(z, Angle::from_base(core::f64::consts::FRAC_PI_2));
+        let rotated = r.transform_vector(Vector3::new(1.0_f64, 0.0, 0.0));
         assert!((rotated.data[0]).abs() < 1e-12);
         assert!((rotated.data[1] - 1.0).abs() < 1e-12);
         assert!((rotated.data[2]).abs() < 1e-12);
@@ -304,8 +373,8 @@ mod tests {
         // The optimized Rodrigues form must equal the literal q·v·q⁻¹ sandwich
         // for an arbitrary rotation and vector.
         let axis = Unit::new_normalize(Vector::from_array([1.0_f64, 2.0, -3.0]));
-        let q = UnitQuaternion::from_axis_angle(axis, 0.7);
-        let v = Vector::from_array([4.0_f64, -1.0, 2.0]);
+        let q = UnitQuaternion::from_axis_angle(axis, Angle::from_base(0.7));
+        let v = Vector3::new(4.0_f64, -1.0, 2.0);
         let opt = q.transform_vector(v);
         let qq = q.into_inner();
         let pure = Quaternion::new(0.0, v.data[0], v.data[1], v.data[2]);
@@ -319,11 +388,12 @@ mod tests {
     #[test]
     fn slerp_midpoint_follows_shortest_rotation_path() {
         let axis = Unit::new_normalize(Vector::from_array([0.0_f64, 0.0, 1.0]));
-        let start = UnitQuaternion::identity();
-        let end = UnitQuaternion::from_axis_angle(axis, core::f64::consts::FRAC_PI_2);
+        let start = UnitQuaternion::<f64>::identity();
+        let end =
+            UnitQuaternion::from_axis_angle(axis, Angle::from_base(core::f64::consts::FRAC_PI_2));
 
         let midpoint = start.slerp(end, 0.5);
-        let rotated = midpoint.transform_vector(Vector::from_array([1.0_f64, 0.0, 0.0]));
+        let rotated = midpoint.transform_vector(Vector3::new(1.0_f64, 0.0, 0.0));
         let expected = 2.0_f64.sqrt() / 2.0;
         assert!((rotated.data[0] - expected).abs() < 1e-12);
         assert!((rotated.data[1] - expected).abs() < 1e-12);
@@ -332,13 +402,13 @@ mod tests {
 
     #[test]
     fn slerp_handles_antipodal_representation_without_long_path() {
-        let start = UnitQuaternion::identity();
+        let start = UnitQuaternion::<f64>::identity();
         let end = UnitQuaternion::new_unchecked(-start.into_inner());
 
         let midpoint = start.slerp(end, 0.5);
         assert_eq!(
-            midpoint.transform_vector(Vector::from_array([1.0_f64, 0.0, 0.0])),
-            Vector::from_array([1.0_f64, 0.0, 0.0])
+            midpoint.transform_vector(Vector3::new(1.0_f64, 0.0, 0.0)),
+            Vector3::new(1.0_f64, 0.0, 0.0)
         );
     }
 
@@ -479,7 +549,8 @@ mod tests {
     #[test]
     fn rotation_matrix_matches_column_vector_convention() {
         let axis = Unit::new_normalize(Vector::from_array([0.0_f64, 0.0, 1.0]));
-        let rotation = UnitQuaternion::from_axis_angle(axis, core::f64::consts::FRAC_PI_2);
+        let rotation =
+            UnitQuaternion::from_axis_angle(axis, Angle::from_base(core::f64::consts::FRAC_PI_2));
         let matrix = rotation.to_rotation_matrix();
         let rotated = matrix * crate::FixedVector::new([1.0_f64, 0.0, 0.0, 1.0]);
 
