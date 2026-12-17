@@ -11,7 +11,9 @@ use leto::Array3;
 #[test]
 fn central2_x_of_linear_function_is_exact() {
     let dx = 0.1;
-    let op = FiniteDifference3D::<f64>::central_second_order(dx, dx, dx).unwrap();
+    let op =
+        FiniteDifference3D::<f64>::central_second_order(crate::Spacing3::from_metres(dx, dx, dx))
+            .unwrap();
     let mut field = Array3::zeros([20, 5, 5]);
     for i in 0..20 {
         for j in 0..5 {
@@ -30,7 +32,9 @@ fn central2_x_of_linear_function_is_exact() {
 #[test]
 fn central4_x_of_quadratic_is_exact() {
     let dx = 0.1;
-    let op = FiniteDifference3D::<f64>::central_fourth_order(dx, dx, dx).unwrap();
+    let op =
+        FiniteDifference3D::<f64>::central_fourth_order(crate::Spacing3::from_metres(dx, dx, dx))
+            .unwrap();
     let mut field = Array3::zeros([20, 5, 5]);
     for i in 0..20 {
         let x = (i as f64) * dx;
@@ -55,7 +59,9 @@ fn central6_x_of_quartic_polynomial_is_exact() {
     // ~1e-15). Cubic is also exact for 6th-order; we keep quartic here
     // for forward symmetry with central4_x_of_quadratic.
     let dx = 0.1;
-    let op = FiniteDifference3D::<f64>::central_sixth_order(dx, dx, dx).unwrap();
+    let op =
+        FiniteDifference3D::<f64>::central_sixth_order(crate::Spacing3::from_metres(dx, dx, dx))
+            .unwrap();
     let mut field = Array3::zeros([20, 5, 5]);
     for i in 0..20 {
         let x = (i as f64) * dx;
@@ -79,7 +85,9 @@ fn central6_x_of_quartic_polynomial_is_exact() {
 #[test]
 fn central2_y_of_linear_function_is_exact() {
     let dx = 0.1;
-    let op = FiniteDifference3D::<f64>::central_second_order(dx, dx, dx).unwrap();
+    let op =
+        FiniteDifference3D::<f64>::central_second_order(crate::Spacing3::from_metres(dx, dx, dx))
+            .unwrap();
     let mut field = Array3::zeros([5, 20, 5]);
     for i in 0..5 {
         for j in 0..20 {
@@ -100,7 +108,9 @@ fn central2_y_of_linear_function_is_exact() {
 #[test]
 fn central4_z_of_quadratic_is_exact() {
     let dx = 0.1;
-    let op = FiniteDifference3D::<f64>::central_fourth_order(dx, dx, dx).unwrap();
+    let op =
+        FiniteDifference3D::<f64>::central_fourth_order(crate::Spacing3::from_metres(dx, dx, dx))
+            .unwrap();
     let mut field = Array3::zeros([5, 5, 20]);
     for i in 0..5 {
         for j in 0..5 {
@@ -121,7 +131,9 @@ fn central4_z_of_quadratic_is_exact() {
 #[test]
 fn central6_z_linear_function_is_exact() {
     let dx = 0.1;
-    let op = FiniteDifference3D::<f64>::central_sixth_order(dx, dx, dx).unwrap();
+    let op =
+        FiniteDifference3D::<f64>::central_sixth_order(crate::Spacing3::from_metres(dx, dx, dx))
+            .unwrap();
     let mut field = Array3::zeros([5, 5, 20]);
     for i in 0..5 {
         for j in 0..5 {
@@ -152,7 +164,9 @@ fn central6_z_linear_function_is_exact() {
 #[test]
 fn central6_x_boundary_fall_back_orders() {
     let dx = 0.1;
-    let op = FiniteDifference3D::<f64>::central_sixth_order(dx, dx, dx).unwrap();
+    let op =
+        FiniteDifference3D::<f64>::central_sixth_order(crate::Spacing3::from_metres(dx, dx, dx))
+            .unwrap();
     let nx = 12_usize;
     let mut field = Array3::zeros([nx, 5, 5]);
     for i in 0..nx {

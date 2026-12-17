@@ -35,7 +35,8 @@ fn assert_bitwise(actual: &Array3<f64>, expected: &Array3<f64>, context: &str) {
 fn a_fused_update_is_the_sweep_then_the_pass_to_the_bit() {
     const DT: f64 = 3.7e-3;
     for order in [2, 4, 8] {
-        let op = StaggeredLeapfrog3D::new(order, 0.7, 1.1, 1.3).expect("valid operator");
+        let op = StaggeredLeapfrog3D::new(order, crate::Spacing3::from_metres(0.7, 1.1, 1.3))
+            .expect("valid operator");
         for shape in SHAPES {
             let pressure = seeded(shape, 0.4);
             let density = seeded(shape, 1.9).mapv(|value| 1_000.0 + 100.0 * value);
@@ -79,7 +80,8 @@ fn a_fused_update_is_the_sweep_then_the_pass_to_the_bit() {
 /// A transposed field takes the logical walk and gives the dense values.
 #[test]
 fn a_transposed_field_takes_the_logical_walk() {
-    let op = StaggeredLeapfrog3D::new(4, 0.7, 1.1, 1.3).expect("valid operator");
+    let op = StaggeredLeapfrog3D::new(4, crate::Spacing3::from_metres(0.7, 1.1, 1.3))
+        .expect("valid operator");
     let shape = [9, 7, 8];
     let pressure = seeded(shape, 0.4);
     let transposed_source = Array3::from_shape_fn([8, 7, 9], |[k, j, i]| pressure[[i, j, k]]);
@@ -114,7 +116,8 @@ fn a_transposed_field_takes_the_logical_walk() {
 /// anything is written.
 #[test]
 fn a_mismatched_shape_is_refused_untouched() {
-    let op = StaggeredLeapfrog3D::new(2, 1.0, 1.0, 1.0).expect("valid operator");
+    let op = StaggeredLeapfrog3D::new(2, crate::Spacing3::from_metres(1.0, 1.0, 1.0))
+        .expect("valid operator");
     let field = seeded([4, 5, 6], 0.4);
     let mut dst = Array3::from_elem([4, 5, 6], 7.0);
     let short = Array3::<f64>::zeros([4, 5, 5]);
@@ -146,7 +149,8 @@ fn a_mismatched_shape_is_refused_untouched() {
 fn a_fused_divergence_update_is_the_sweeps_then_the_pass_to_the_bit() {
     const DT: f64 = 2.9e-3;
     for order in [2, 4, 8] {
-        let op = StaggeredLeapfrog3D::new(order, 0.7, 1.1, 1.3).expect("valid operator");
+        let op = StaggeredLeapfrog3D::new(order, crate::Spacing3::from_metres(0.7, 1.1, 1.3))
+            .expect("valid operator");
         for shape in SHAPES {
             let context = format!("order {order}, {shape:?}");
             let fields = [seeded(shape, 0.4), seeded(shape, -1.1), seeded(shape, 2.2)];
@@ -196,7 +200,8 @@ fn a_fused_divergence_update_is_the_sweeps_then_the_pass_to_the_bit() {
 /// values; a component of another shape is refused untouched.
 #[test]
 fn a_transposed_component_takes_the_logical_walk_and_a_misshapen_one_is_refused() {
-    let op = StaggeredLeapfrog3D::new(4, 0.7, 1.1, 1.3).expect("valid operator");
+    let op = StaggeredLeapfrog3D::new(4, crate::Spacing3::from_metres(0.7, 1.1, 1.3))
+        .expect("valid operator");
     let shape = [9, 7, 8];
     let fields = [seeded(shape, 0.4), seeded(shape, -1.1), seeded(shape, 2.2)];
     let stored = Array3::from_shape_fn([8, 7, 9], |[k, j, i]| fields[1][[i, j, k]]);

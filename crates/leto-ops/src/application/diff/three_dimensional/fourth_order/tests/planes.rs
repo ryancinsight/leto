@@ -17,8 +17,10 @@ fn partitions(nx: usize) -> Vec<Vec<Range<usize>>> {
 }
 
 fn operator() -> FiniteDifference3D<f64> {
-    FiniteDifference3D::central_fourth_order(SPACING[0], SPACING[1], SPACING[2])
-        .expect("positive spacing")
+    FiniteDifference3D::central_fourth_order(crate::Spacing3::from_metres(
+        SPACING[0], SPACING[1], SPACING[2],
+    ))
+    .expect("positive spacing")
 }
 
 /// A scaled divergence: three axes, one pointwise field, one destination.

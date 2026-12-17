@@ -21,10 +21,12 @@
 
 pub mod finite_difference;
 mod schemes;
+mod spacing;
 pub mod three_dimensional;
 
 pub use finite_difference::FiniteDifference;
 pub use schemes::FiniteDifferenceScheme;
+pub use spacing::{InverseSpacing3, Spacing3};
 pub use three_dimensional::{
     central_first_derivative_coefficients, staggered_first_derivative_coefficients, Axis,
     FiniteDifference3D, FiniteDifference3DScheme, InvalidYeeLayout, PlaneWindow, PlaneWindowMut,

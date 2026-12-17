@@ -11,7 +11,8 @@ use leto::Array3;
 #[test]
 fn staggered_forward_x_face_centered() {
     let dx = 0.1;
-    let op = FiniteDifference3D::<f64>::staggered_forward(dx, dx, dx).unwrap();
+    let op = FiniteDifference3D::<f64>::staggered_forward(crate::Spacing3::from_metres(dx, dx, dx))
+        .unwrap();
     let field = Array3::from_elem((10, 5, 5), 0.0_f64);
     let mut g = Array3::zeros([9, 5, 5]);
     op.apply_x_into(field.view(), &mut g.view_mut()).unwrap();
@@ -23,7 +24,9 @@ fn staggered_forward_x_face_centered() {
 #[test]
 fn staggered_backward_x_zero_field() {
     let dx = 0.1;
-    let op = FiniteDifference3D::<f64>::staggered_backward(dx, dx, dx).unwrap();
+    let op =
+        FiniteDifference3D::<f64>::staggered_backward(crate::Spacing3::from_metres(dx, dx, dx))
+            .unwrap();
     let field = Array3::from_elem((10, 5, 5), 0.0_f64);
     let mut g = Array3::zeros([10, 5, 5]);
     op.apply_x_into(field.view(), &mut g.view_mut()).unwrap();
@@ -35,7 +38,9 @@ fn staggered_backward_x_zero_field() {
 #[test]
 fn staggered_backward_z_mixed_dst_shape() {
     let dx = 0.1;
-    let op = FiniteDifference3D::<f64>::staggered_backward(dx, dx, dx).unwrap();
+    let op =
+        FiniteDifference3D::<f64>::staggered_backward(crate::Spacing3::from_metres(dx, dx, dx))
+            .unwrap();
     let field = Array3::from_elem((5, 5, 10), 0.0_f64);
     let mut g = Array3::zeros([5, 5, 10]);
     op.apply_z_into(field.view(), &mut g.view_mut()).unwrap();
@@ -65,7 +70,8 @@ fn staggered_backward_z_mixed_dst_shape() {
 #[test]
 fn staggered_forward_rejects_dst_shape_mismatch() {
     let dx = 0.1;
-    let op = FiniteDifference3D::<f64>::staggered_forward(dx, dx, dx).unwrap();
+    let op = FiniteDifference3D::<f64>::staggered_forward(crate::Spacing3::from_metres(dx, dx, dx))
+        .unwrap();
     let field = Array3::from_elem((10, 5, 5), 0.0_f64);
     let mut g = Array3::zeros([10, 5, 5]); // wrong: should be [9, 5, 5]
     assert!(op.apply_x_into(field.view(), &mut g.view_mut()).is_err());
@@ -74,7 +80,9 @@ fn staggered_forward_rejects_dst_shape_mismatch() {
 #[test]
 fn central4_rejects_dst_shape_mismatch() {
     let dx = 0.1;
-    let op = FiniteDifference3D::<f64>::central_fourth_order(dx, dx, dx).unwrap();
+    let op =
+        FiniteDifference3D::<f64>::central_fourth_order(crate::Spacing3::from_metres(dx, dx, dx))
+            .unwrap();
     let field = Array3::from_elem((10, 5, 5), 0.0_f64);
     let mut g = Array3::zeros([9, 5, 5]); // wrong: should be [10, 5, 5]
     assert!(op.apply_x_into(field.view(), &mut g.view_mut()).is_err());

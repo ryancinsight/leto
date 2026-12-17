@@ -146,6 +146,8 @@ pub use application::diff::{FiniteDifference3D, FiniteDifference3DScheme};
 /// Projected Yee curl and its positive Euclidean transpose for rectangular,
 /// periodic, and reflected layouts.
 pub use application::diff::{InvalidYeeLayout, YeeCurl, YeeWall};
+/// Named per-axis grid spacing and its reciprocal, as aequitas lengths.
+pub use application::diff::{InverseSpacing3, Spacing3};
 /// Fields holding only a window of a grid's x-planes, for fused passes run a
 /// slab at a time.
 pub use application::diff::{PlaneWindow, PlaneWindowMut};

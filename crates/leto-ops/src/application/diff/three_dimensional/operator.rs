@@ -7,6 +7,7 @@
 
 use core::ops::Range;
 
+use super::super::Spacing3;
 use eunomia::{NumericElement, RealField};
 use leto::{ArrayView3, ArrayViewMut3, LetoError, Result};
 
@@ -25,6 +26,16 @@ use super::window::{PlaneWindow, PlaneWindowMut};
 use super::FiniteDifference3DScheme;
 
 /// Generic 3-D finite-difference operator acting on `u(x, y, z)`.
+///
+/// Spacing is a [`crate::Spacing3`] of aequitas lengths, so
+/// three positional scalars are not a constructor argument:
+///
+/// ```compile_fail,E0308
+/// use aequitas::systems::si::quantities::Length;
+/// use leto_ops::FiniteDifference3D;
+/// let dx = Length::from_base(1.0_f64);
+/// let _ = FiniteDifference3D::central_second_order(dx, dx, dx);
+/// ```
 #[derive(Debug, Clone, Copy)]
 pub struct FiniteDifference3D<T> {
     scheme: FiniteDifference3DScheme,
@@ -36,10 +47,14 @@ pub struct FiniteDifference3D<T> {
 impl<T: RealField> FiniteDifference3D<T> {
     /// Construct an operator from a stencil scheme and per-axis spacings.
     ///
+    /// `spacing` names x, y and z. Each length is reduced to metres once here;
+    /// the stencils still multiply by that raw scalar.
+    ///
     /// # Errors
-    /// - [`LetoError::InvalidInput`] when any of `dx`, `dy`, `dz` is not
-    ///   strictly positive.
-    pub fn new(scheme: FiniteDifference3DScheme, dx: T, dy: T, dz: T) -> Result<Self> {
+    /// - [`LetoError::InvalidInput`] when any axis spacing is not strictly
+    ///   positive.
+    pub fn new(scheme: FiniteDifference3DScheme, spacing: Spacing3<T>) -> Result<Self> {
+        let [dx, dy, dz] = spacing.metres();
         let zero = <T as NumericElement>::ZERO;
         if dx <= zero || dy <= zero || dz <= zero {
             return Err(LetoError::InvalidInput(
@@ -50,28 +65,28 @@ impl<T: RealField> FiniteDifference3D<T> {
     }
 
     /// 2nd-order central-difference scheme.
-    pub fn central_second_order(dx: T, dy: T, dz: T) -> Result<Self> {
-        Self::new(FiniteDifference3DScheme::CentralSecondOrder, dx, dy, dz)
+    pub fn central_second_order(spacing: Spacing3<T>) -> Result<Self> {
+        Self::new(FiniteDifference3DScheme::CentralSecondOrder, spacing)
     }
 
     /// 4th-order central-difference scheme.
-    pub fn central_fourth_order(dx: T, dy: T, dz: T) -> Result<Self> {
-        Self::new(FiniteDifference3DScheme::CentralFourthOrder, dx, dy, dz)
+    pub fn central_fourth_order(spacing: Spacing3<T>) -> Result<Self> {
+        Self::new(FiniteDifference3DScheme::CentralFourthOrder, spacing)
     }
 
     /// 6th-order central-difference scheme.
-    pub fn central_sixth_order(dx: T, dy: T, dz: T) -> Result<Self> {
-        Self::new(FiniteDifference3DScheme::CentralSixthOrder, dx, dy, dz)
+    pub fn central_sixth_order(spacing: Spacing3<T>) -> Result<Self> {
+        Self::new(FiniteDifference3DScheme::CentralSixthOrder, spacing)
     }
 
     /// Yee staggered forward scheme.
-    pub fn staggered_forward(dx: T, dy: T, dz: T) -> Result<Self> {
-        Self::new(FiniteDifference3DScheme::StaggeredForward, dx, dy, dz)
+    pub fn staggered_forward(spacing: Spacing3<T>) -> Result<Self> {
+        Self::new(FiniteDifference3DScheme::StaggeredForward, spacing)
     }
 
     /// Yee staggered backward scheme (kwavers-side convention).
-    pub fn staggered_backward(dx: T, dy: T, dz: T) -> Result<Self> {
-        Self::new(FiniteDifference3DScheme::StaggeredBackward, dx, dy, dz)
+    pub fn staggered_backward(spacing: Spacing3<T>) -> Result<Self> {
+        Self::new(FiniteDifference3DScheme::StaggeredBackward, spacing)
     }
 
     /// Returns the configured stencil scheme.
@@ -80,10 +95,10 @@ impl<T: RealField> FiniteDifference3D<T> {
         self.scheme
     }
 
-    /// Returns the per-axis grid spacing `(dx, dy, dz)`.
+    /// Returns the per-axis grid spacing in metres.
     #[must_use]
-    pub fn spacing(&self) -> (T, T, T) {
-        (self.dx, self.dy, self.dz)
+    pub fn spacing(&self) -> Spacing3<T> {
+        Spacing3::from_metres(self.dx, self.dy, self.dz)
     }
 
     /// Stencil width = number of grid points used by the interior kernel.

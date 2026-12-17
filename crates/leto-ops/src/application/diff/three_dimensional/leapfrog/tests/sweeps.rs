@@ -39,7 +39,11 @@ fn divergence_along_x_gathers_what_the_scatter_writes() {
     );
 
     for order in [2, 4, 8] {
-        let op = StaggeredLeapfrog3D::<f64>::new(order, 1.0e-3, 2.0e-3, 1.5e-3).unwrap();
+        let op = StaggeredLeapfrog3D::<f64>::new(
+            order,
+            crate::Spacing3::from_metres(1.0e-3, 2.0e-3, 1.5e-3),
+        )
+        .unwrap();
         let mut gathered = Array3::from_elem(shape, f64::NAN);
         op.divergence_into(Axis::X, field.view(), &mut gathered.view_mut())
             .unwrap();
@@ -69,7 +73,11 @@ fn a_parallel_sweep_matches_its_planes_swept_alone() {
     let field = seeded(shape, 0.4);
     let values = field.as_slice().unwrap();
     for order in [2, 6] {
-        let op = StaggeredLeapfrog3D::<f64>::new(order, 1.0e-3, 2.0e-3, 1.5e-3).unwrap();
+        let op = StaggeredLeapfrog3D::<f64>::new(
+            order,
+            crate::Spacing3::from_metres(1.0e-3, 2.0e-3, 1.5e-3),
+        )
+        .unwrap();
         for axis in [Axis::Y, Axis::Z] {
             for divergence in [false, true] {
                 let sweep = |input: &Array3<f64>, initial: f64| {
@@ -113,7 +121,8 @@ fn a_parallel_sweep_matches_its_planes_swept_alone() {
 #[test]
 fn cfl_limit_matches_its_derivation() {
     // At order 2 the tap sum is 1, so the limit is the familiar 1/sqrt(D).
-    let second = StaggeredLeapfrog3D::<f64>::new(2, 1.0, 1.0, 1.0).unwrap();
+    let second =
+        StaggeredLeapfrog3D::<f64>::new(2, crate::Spacing3::from_metres(1.0, 1.0, 1.0)).unwrap();
     for dimensions in 1..=3 {
         let expected = 1.0 / (dimensions as f64).sqrt();
         assert!((second.cfl_limit(dimensions) - expected).abs() < 1e-15);
@@ -121,13 +130,16 @@ fn cfl_limit_matches_its_derivation() {
     // Higher orders shrink it by exactly the tap sum, and stay above the
     // collocated limit they are often confused with.
     for order in [4, 6, 8] {
-        let op = StaggeredLeapfrog3D::<f64>::new(order, 1.0, 1.0, 1.0).unwrap();
+        let op =
+            StaggeredLeapfrog3D::<f64>::new(order, crate::Spacing3::from_metres(1.0, 1.0, 1.0))
+                .unwrap();
         let sum: f64 = op.coefficients().taps().iter().map(|c| c.abs()).sum();
         let expected = 1.0 / (3.0_f64.sqrt() * sum);
         assert!((op.cfl_limit(3) - expected).abs() < 1e-15);
         assert!(op.cfl_limit(3) < second.cfl_limit(3));
     }
-    let fourth = StaggeredLeapfrog3D::<f64>::new(4, 1.0, 1.0, 1.0).unwrap();
+    let fourth =
+        StaggeredLeapfrog3D::<f64>::new(4, crate::Spacing3::from_metres(1.0, 1.0, 1.0)).unwrap();
     assert!(
         fourth.cfl_limit(3) > 0.49 && fourth.cfl_limit(3) < 0.50,
         "fourth-order staggered limit is 0.495, not the collocated 0.258: {}",
@@ -142,8 +154,10 @@ fn the_operator_runs_at_every_supported_scalar() {
     // The kernels are generic; every scalar a consumer can instantiate is one
     // that was exercised. f32 carries the same contract at its own precision.
     let shape = [6, 4, 5];
-    let op32 = StaggeredLeapfrog3D::<f32>::new(4, 1.0, 1.0, 1.0).unwrap();
-    let op64 = StaggeredLeapfrog3D::<f64>::new(4, 1.0, 1.0, 1.0).unwrap();
+    let op32 =
+        StaggeredLeapfrog3D::<f32>::new(4, crate::Spacing3::from_metres(1.0, 1.0, 1.0)).unwrap();
+    let op64 =
+        StaggeredLeapfrog3D::<f64>::new(4, crate::Spacing3::from_metres(1.0, 1.0, 1.0)).unwrap();
     let field64 = seeded(shape, 0.6);
     let mut field32 = Array3::<f32>::zeros(shape);
     for i in 0..shape[0] {
@@ -193,7 +207,9 @@ fn the_pair_writes_through_a_view_over_a_foreign_slice() {
     let count = shape[0] * shape[1] * shape[2];
     let strides = [(shape[1] * shape[2]) as isize, shape[2] as isize, 1_isize];
     let field = seeded(shape, 0.8);
-    let op = StaggeredLeapfrog3D::<f64>::new(4, 1.5e-3, 2.5e-3, 0.5e-3).unwrap();
+    let op =
+        StaggeredLeapfrog3D::<f64>::new(4, crate::Spacing3::from_metres(1.5e-3, 2.5e-3, 0.5e-3))
+            .unwrap();
 
     for axis in AXES {
         let mut owned_gradient = Array3::zeros(shape);

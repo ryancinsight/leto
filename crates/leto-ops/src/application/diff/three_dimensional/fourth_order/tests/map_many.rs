@@ -17,8 +17,10 @@ fn composed_diagonal(
     lambda: &Array3<f64>,
     mu: &Array3<f64>,
 ) -> [Array3<f64>; 3] {
-    let op = FiniteDifference3D::central_fourth_order(SPACING[0], SPACING[1], SPACING[2])
-        .expect("positive spacing");
+    let op = FiniteDifference3D::central_fourth_order(crate::Spacing3::from_metres(
+        SPACING[0], SPACING[1], SPACING[2],
+    ))
+    .expect("positive spacing");
     let shape = lambda.shape();
     let mut strains = [
         Array3::from_elem(shape, f64::NAN),
@@ -79,8 +81,10 @@ fn a_mapped_triple_matches_its_composed_sweeps_bit_for_bit() {
         let mu = seeded_offset(shape, -2.5);
         let composed = composed_diagonal([&fields[0], &fields[1], &fields[2]], &lambda, &mu);
 
-        let op = FiniteDifference3D::central_fourth_order(SPACING[0], SPACING[1], SPACING[2])
-            .expect("positive spacing");
+        let op = FiniteDifference3D::central_fourth_order(crate::Spacing3::from_metres(
+            SPACING[0], SPACING[1], SPACING[2],
+        ))
+        .expect("positive spacing");
         let mut out = [
             Array3::from_elem(shape, f64::NAN),
             Array3::from_elem(shape, f64::NAN),
@@ -124,8 +128,10 @@ fn a_transposed_field_takes_the_logical_walk_in_a_mapped_triple() {
         transposed.as_slice().is_none(),
         "the case needs a non-C-dense field"
     );
-    let op = FiniteDifference3D::central_fourth_order(SPACING[0], SPACING[1], SPACING[2])
-        .expect("positive spacing");
+    let op = FiniteDifference3D::central_fourth_order(crate::Spacing3::from_metres(
+        SPACING[0], SPACING[1], SPACING[2],
+    ))
+    .expect("positive spacing");
     let mut out = [
         Array3::from_elem(shape, f64::NAN),
         Array3::from_elem(shape, f64::NAN),
@@ -159,8 +165,10 @@ fn a_mapped_triple_mismatch_and_an_unfused_scheme_are_refused() {
     let shape = [6usize, 5, 7];
     let field = seeded(shape);
     let scale = seeded(shape);
-    let op = FiniteDifference3D::central_fourth_order(SPACING[0], SPACING[1], SPACING[2])
-        .expect("positive spacing");
+    let op = FiniteDifference3D::central_fourth_order(crate::Spacing3::from_metres(
+        SPACING[0], SPACING[1], SPACING[2],
+    ))
+    .expect("positive spacing");
     let terms = || {
         [
             (Axis::X, field.view()),
@@ -189,8 +197,10 @@ fn a_mapped_triple_mismatch_and_an_unfused_scheme_are_refused() {
     );
 
     let mut third = Array3::<f64>::zeros(shape);
-    let second_order = FiniteDifference3D::central_second_order(SPACING[0], SPACING[1], SPACING[2])
-        .expect("positive spacing");
+    let second_order = FiniteDifference3D::central_second_order(crate::Spacing3::from_metres(
+        SPACING[0], SPACING[1], SPACING[2],
+    ))
+    .expect("positive spacing");
     assert!(
         second_order
             .map_axis_derivatives_many(
@@ -236,8 +246,10 @@ fn six_destinations_from_one_pass_match_four_passes_bit_for_bit() {
         seeded_offset(shape, -7.25),
     ];
     let (lambda, mu) = (seeded_offset(shape, 11.0), seeded_offset(shape, -2.5));
-    let op = FiniteDifference3D::central_fourth_order(SPACING[0], SPACING[1], SPACING[2])
-        .expect("positive spacing");
+    let op = FiniteDifference3D::central_fourth_order(crate::Spacing3::from_metres(
+        SPACING[0], SPACING[1], SPACING[2],
+    ))
+    .expect("positive spacing");
 
     let mut four = [(); 6].map(|()| Array3::from_elem(shape, f64::NAN));
     {
@@ -308,8 +320,10 @@ fn six_destinations_from_one_pass_match_four_passes_bit_for_bit() {
 fn a_pass_with_no_destination_is_refused() {
     let shape = [4usize, 3, 3];
     let field = seeded(shape);
-    let op = FiniteDifference3D::central_fourth_order(SPACING[0], SPACING[1], SPACING[2])
-        .expect("positive spacing");
+    let op = FiniteDifference3D::central_fourth_order(crate::Spacing3::from_metres(
+        SPACING[0], SPACING[1], SPACING[2],
+    ))
+    .expect("positive spacing");
     match op.map_axis_derivatives_many([(Axis::X, field.view())], [], [], |[_], [], _| []) {
         Err(LetoError::InvalidInput(message)) => assert!(
             message.contains("at least one destination"),

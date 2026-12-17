@@ -22,6 +22,13 @@
   `ray_line_integrals` and `ray_line_integrals_into` take an `Xyz` length
   `Point3<f32, _, Xyz>` origin, a length `Vector3` spacing and a `Length<f32>`
   step. The march still runs on the metre components.
+- [minor] Leto Ops differential operators take aequitas lengths.
+  `FiniteDifference::{new,central,forward,backward}` take `Length<T>` and
+  store metres. `FiniteDifference3D`, `StaggeredLeapfrog3D` and `YeeCurl`
+  take `Spacing3<T> { x, y, z }`, so three positional spacings are not a
+  constructor. `StaggeredLeapfrog3D::from_parts` takes `InverseSpacing3`
+  and still applies those reciprocals exactly, without a round trip through
+  `1/(1/Δ)`. Stencil kernels are unchanged.
 
 ## [Unreleased]
 
