@@ -32,7 +32,8 @@ fn projected_adjoint_and_divergence_on_anisotropic_grid() {
     let cells = [7, 6, 5];
     let spacing = [0.3, 0.7, 1.1];
     let arrange = tracing::info_span!("arrange", ?cells, ?spacing).entered();
-    let op = YeeCurl::new(cells, spacing).expect("valid layout");
+    let op =
+        YeeCurl::new(cells, crate::Spacing3::from_metres_array(spacing)).expect("valid layout");
     let active = |a: usize, p: [usize; 3]| (0..3).all(|d| d == a || (p[d] > 0 && p[d] < cells[d]));
     let e = fixture(op.edge_shapes(), 0.1);
     let h = fixture(op.face_shapes(), 0.9);
@@ -87,7 +88,8 @@ fn projected_adjoint_and_divergence_on_anisotropic_grid() {
 fn rejects_invalid_geometry_and_shapes_without_writing() {
     let _trace = trace();
     let arrange = tracing::info_span!("arrange").entered();
-    let op = YeeCurl::new([1, 1, 1], [1.0_f64; 3]).expect("valid layout");
+    let op = YeeCurl::new([1, 1, 1], crate::Spacing3::from_metres_array([1.0_f64; 3]))
+        .expect("valid layout");
     let e = zeros(op.edge_shapes());
     let h = zeros(op.face_shapes());
     let mut out = [[7.0]; 3];
@@ -96,9 +98,17 @@ fn rejects_invalid_geometry_and_shapes_without_writing() {
     let (geometry, curl, transpose) = {
         let _act = tracing::info_span!("act").entered();
         let geometry = [
-            YeeCurl::new([0, 1, 1], [1.0_f64; 3]).err(),
-            YeeCurl::new([usize::MAX, 1, 1], [1.0_f64; 3]).err(),
-            YeeCurl::new([1, 1, 1], [f64::NAN, 1.0, 1.0]).err(),
+            YeeCurl::new([0, 1, 1], crate::Spacing3::from_metres_array([1.0_f64; 3])).err(),
+            YeeCurl::new(
+                [usize::MAX, 1, 1],
+                crate::Spacing3::from_metres_array([1.0_f64; 3]),
+            )
+            .err(),
+            YeeCurl::new(
+                [1, 1, 1],
+                crate::Spacing3::from_metres_array([f64::NAN, 1.0, 1.0]),
+            )
+            .err(),
         ];
         let curl = op.curl_into(
             e.each_ref().map(Vec::as_slice),
@@ -124,7 +134,11 @@ fn rejects_invalid_geometry_and_shapes_without_writing() {
 fn signed_incidence_with_projected_walls() {
     let _trace = trace();
     let arrange = tracing::info_span!("arrange").entered();
-    let op = crate::YeeCurl::new([2; 3], [2.0_f64, 4.0, 8.0]).expect("2-cell rectangular lattice");
+    let op = crate::YeeCurl::new(
+        [2; 3],
+        crate::Spacing3::from_metres_array([2.0_f64, 4.0, 8.0]),
+    )
+    .expect("2-cell rectangular lattice");
     let pec = |a, p: [usize; 3]| p.into_iter().enumerate().all(|(i, n)| a == i || n == 1);
     let mut e = [[0.0; 18]; 3];
     e[2][8] = 8.0; // E_z[1,1,0], sole active excitation.

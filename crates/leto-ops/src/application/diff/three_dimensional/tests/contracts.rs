@@ -21,9 +21,15 @@ fn dispersion_ordering_central_2_4_6() {
             }
         }
     }
-    let op2 = FiniteDifference3D::<f64>::central_second_order(dx, dx, dx).unwrap();
-    let op4 = FiniteDifference3D::<f64>::central_fourth_order(dx, dx, dx).unwrap();
-    let op6 = FiniteDifference3D::<f64>::central_sixth_order(dx, dx, dx).unwrap();
+    let op2 =
+        FiniteDifference3D::<f64>::central_second_order(crate::Spacing3::from_metres(dx, dx, dx))
+            .unwrap();
+    let op4 =
+        FiniteDifference3D::<f64>::central_fourth_order(crate::Spacing3::from_metres(dx, dx, dx))
+            .unwrap();
+    let op6 =
+        FiniteDifference3D::<f64>::central_sixth_order(crate::Spacing3::from_metres(dx, dx, dx))
+            .unwrap();
 
     let mut g2 = Array3::zeros([n, 5, 5]);
     let mut g4 = Array3::zeros([n, 5, 5]);
@@ -60,17 +66,38 @@ fn dispersion_ordering_central_2_4_6() {
 
 #[test]
 fn rejects_non_positive_spacing() {
-    assert!(FiniteDifference3D::<f64>::central_second_order(0.0, 0.1, 0.1).is_err());
-    assert!(FiniteDifference3D::<f64>::central_fourth_order(0.1, -0.1, 0.1).is_err());
-    assert!(FiniteDifference3D::<f64>::central_sixth_order(0.1, 0.1, 0.0).is_err());
-    assert!(FiniteDifference3D::<f64>::staggered_forward(0.0, 0.1, 0.1).is_err());
-    assert!(FiniteDifference3D::<f64>::staggered_backward(0.1, 0.1, 0.0).is_err());
+    assert!(
+        FiniteDifference3D::<f64>::central_second_order(crate::Spacing3::from_metres(
+            0.0, 0.1, 0.1
+        ))
+        .is_err()
+    );
+    assert!(
+        FiniteDifference3D::<f64>::central_fourth_order(crate::Spacing3::from_metres(
+            0.1, -0.1, 0.1
+        ))
+        .is_err()
+    );
+    assert!(
+        FiniteDifference3D::<f64>::central_sixth_order(crate::Spacing3::from_metres(0.1, 0.1, 0.0))
+            .is_err()
+    );
+    assert!(
+        FiniteDifference3D::<f64>::staggered_forward(crate::Spacing3::from_metres(0.0, 0.1, 0.1))
+            .is_err()
+    );
+    assert!(
+        FiniteDifference3D::<f64>::staggered_backward(crate::Spacing3::from_metres(0.1, 0.1, 0.0))
+            .is_err()
+    );
 }
 
 #[test]
 fn rejects_too_few_points() {
     let dx = 0.1;
-    let op = FiniteDifference3D::<f64>::central_sixth_order(dx, dx, dx).unwrap();
+    let op =
+        FiniteDifference3D::<f64>::central_sixth_order(crate::Spacing3::from_metres(dx, dx, dx))
+            .unwrap();
     let small = Array3::zeros([6, 10, 10]);
     let mut g = Array3::zeros([6, 10, 10]);
     assert!(op.apply_x_into(small.view(), &mut g.view_mut()).is_err());
@@ -80,31 +107,31 @@ fn rejects_too_few_points() {
 fn stencil_width_matches_scheme() {
     let dx = 0.1;
     assert_eq!(
-        FiniteDifference3D::<f64>::central_second_order(dx, dx, dx)
+        FiniteDifference3D::<f64>::central_second_order(crate::Spacing3::from_metres(dx, dx, dx))
             .unwrap()
             .stencil_width(),
         3
     );
     assert_eq!(
-        FiniteDifference3D::<f64>::central_fourth_order(dx, dx, dx)
+        FiniteDifference3D::<f64>::central_fourth_order(crate::Spacing3::from_metres(dx, dx, dx))
             .unwrap()
             .stencil_width(),
         5
     );
     assert_eq!(
-        FiniteDifference3D::<f64>::central_sixth_order(dx, dx, dx)
+        FiniteDifference3D::<f64>::central_sixth_order(crate::Spacing3::from_metres(dx, dx, dx))
             .unwrap()
             .stencil_width(),
         7
     );
     assert_eq!(
-        FiniteDifference3D::<f64>::staggered_forward(dx, dx, dx)
+        FiniteDifference3D::<f64>::staggered_forward(crate::Spacing3::from_metres(dx, dx, dx))
             .unwrap()
             .stencil_width(),
         2
     );
     assert_eq!(
-        FiniteDifference3D::<f64>::staggered_backward(dx, dx, dx)
+        FiniteDifference3D::<f64>::staggered_backward(crate::Spacing3::from_metres(dx, dx, dx))
             .unwrap()
             .stencil_width(),
         2
@@ -132,7 +159,8 @@ fn writes_through_a_view_over_a_foreign_slice() {
             }
         }
     }
-    let op = FiniteDifference3D::central_fourth_order(0.5, 0.5, 0.5).unwrap();
+    let op = FiniteDifference3D::central_fourth_order(crate::Spacing3::from_metres(0.5, 0.5, 0.5))
+        .unwrap();
 
     // The owned path, for reference.
     let mut owned = Array3::<f64>::zeros(shape);

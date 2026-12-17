@@ -14,7 +14,11 @@ fn correction(target: Axis, derivative: Axis, _: [usize; 3], d: f64) -> f64 {
 
 #[test]
 fn caller_sinks_fuse_update_in_public_layout_order() {
-    let op = YeeCurl::new([2, 2, 3], [0.5, 2., 4.]).expect("valid layout");
+    let op = YeeCurl::new(
+        [2, 2, 3],
+        leto_ops::Spacing3::from_metres_array([0.5, 2., 4.]),
+    )
+    .expect("valid layout");
     let shapes_e = op.edge_shapes();
     let shapes_h = op.face_shapes();
     let e = shapes_e.map(|s| {
@@ -102,7 +106,8 @@ fn caller_sinks_fuse_update_in_public_layout_order() {
 
 #[test]
 fn malformed_stream_shapes_are_refused_before_all_callbacks() {
-    let op = YeeCurl::new([1; 3], [1.0_f64; 3]).expect("valid grid");
+    let op = YeeCurl::new([1; 3], leto_ops::Spacing3::from_metres_array([1.0_f64; 3]))
+        .expect("valid grid");
     assert_eq!(
         op.curl_terms_with(
             [&[3.; 4]; 3],

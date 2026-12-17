@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.55.0] - unreleased
+
+### Breaking
+
+- [minor] Leto Ops 0.55.0 types differential-operator spacing. `FiniteDifference`
+  takes `Length<T>` and stores metres. `FiniteDifference3D`,
+  `StaggeredLeapfrog3D` and `YeeCurl` take `Spacing3<T> { x, y, z }`, so three
+  positional spacings are not a constructor. `StaggeredLeapfrog3D::from_parts`
+  takes `InverseSpacing3` and still applies those reciprocals exactly, without
+  a round trip through `1/(1/Δ)`. Stencil kernels are unchanged. Leto stays
+  0.54.0.
+
 ## [0.54.0] - unreleased
 
 ### Breaking

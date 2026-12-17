@@ -15,8 +15,12 @@ fn f32_reflection_observes_distinct_lower_and_upper_wall_parity() {
         [YeeWall::Even; 2],
         [YeeWall::Even; 2],
     ];
-    let op = YeeCurl::new_reflected::<2>([5, 4, 4], [1.0_f32; 3], walls)
-        .expect("valid mixed f32 wall layout");
+    let op = YeeCurl::new_reflected::<2>(
+        [5, 4, 4],
+        leto_ops::Spacing3::from_metres_array([1.0_f32; 3]),
+        walls,
+    )
+    .expect("valid mixed f32 wall layout");
     let e_shape = op.edge_shapes()[2];
     let f_shape = op.face_shapes()[1];
     let mut e = op.edge_shapes().map(|s| vec![0.0_f32; s.iter().product()]);
