@@ -311,13 +311,14 @@ Resolve open ownership or admission questions before beta.
 
 <a id="LETO-BENCH-TARGET-INVENTORY"></a>
 
-## LETO-BENCH-TARGET-INVENTORY — Budget the existing output-allocation benchmark [patch] — todo
+## LETO-BENCH-TARGET-INVENTORY — Qualify all six benchmark binaries within the suite budget [patch] — in-progress
 - priority: verification; milestone: M-array-core
 - needs: none
 - basis: d85f1f36d1732a514eb3cc53cea2467a17bfb2de
-- scope: `.config/bench.toml`, `scripts/bench.py`, `crates/leto-ops/benches/output_allocation.rs`
-- Evidence: `python3 scripts/bench.py kernels` stops before launching Criterion because Cargo lists `output_allocation` and the committed budget does not. The existing case configuration is six cases with a nominal 15 seconds. The suite ceiling is 370 seconds.
-- Acceptance: reconcile the declared and budgeted target sets with measured warm runs, then run each binary and the full suite within the existing suite ceiling.
+- scope: `.config/bench.toml`, `scripts/bench.py`, `scripts/benchlib/`, `crates/leto-ops/benches/output_allocation.rs`
+- Evidence: the prior budget omitted `output_allocation`, whose six cases have a nominal measurement and warm-up time of 15 seconds. A separate full kernel run reached 114 of 126 cases before the 165-second target deadline.
+- Outcome: the budget now contains all six targets and keeps the 370-second suite cap. The bounded runner lowers its bootstrap-analysis work and replays partial Criterion output on timeout.
+- Acceptance: run all six binaries on a warm target within the suite cap and record each elapsed time. Use that result to qualify the per-target allocations.
 
 <a id="LETO-STANDALONE-PACKAGING-2026-12-04"></a>
 ## LETO-STANDALONE-PACKAGING-2026-12-04 — leto-ops packaging and consumer resolution are unproven for minimal, default and all features [patch] — blocked

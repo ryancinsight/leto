@@ -10,7 +10,8 @@ fn anisotropic_vertex_divergence_matches_independent_incidence() {
     let cells = [2, 3, 2];
     let width = [0.5, 2., 4.];
     let growth = [1., 2., 3.];
-    let op = YeeCurl::new(cells, width).expect("valid rectangular grid");
+    let op = YeeCurl::new(cells, leto_ops::Spacing3::from_metres_array(width))
+        .expect("valid rectangular grid");
     let shapes = op.edge_shapes();
     let edges: [Vec<f64>; 3] = std::array::from_fn(|axis| {
         (0..shapes[axis].iter().product())
@@ -41,7 +42,11 @@ fn anisotropic_vertex_divergence_matches_independent_incidence() {
 #[test]
 fn divergence_of_curl_transpose_is_zero_away_from_pec_surface_charge() {
     let cells = [5, 4, 3];
-    let op = YeeCurl::new(cells, [0.3, 0.7, 1.1]).expect("valid anisotropic Yee grid");
+    let op = YeeCurl::new(
+        cells,
+        leto_ops::Spacing3::from_metres_array([0.3, 0.7, 1.1]),
+    )
+    .expect("valid anisotropic Yee grid");
     let h = op.face_shapes().map(|shape| {
         (0..shape.iter().product::<usize>())
             .map(|index| {
@@ -91,7 +96,11 @@ fn divergence_of_curl_transpose_is_zero_away_from_pec_surface_charge() {
 
 #[test]
 fn dual_divergence_validates_vertex_and_edge_shapes_before_writing() {
-    let op = YeeCurl::new([1, 1, 1], [1.0_f64; 3]).expect("valid singleton lattice");
+    let op = YeeCurl::new(
+        [1, 1, 1],
+        leto_ops::Spacing3::from_metres_array([1.0_f64; 3]),
+    )
+    .expect("valid singleton lattice");
     let mut out = [11.; 8];
     assert!(op
         .dual_divergence_into([&[0.; 4], &[0.; 3], &[0.; 4]], &mut out)
@@ -101,8 +110,11 @@ fn dual_divergence_validates_vertex_and_edge_shapes_before_writing() {
         .dual_divergence_into([&[0.; 4]; 3], &mut out[..7])
         .is_err());
     assert_eq!(out, [11.; 8]);
-    let huge = YeeCurl::new([usize::MAX / 4, 1, 1], [1.0_f64; 3])
-        .expect("only full vertex count exceeds usize");
+    let huge = YeeCurl::new(
+        [usize::MAX / 4, 1, 1],
+        leto_ops::Spacing3::from_metres_array([1.0_f64; 3]),
+    )
+    .expect("only full vertex count exceeds usize");
     assert!(huge.dual_divergence_into([&[]; 3], &mut out).is_err());
     assert_eq!(out, [11.; 8]);
 }

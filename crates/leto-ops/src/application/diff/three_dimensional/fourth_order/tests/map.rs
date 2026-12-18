@@ -8,8 +8,10 @@ fn composed_scaled_pair(
     second: (Axis, &Array3<f64>),
     scale: &Array3<f64>,
 ) -> Array3<f64> {
-    let op = FiniteDifference3D::central_fourth_order(SPACING[0], SPACING[1], SPACING[2])
-        .expect("positive spacing");
+    let op = FiniteDifference3D::central_fourth_order(crate::Spacing3::from_metres(
+        SPACING[0], SPACING[1], SPACING[2],
+    ))
+    .expect("positive spacing");
     let shape = scale.shape();
     let sweep = |axis: Axis, field: &Array3<f64>| {
         let mut out = Array3::from_elem(shape, f64::NAN);
@@ -42,8 +44,10 @@ fn mapped_scaled_pair(
     second: (Axis, &Array3<f64>),
     scale: &Array3<f64>,
 ) -> Array3<f64> {
-    let op = FiniteDifference3D::central_fourth_order(SPACING[0], SPACING[1], SPACING[2])
-        .expect("positive spacing");
+    let op = FiniteDifference3D::central_fourth_order(crate::Spacing3::from_metres(
+        SPACING[0], SPACING[1], SPACING[2],
+    ))
+    .expect("positive spacing");
     let mut out = Array3::from_elem(scale.shape(), f64::NAN);
     let mut view = out.view_mut();
     op.map_axis_derivatives(
@@ -96,8 +100,10 @@ fn a_mapped_sum_is_the_fused_divergence_bit_for_bit() {
             seeded_offset(shape, -7.25),
         ];
         let fused = fused_divergence([&fields[0], &fields[1], &fields[2]]);
-        let op = FiniteDifference3D::central_fourth_order(SPACING[0], SPACING[1], SPACING[2])
-            .expect("positive spacing");
+        let op = FiniteDifference3D::central_fourth_order(crate::Spacing3::from_metres(
+            SPACING[0], SPACING[1], SPACING[2],
+        ))
+        .expect("positive spacing");
         let mut out = Array3::from_elem(shape, f64::NAN);
         let mut view = out.view_mut();
         op.map_axis_derivatives(
@@ -129,8 +135,10 @@ fn a_transposed_field_takes_the_logical_walk_in_a_mapped_pair() {
         transposed.as_slice().is_none(),
         "the case needs a non-C-dense field"
     );
-    let op = FiniteDifference3D::central_fourth_order(SPACING[0], SPACING[1], SPACING[2])
-        .expect("positive spacing");
+    let op = FiniteDifference3D::central_fourth_order(crate::Spacing3::from_metres(
+        SPACING[0], SPACING[1], SPACING[2],
+    ))
+    .expect("positive spacing");
     let mut out = Array3::from_elem(shape, f64::NAN);
     let mut view = out.view_mut();
     op.map_axis_derivatives(
@@ -149,8 +157,10 @@ fn a_mapped_mismatch_and_an_unfused_scheme_are_refused() {
     let first = seeded(shape);
     let second = seeded(shape);
     let scale = seeded(shape);
-    let op = FiniteDifference3D::central_fourth_order(SPACING[0], SPACING[1], SPACING[2])
-        .expect("positive spacing");
+    let op = FiniteDifference3D::central_fourth_order(crate::Spacing3::from_metres(
+        SPACING[0], SPACING[1], SPACING[2],
+    ))
+    .expect("positive spacing");
 
     let mut wrong = Array3::<f64>::zeros([6, 5, 6]);
     assert!(op
@@ -175,8 +185,10 @@ fn a_mapped_mismatch_and_an_unfused_scheme_are_refused() {
         "a pointwise input off the grid must be refused"
     );
 
-    let second_order = FiniteDifference3D::central_second_order(SPACING[0], SPACING[1], SPACING[2])
-        .expect("positive spacing");
+    let second_order = FiniteDifference3D::central_second_order(crate::Spacing3::from_metres(
+        SPACING[0], SPACING[1], SPACING[2],
+    ))
+    .expect("positive spacing");
     assert!(
         second_order
             .map_axis_derivatives(
@@ -224,8 +236,10 @@ fn a_destination_updated_in_place_matches_its_composed_update_bit_for_bit() {
     let scale = seeded_offset(shape, -7.25);
     let held = seeded_offset(shape, 11.0);
     let expected = composed_update(&held, (Axis::Z, &first), (Axis::X, &second), &scale);
-    let op = FiniteDifference3D::central_fourth_order(SPACING[0], SPACING[1], SPACING[2])
-        .expect("positive spacing");
+    let op = FiniteDifference3D::central_fourth_order(crate::Spacing3::from_metres(
+        SPACING[0], SPACING[1], SPACING[2],
+    ))
+    .expect("positive spacing");
 
     let stored = reversed_storage(&second);
     let transposed = stored.transpose([2, 1, 0]).expect("a permutation");

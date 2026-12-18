@@ -5,6 +5,7 @@
 //! belong in hephaestus. Built on the eunomia scalar field SSOT
 //! ([`eunomia::RealField`]).
 
+pub mod frame;
 pub mod isometry;
 pub mod operators;
 pub mod point;
@@ -14,6 +15,7 @@ pub mod swizzle;
 pub mod unit;
 pub mod vector;
 
+pub use frame::{CoordinateFrame, Kji, Lps, Ras, Unframed, Xyz};
 pub use isometry::{Isometry3, Translation3};
 pub use point::{Point, Point1, Point2, Point3};
 pub use quaternion::{Quaternion, UnitQuaternion};

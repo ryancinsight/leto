@@ -1,3 +1,4 @@
+use super::super::super::super::Spacing3;
 use super::super::super::coefficients::staggered_first_derivative_coefficients;
 use super::{count, InvalidYeeLayout, RealField, YeeCurl, YeeWall};
 
@@ -6,8 +7,8 @@ impl<T: RealField> YeeCurl<T> {
     /// # Errors
     /// Rejects zero/overflowing extents, nonfinite/nonpositive spacings, and
     /// spacing reciprocals that are not positive and representable.
-    pub fn new(cells: [usize; 3], spacing: [T; 3]) -> Result<Self, InvalidYeeLayout> {
-        Self::new_layout(cells, spacing, [[YeeWall::Even; 2]; 3])
+    pub fn new(cells: [usize; 3], spacing: Spacing3<T>) -> Result<Self, InvalidYeeLayout> {
+        Self::new_layout(cells, spacing.metres(), [[YeeWall::Even; 2]; 3])
     }
 
     /// Construct a fully periodic torus, wrapping each coordinate independently.
@@ -18,9 +19,9 @@ impl<T: RealField> YeeCurl<T> {
     /// Rejects zero/overflowing extents and invalid spacing.
     pub fn new_periodic(
         cells: [usize; 3],
-        spacing: [T; 3],
+        spacing: Spacing3<T>,
     ) -> Result<YeeCurl<T, true>, InvalidYeeLayout> {
-        YeeCurl::new_layout(cells, spacing, [[YeeWall::Even; 2]; 3])
+        YeeCurl::new_layout(cells, spacing.metres(), [[YeeWall::Even; 2]; 3])
     }
 
     /// Construct a fourth-order periodic torus using Leto's staggered taps.
@@ -31,9 +32,9 @@ impl<T: RealField> YeeCurl<T> {
     /// Rejects short or overflowing extents and invalid spacing.
     pub fn new_periodic_fourth_order(
         cells: [usize; 3],
-        spacing: [T; 3],
+        spacing: Spacing3<T>,
     ) -> Result<YeeCurl<T, true, 2>, InvalidYeeLayout> {
-        YeeCurl::new_layout(cells, spacing, [[YeeWall::Even; 2]; 3])
+        YeeCurl::new_layout(cells, spacing.metres(), [[YeeWall::Even; 2]; 3])
     }
 
     /// Construct a rectangle with independent lower/upper wall parity per axis.
@@ -49,10 +50,10 @@ impl<T: RealField> YeeCurl<T> {
     /// geometry. Currently second and fourth orders are supported.
     pub fn new_reflected<const ORDER: usize>(
         cells: [usize; 3],
-        spacing: [T; 3],
+        spacing: Spacing3<T>,
         walls: [[YeeWall; 2]; 3],
     ) -> Result<YeeCurl<T, false, ORDER, true>, InvalidYeeLayout> {
-        YeeCurl::new_layout(cells, spacing, walls)
+        YeeCurl::new_layout(cells, spacing.metres(), walls)
     }
 }
 

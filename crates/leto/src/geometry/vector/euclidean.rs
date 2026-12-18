@@ -3,10 +3,12 @@
 //! and the canonical axes.
 
 use super::Vector;
+use crate::geometry::frame::CoordinateFrame;
 use crate::geometry::Unit;
+use aequitas::systems::si::dimensions::Dimensionless;
 use eunomia::{NumericElement, RealField};
 
-impl<T: RealField, const N: usize> Vector<T, N> {
+impl<T: RealField, const N: usize, D, F: CoordinateFrame> Vector<T, N, D, F> {
     /// The zero vector.
     #[inline]
     pub fn zeros() -> Self {
@@ -72,6 +74,15 @@ impl<T: RealField, const N: usize> Vector<T, N> {
         self * self.norm().recip()
     }
 
+    /// Direction of `self` in frame `F`, with dimensionless components.
+    ///
+    /// A zero-length input yields a non-finite unit vector, as
+    /// [`Self::normalize`] does.
+    #[inline]
+    pub fn into_unit(self) -> Unit<T, N, F> {
+        Unit::new_unchecked(self.normalize().with_dimension())
+    }
+
     /// Distance to `other`.
     #[inline]
     pub fn distance(self, other: Self) -> T {
@@ -86,76 +97,80 @@ impl<T: RealField, const N: usize> Vector<T, N> {
 }
 
 /// 3-vector cross product and canonical axes.
-impl<T: RealField> Vector<T, 3> {
+impl<T: RealField, D, F: CoordinateFrame> Vector<T, 3, D, F> {
     /// Cross product `self × rhs`.
+    ///
+    /// The components are the ordinary products. The result keeps `D` and `F`
+    /// so a caller cannot mix frames; it does not promote `D` to an area.
     #[inline]
     pub fn cross(self, rhs: Self) -> Self {
         let [ax, ay, az] = self.data;
         let [bx, by, bz] = rhs.data;
-        Self {
-            data: [ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx],
-        }
+        Self::from_array([ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx])
     }
 
     /// The `+x` unit axis `(1, 0, 0)`.
+    ///
+    /// The result is dimensionless: a direction in frame `F`, not a displacement
+    /// of dimension `D`.
     #[inline]
-    pub fn x_axis() -> Unit<T, 3> {
-        Unit::new_unchecked(Self::new(
+    pub fn x_axis() -> Unit<T, 3, F> {
+        Unit::new_unchecked(Vector::<T, 3, Dimensionless, F>::from_array([
             <T as NumericElement>::ONE,
             <T as NumericElement>::ZERO,
             <T as NumericElement>::ZERO,
-        ))
+        ]))
     }
 
     /// The `+y` unit axis `(0, 1, 0)`.
     #[inline]
-    pub fn y_axis() -> Unit<T, 3> {
-        Unit::new_unchecked(Self::new(
+    pub fn y_axis() -> Unit<T, 3, F> {
+        Unit::new_unchecked(Vector::<T, 3, Dimensionless, F>::from_array([
             <T as NumericElement>::ZERO,
             <T as NumericElement>::ONE,
             <T as NumericElement>::ZERO,
-        ))
+        ]))
     }
 
     /// The `+z` unit axis `(0, 0, 1)`.
     #[inline]
-    pub fn z_axis() -> Unit<T, 3> {
-        Unit::new_unchecked(Self::new(
+    pub fn z_axis() -> Unit<T, 3, F> {
+        Unit::new_unchecked(Vector::<T, 3, Dimensionless, F>::from_array([
             <T as NumericElement>::ZERO,
             <T as NumericElement>::ZERO,
             <T as NumericElement>::ONE,
-        ))
+        ]))
     }
 
     /// The basis vector `(1, 0, 0)` (the [`x_axis`](Self::x_axis) direction as a
     /// plain `Vector`, not wrapped in [`Unit`]).
     #[inline]
     pub fn x() -> Self {
-        Self::new(
+        Self::from_array([
             <T as NumericElement>::ONE,
             <T as NumericElement>::ZERO,
             <T as NumericElement>::ZERO,
-        )
+        ])
     }
 
     /// The basis vector `(0, 1, 0)`.
     #[inline]
     pub fn y() -> Self {
-        Self::new(
+        Self::from_array([
             <T as NumericElement>::ZERO,
             <T as NumericElement>::ONE,
             <T as NumericElement>::ZERO,
-        )
+        ])
     }
 
     /// The basis vector `(0, 0, 1)`.
     #[inline]
     pub fn z() -> Self {
-        Self::new(
+        Self::from_array([
             <T as NumericElement>::ZERO,
             <T as NumericElement>::ZERO,
             <T as NumericElement>::ONE,
-        )
+        ])
     }
 }
 

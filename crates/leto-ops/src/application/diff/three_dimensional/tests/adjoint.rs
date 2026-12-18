@@ -26,7 +26,7 @@ fn lane_value(index: usize, seed: f64) -> f64 {
 
 fn adjoint_identity_case(scheme: FiniteDifference3DScheme, axis: Axis, extent: usize) {
     let h = 0.5_f64;
-    let op = FiniteDifference3D::<f64>::new(scheme, h, h, h).unwrap();
+    let op = FiniteDifference3D::<f64>::new(scheme, crate::Spacing3::from_metres(h, h, h)).unwrap();
     let mut shape = [3_usize, 2, 4];
     shape[axis.index()] = extent;
     let mut out_shape = shape;
@@ -125,7 +125,8 @@ fn adjoint_matches_the_dense_transpose_on_small_grids() {
         };
         for extent in [minimum, minimum + 1] {
             let h = 0.5_f64;
-            let op = FiniteDifference3D::<f64>::new(scheme, h, h, h).unwrap();
+            let op = FiniteDifference3D::<f64>::new(scheme, crate::Spacing3::from_metres(h, h, h))
+                .unwrap();
             let m = if matches!(scheme, FiniteDifference3DScheme::StaggeredForward) {
                 extent - 1
             } else {
@@ -163,7 +164,9 @@ fn adjoint_matches_the_dense_transpose_on_small_grids() {
 
 #[test]
 fn adjoint_rejects_mismatched_and_thin_grids() {
-    let op = FiniteDifference3D::<f64>::central_sixth_order(0.5, 0.5, 0.5).unwrap();
+    let op =
+        FiniteDifference3D::<f64>::central_sixth_order(crate::Spacing3::from_metres(0.5, 0.5, 0.5))
+            .unwrap();
     // Six points cannot carry a sixth-order sweep, forward or adjoint.
     let thin = Array3::zeros([6, 2, 2]);
     let mut grad = Array3::zeros([6, 2, 2]);
@@ -181,7 +184,9 @@ fn adjoint_rejects_mismatched_and_thin_grids() {
 
     // A forward sweep shrinks the grid, so its adjoint fans back out: the
     // upstream is one lane short, the gradient is full.
-    let fwd = FiniteDifference3D::<f64>::staggered_forward(0.5, 0.5, 0.5).unwrap();
+    let fwd =
+        FiniteDifference3D::<f64>::staggered_forward(crate::Spacing3::from_metres(0.5, 0.5, 0.5))
+            .unwrap();
     let upstream = Array3::zeros([7, 2, 2]);
     let mut grad = Array3::zeros([8, 2, 2]);
     assert!(fwd
@@ -193,7 +198,10 @@ fn adjoint_rejects_mismatched_and_thin_grids() {
         .is_err());
 
     // A singleton fourth-order axis is flat in both directions.
-    let fourth = FiniteDifference3D::<f64>::central_fourth_order(0.5, 0.5, 0.5).unwrap();
+    let fourth = FiniteDifference3D::<f64>::central_fourth_order(crate::Spacing3::from_metres(
+        0.5, 0.5, 0.5,
+    ))
+    .unwrap();
     let upstream = Array3::zeros([1, 2, 2]);
     let mut grad = Array3::zeros([1, 2, 2]);
     fourth

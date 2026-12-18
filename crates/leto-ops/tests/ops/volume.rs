@@ -3,13 +3,27 @@
     reason = "test scope: failed precondition = test failure"
 )]
 
+use aequitas::systems::si::{dimensions::Length as LengthDimension, quantities::Length};
+use leto::geometry::{Point3, Vector3, Xyz};
 use leto::{Array, Layout, LetoError, SliceArg, Storage, VecStorage};
 use leto_ops::{ray_line_integrals, ray_line_integrals_into};
 
 // 9x5x5 field, spacing 2: an 18x10x10 world-unit volume at the origin,
-// exactly the conformance geometry.
+// exactly the conformance geometry. The numbers are already metres.
 const ORIGIN: [f32; 3] = [0.0, 0.0, 0.0];
 const SPACING: [f32; 3] = [2.0, 2.0, 2.0];
+
+fn origin_at(coords: [f32; 3]) -> Point3<f32, LengthDimension, Xyz> {
+    Point3::from_array(coords)
+}
+
+fn spacing_of(coords: [f32; 3]) -> Vector3<f32, LengthDimension, Xyz> {
+    Vector3::from_array(coords)
+}
+
+fn march(step: f32) -> Length<f32> {
+    Length::from_base(step)
+}
 
 // Absolute bound from the deepest march in these clauses (same derivation as
 // the device contract): at most 16 / 0.125 = 128 terms of magnitude ~0.5, so
@@ -46,7 +60,14 @@ fn hit_and_miss_rays() -> Array<f32, VecStorage<f32>, 2> {
 fn uniform_chord_matches_analytical_oracle() {
     let field = build_field(|_, _, _| 0.25);
     let rays = hit_and_miss_rays();
-    let out = ray_line_integrals(&field.view(), ORIGIN, SPACING, &rays.view(), 0.5).unwrap();
+    let out = ray_line_integrals(
+        &field.view(),
+        origin_at(ORIGIN),
+        spacing_of(SPACING),
+        &rays.view(),
+        march(0.5),
+    )
+    .unwrap();
     let got = out.storage().as_slice();
     assert!(
         (got[0] - 4.0).abs() < SUM_BOUND,
@@ -62,7 +83,14 @@ fn uniform_chord_matches_analytical_oracle() {
 fn affine_field_matches_analytical_oracle() {
     let field = build_field(|ix, _, _| 0.01 * ix as f32 + 0.02);
     let rays = Array::from_shape_vec([1, 6], vec![-10.0, 4.0, 4.0, 1.0, 0.0, 0.0]).unwrap();
-    let out = ray_line_integrals(&field.view(), ORIGIN, SPACING, &rays.view(), 1.0).unwrap();
+    let out = ray_line_integrals(
+        &field.view(),
+        origin_at(ORIGIN),
+        spacing_of(SPACING),
+        &rays.view(),
+        march(1.0),
+    )
+    .unwrap();
     let got = out.storage().as_slice();
     assert!(
         (got[0] - 0.96).abs() < SUM_BOUND,
@@ -76,8 +104,22 @@ fn affine_field_matches_analytical_oracle() {
 fn uniform_integral_is_step_independent() {
     let field = build_field(|_, _, _| 0.25);
     let rays = Array::from_shape_vec([1, 6], vec![-10.0, 4.0, 4.0, 1.0, 0.0, 0.0]).unwrap();
-    let coarse = ray_line_integrals(&field.view(), ORIGIN, SPACING, &rays.view(), 8.0).unwrap();
-    let fine = ray_line_integrals(&field.view(), ORIGIN, SPACING, &rays.view(), 0.125).unwrap();
+    let coarse = ray_line_integrals(
+        &field.view(),
+        origin_at(ORIGIN),
+        spacing_of(SPACING),
+        &rays.view(),
+        march(8.0),
+    )
+    .unwrap();
+    let fine = ray_line_integrals(
+        &field.view(),
+        origin_at(ORIGIN),
+        spacing_of(SPACING),
+        &rays.view(),
+        march(0.125),
+    )
+    .unwrap();
     let (coarse, fine) = (coarse.storage().as_slice()[0], fine.storage().as_slice()[0]);
     assert!(
         (coarse - fine).abs() < SUM_BOUND,
@@ -94,7 +136,14 @@ fn uniform_integral_is_step_independent() {
 fn ray_domain_uses_world_units_from_its_origin() {
     let field = build_field(|_, _, _| 0.25);
     let rays = Array::from_shape_vec([1, 6], vec![-10.0, 4.0, 4.0, 2.0, 0.0, 0.0]).unwrap();
-    let out = ray_line_integrals(&field.view(), ORIGIN, SPACING, &rays.view(), 0.5).unwrap();
+    let out = ray_line_integrals(
+        &field.view(),
+        origin_at(ORIGIN),
+        spacing_of(SPACING),
+        &rays.view(),
+        march(0.5),
+    )
+    .unwrap();
     let got = out.storage().as_slice()[0];
     assert!(
         (got - 4.0).abs() < SUM_BOUND,
@@ -109,7 +158,14 @@ fn ray_domain_uses_world_units_from_its_origin() {
         ],
     )
     .unwrap();
-    let out = ray_line_integrals(&field.view(), ORIGIN, SPACING, &rays.view(), 0.5).unwrap();
+    let out = ray_line_integrals(
+        &field.view(),
+        origin_at(ORIGIN),
+        spacing_of(SPACING),
+        &rays.view(),
+        march(0.5),
+    )
+    .unwrap();
     let got = out.storage().as_slice();
     assert!(
         (got[0] - 3.0).abs() < SUM_BOUND,
@@ -135,10 +191,10 @@ fn short_output_is_rejected_untouched() {
     let mut short = Array::from_shape_vec([1], vec![9.0f32]).unwrap();
     let err = ray_line_integrals_into(
         &field.view(),
-        ORIGIN,
-        SPACING,
+        origin_at(ORIGIN),
+        spacing_of(SPACING),
         &rays.view(),
-        0.5,
+        march(0.5),
         &mut short.view_mut(),
     )
     .expect_err("output shorter than the ray count must be rejected");
@@ -166,10 +222,10 @@ fn invalid_parameters_are_typed_rejections() {
         assert!(
             ray_line_integrals_into(
                 &field.view(),
-                ORIGIN,
-                SPACING,
+                origin_at(ORIGIN),
+                spacing_of(SPACING),
                 &rays.view(),
-                step,
+                march(step),
                 &mut out.view_mut()
             )
             .is_err(),
@@ -180,10 +236,10 @@ fn invalid_parameters_are_typed_rejections() {
         assert!(
             ray_line_integrals_into(
                 &field.view(),
-                ORIGIN,
-                spacing,
+                origin_at(ORIGIN),
+                spacing_of(spacing),
                 &rays.view(),
-                0.5,
+                march(0.5),
                 &mut out.view_mut()
             )
             .is_err(),
@@ -193,10 +249,10 @@ fn invalid_parameters_are_typed_rejections() {
     assert!(
         ray_line_integrals_into(
             &field.view(),
-            [f32::INFINITY, 0.0, 0.0],
-            SPACING,
+            origin_at([f32::INFINITY, 0.0, 0.0]),
+            spacing_of(SPACING),
             &rays.view(),
-            0.5,
+            march(0.5),
             &mut out.view_mut()
         )
         .is_err(),
@@ -206,10 +262,10 @@ fn invalid_parameters_are_typed_rejections() {
     assert_eq!(
         ray_line_integrals_into(
             &field.view(),
-            ORIGIN,
-            SPACING,
+            origin_at(ORIGIN),
+            spacing_of(SPACING),
             &bad_rays.view(),
-            0.5,
+            march(0.5),
             &mut out.view_mut()
         )
         .expect_err("ray stride must be 6"),
@@ -243,7 +299,15 @@ fn march_serves_strided_views() {
     let mut out = backing
         .slice_with_mut::<1>(&[SliceArg::range(Some(0), None, 2)])
         .unwrap();
-    ray_line_integrals_into(&field.view(), ORIGIN, SPACING, &stepped, 0.5, &mut out).unwrap();
+    ray_line_integrals_into(
+        &field.view(),
+        origin_at(ORIGIN),
+        spacing_of(SPACING),
+        &stepped,
+        march(0.5),
+        &mut out,
+    )
+    .unwrap();
     let got = backing.storage().as_slice();
     assert!(
         (got[0] - 4.0).abs() < SUM_BOUND,

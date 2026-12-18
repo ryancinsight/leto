@@ -35,7 +35,11 @@ fn torus_identifies_seam_and_keeps_second_order_across_it() {
     fn error(n: usize) -> f64 {
         let shape = [n, 3, 2];
         let dx = scalar(n).recip();
-        let op = YeeCurl::new_periodic(shape, [dx, 0.61, 1.13]).expect("uniform torus");
+        let op = YeeCurl::new_periodic(
+            shape,
+            leto_ops::Spacing3::from_metres_array([dx, 0.61, 1.13]),
+        )
+        .expect("uniform torus");
         assert_eq!(op.edge_shapes(), [shape; 3]);
         assert_eq!(op.face_shapes(), [shape; 3]);
         assert_eq!(op.vertex_shape(), shape);
@@ -76,7 +80,8 @@ fn torus_identifies_seam_and_keeps_second_order_across_it() {
 fn torus_curl_pair_is_adjoint_and_matches_both_divergences() {
     let shape = [5, 1, 3];
     let widths = [0.3, 0.7, 1.1];
-    let op = YeeCurl::new_periodic(shape, widths).expect("singleton periodic axis");
+    let op = YeeCurl::new_periodic(shape, leto_ops::Spacing3::from_metres_array(widths))
+        .expect("singleton periodic axis");
     let count = shape.iter().product::<usize>();
     let array = |shift: f64| {
         std::array::from_fn::<_, 3, _>(|axis| {
@@ -145,8 +150,11 @@ fn fourth_order_uses_shared_coefficients_and_converges_through_the_seam() {
     fn max_error(n: usize) -> f64 {
         let shape = [n, 4, 5];
         let dx = scalar(n).recip();
-        let op = YeeCurl::new_periodic_fourth_order(shape, [dx, 0.7, 1.3])
-            .expect("fourth order, no aliased taps");
+        let op = YeeCurl::new_periodic_fourth_order(
+            shape,
+            leto_ops::Spacing3::from_metres_array([dx, 0.7, 1.3]),
+        )
+        .expect("fourth order, no aliased taps");
         let size = shape.iter().product();
         let k = std::f64::consts::TAU;
         let e = [
@@ -182,16 +190,26 @@ fn fourth_order_uses_shared_coefficients_and_converges_through_the_seam() {
     }
     eprintln!("fourth-order periodic errors {errors:?}");
     for cells in [[3, 4, 4], [4, 1, 4], [4, 4, 2]] {
-        assert!(YeeCurl::new_periodic_fourth_order(cells, [1.0_f64; 3]).is_err());
-        assert!(YeeCurl::new_periodic(cells, [1.0_f64; 3]).is_ok());
+        assert!(YeeCurl::new_periodic_fourth_order(
+            cells,
+            leto_ops::Spacing3::from_metres_array([1.0_f64; 3])
+        )
+        .is_err());
+        assert!(
+            YeeCurl::new_periodic(cells, leto_ops::Spacing3::from_metres_array([1.0_f64; 3]))
+                .is_ok()
+        );
     }
 }
 
 #[test]
 fn fourth_order_primal_and_dual_divergence_cancel_their_respective_curls() {
     let shape = [5, 4, 6];
-    let op = YeeCurl::new_periodic_fourth_order(shape, [0.3, 0.7, 1.1])
-        .expect("anisotropic fourth-order torus");
+    let op = YeeCurl::new_periodic_fourth_order(
+        shape,
+        leto_ops::Spacing3::from_metres_array([0.3, 0.7, 1.1]),
+    )
+    .expect("anisotropic fourth-order torus");
     let size = shape.iter().product::<usize>();
     let make = |offset: f64| {
         std::array::from_fn::<_, 3, _>(|axis| {

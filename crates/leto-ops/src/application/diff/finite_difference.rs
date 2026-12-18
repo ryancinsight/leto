@@ -3,6 +3,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, reason = "test scope"))]
 
 use super::schemes::FiniteDifferenceScheme;
+use aequitas::systems::si::quantities::Length;
 use eunomia::{FloatElement, NumericElement, RealField};
 use leto::{Array1, LetoError, Result};
 
@@ -17,6 +18,9 @@ fn f<T: FloatElement>(v: f64) -> T {
 /// `values` with grid spacing `spacing`.  All stencils keep the output length
 /// equal to the input length by falling back to one-sided differences near the
 /// boundary.
+///
+/// `spacing` is a [`Length`] and is reduced to metres once, in the constructor.
+/// The stencil arithmetic is the same raw-scalar arithmetic as before.
 #[derive(Debug, Clone, Copy)]
 pub struct FiniteDifference<T: RealField> {
     scheme: FiniteDifferenceScheme,
@@ -25,26 +29,31 @@ pub struct FiniteDifference<T: RealField> {
 
 impl<T: RealField> FiniteDifference<T> {
     /// Create a finite-difference operator with the given scheme and spacing.
+    ///
+    /// The length is stored as metres. Later derivative calls do not convert.
     #[must_use]
-    pub fn new(scheme: FiniteDifferenceScheme, spacing: T) -> Self {
-        Self { scheme, spacing }
+    pub fn new(scheme: FiniteDifferenceScheme, spacing: Length<T>) -> Self {
+        Self {
+            scheme,
+            spacing: spacing.into_base(),
+        }
     }
 
     /// Central-difference operator (2nd-order, default).
     #[must_use]
-    pub fn central(spacing: T) -> Self {
+    pub fn central(spacing: Length<T>) -> Self {
         Self::new(FiniteDifferenceScheme::Central, spacing)
     }
 
     /// Forward-difference operator (1st-order).
     #[must_use]
-    pub fn forward(spacing: T) -> Self {
+    pub fn forward(spacing: Length<T>) -> Self {
         Self::new(FiniteDifferenceScheme::Forward, spacing)
     }
 
     /// Backward-difference operator (1st-order).
     #[must_use]
-    pub fn backward(spacing: T) -> Self {
+    pub fn backward(spacing: Length<T>) -> Self {
         Self::new(FiniteDifferenceScheme::Backward, spacing)
     }
 
@@ -54,10 +63,10 @@ impl<T: RealField> FiniteDifference<T> {
         self.scheme
     }
 
-    /// Return the grid spacing.
+    /// Return the grid spacing in metres.
     #[must_use]
-    pub fn spacing(&self) -> T {
-        self.spacing
+    pub fn spacing(&self) -> Length<T> {
+        Length::from_base(self.spacing)
     }
 
     /// Compute the first derivative `f'` of `values`.
@@ -164,6 +173,8 @@ impl<T: RealField> FiniteDifference<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use aequitas::systems::si::quantities::Length;
+    use aequitas::systems::si::units::Millimeter;
 
     fn linspace(a: f64, b: f64, n: usize) -> Vec<f64> {
         (0..n)
@@ -176,7 +187,7 @@ mod tests {
         let xs = linspace(0.0, std::f64::consts::PI, 1000);
         let vals: Vec<f64> = xs.iter().map(|x| x.sin()).collect();
         let h = xs[1] - xs[0];
-        let op = FiniteDifference::central(h);
+        let op = FiniteDifference::central(Length::from_base(h));
         let dv = op.first_derivative(&vals).unwrap();
         // Interior should match cos(x) to O(h²).
         for i in 10..990 {
@@ -193,7 +204,7 @@ mod tests {
     fn second_derivative_of_quadratic_is_constant() {
         // f(x) = x²  →  f''(x) = 2
         let vals: Vec<f64> = (0..20).map(|i| (i as f64).powi(2)).collect();
-        let op = FiniteDifference::central(1.0);
+        let op = FiniteDifference::central(Length::from_base(1.0));
         let d2v = op.second_derivative(&vals).unwrap();
         for i in 1..19 {
             assert!((d2v[i] - 2.0).abs() < 1e-10, "i={i}");
@@ -202,8 +213,20 @@ mod tests {
 
     #[test]
     fn too_few_points_rejected() {
-        let op = FiniteDifference::central(0.1);
+        let op = FiniteDifference::central(Length::from_base(0.1));
         assert!(op.first_derivative(&[1.0]).is_err());
         assert!(op.second_derivative(&[1.0, 2.0]).is_err());
+    }
+
+    #[test]
+    fn millimetre_spacing_matches_one_metre() {
+        let values = [0.0_f64, 1.0, 2.0, 3.0];
+        let by_metre = FiniteDifference::central(Length::from_base(1.0));
+        let by_millimetre = FiniteDifference::central(Length::from_unit::<Millimeter>(1000.0));
+        assert_eq!(
+            by_metre.first_derivative(&values).unwrap(),
+            by_millimetre.first_derivative(&values).unwrap()
+        );
+        assert_eq!(by_millimetre.spacing(), Length::from_base(1.0));
     }
 }

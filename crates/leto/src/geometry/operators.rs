@@ -10,50 +10,61 @@
 //! to the value form — no allocation, no copy beyond the `Copy` the value form
 //! already performs.
 
+use super::frame::CoordinateFrame;
 use super::{Isometry3, Point, Point3, UnitQuaternion, Vector, Vector3};
 use core::ops::{Add, Mul, Sub};
 use eunomia::RealField;
 
 // ---- Point − Point = Vector (reference forms; value form in `point`) --------
 
-impl<T: Sub<Output = T> + Copy, const N: usize> Sub<&Point<T, N>> for &Point<T, N> {
-    type Output = Vector<T, N>;
+impl<T: Sub<Output = T> + Copy, const N: usize, D, F: CoordinateFrame> Sub<&Point<T, N, D, F>>
+    for &Point<T, N, D, F>
+{
+    type Output = Vector<T, N, D, F>;
     #[inline(always)]
-    fn sub(self, rhs: &Point<T, N>) -> Vector<T, N> {
+    fn sub(self, rhs: &Point<T, N, D, F>) -> Vector<T, N, D, F> {
         *self - *rhs
     }
 }
 
-impl<T: Sub<Output = T> + Copy, const N: usize> Sub<Point<T, N>> for &Point<T, N> {
-    type Output = Vector<T, N>;
+impl<T: Sub<Output = T> + Copy, const N: usize, D, F: CoordinateFrame> Sub<Point<T, N, D, F>>
+    for &Point<T, N, D, F>
+{
+    type Output = Vector<T, N, D, F>;
     #[inline(always)]
-    fn sub(self, rhs: Point<T, N>) -> Vector<T, N> {
+    fn sub(self, rhs: Point<T, N, D, F>) -> Vector<T, N, D, F> {
         *self - rhs
     }
 }
 
-impl<T: Sub<Output = T> + Copy, const N: usize> Sub<&Point<T, N>> for Point<T, N> {
-    type Output = Vector<T, N>;
+impl<T: Sub<Output = T> + Copy, const N: usize, D, F: CoordinateFrame> Sub<&Point<T, N, D, F>>
+    for Point<T, N, D, F>
+{
+    type Output = Vector<T, N, D, F>;
     #[inline(always)]
-    fn sub(self, rhs: &Point<T, N>) -> Vector<T, N> {
+    fn sub(self, rhs: &Point<T, N, D, F>) -> Vector<T, N, D, F> {
         self - *rhs
     }
 }
 
 // ---- Point ± Vector with a reference left operand ---------------------------
 
-impl<T: Add<Output = T> + Copy, const N: usize> Add<Vector<T, N>> for &Point<T, N> {
-    type Output = Point<T, N>;
+impl<T: Add<Output = T> + Copy, const N: usize, D, F: CoordinateFrame> Add<Vector<T, N, D, F>>
+    for &Point<T, N, D, F>
+{
+    type Output = Point<T, N, D, F>;
     #[inline(always)]
-    fn add(self, rhs: Vector<T, N>) -> Point<T, N> {
+    fn add(self, rhs: Vector<T, N, D, F>) -> Point<T, N, D, F> {
         *self + rhs
     }
 }
 
-impl<T: Sub<Output = T> + Copy, const N: usize> Sub<Vector<T, N>> for &Point<T, N> {
-    type Output = Point<T, N>;
+impl<T: Sub<Output = T> + Copy, const N: usize, D, F: CoordinateFrame> Sub<Vector<T, N, D, F>>
+    for &Point<T, N, D, F>
+{
+    type Output = Point<T, N, D, F>;
     #[inline(always)]
-    fn sub(self, rhs: Vector<T, N>) -> Point<T, N> {
+    fn sub(self, rhs: Vector<T, N, D, F>) -> Point<T, N, D, F> {
         *self - rhs
     }
 }
@@ -61,36 +72,36 @@ impl<T: Sub<Output = T> + Copy, const N: usize> Sub<Vector<T, N>> for &Point<T, 
 // ---- Rigid-transform application via `*` (leto ergonomics) --------------
 
 /// Rotate a vector: `rotation * v`.
-impl<T: RealField> Mul<Vector3<T>> for UnitQuaternion<T> {
-    type Output = Vector3<T>;
+impl<T: RealField, D, F: CoordinateFrame> Mul<Vector3<T, D, F>> for UnitQuaternion<T, F> {
+    type Output = Vector3<T, D, F>;
     #[inline(always)]
-    fn mul(self, v: Vector3<T>) -> Vector3<T> {
+    fn mul(self, v: Vector3<T, D, F>) -> Vector3<T, D, F> {
         self.transform_vector(v)
     }
 }
 
 /// Apply an isometry to a point: `iso * p = R·p + t`.
-impl<T: RealField> Mul<Point3<T>> for Isometry3<T> {
-    type Output = Point3<T>;
+impl<T: RealField, D, F: CoordinateFrame> Mul<Point3<T, D, F>> for Isometry3<T, D, F> {
+    type Output = Point3<T, D, F>;
     #[inline(always)]
-    fn mul(self, p: Point3<T>) -> Point3<T> {
+    fn mul(self, p: Point3<T, D, F>) -> Point3<T, D, F> {
         self.transform_point(p)
     }
 }
 
-impl<T: RealField> Mul<Point3<T>> for &Isometry3<T> {
-    type Output = Point3<T>;
+impl<T: RealField, D, F: CoordinateFrame> Mul<Point3<T, D, F>> for &Isometry3<T, D, F> {
+    type Output = Point3<T, D, F>;
     #[inline(always)]
-    fn mul(self, p: Point3<T>) -> Point3<T> {
+    fn mul(self, p: Point3<T, D, F>) -> Point3<T, D, F> {
         self.transform_point(p)
     }
 }
 
 /// Apply an isometry to a vector (rotation only): `iso * v = R·v`.
-impl<T: RealField> Mul<Vector3<T>> for Isometry3<T> {
-    type Output = Vector3<T>;
+impl<T: RealField, D, F: CoordinateFrame> Mul<Vector3<T, D, F>> for Isometry3<T, D, F> {
+    type Output = Vector3<T, D, F>;
     #[inline(always)]
-    fn mul(self, v: Vector3<T>) -> Vector3<T> {
+    fn mul(self, v: Vector3<T, D, F>) -> Vector3<T, D, F> {
         self.transform_vector(v)
     }
 }
@@ -125,9 +136,12 @@ mod tests {
     #[test]
     fn mul_applies_transforms() {
         let z = Unit::new_normalize(Vector::from_array([0.0_f64, 0.0, 1.0]));
-        let rot = UnitQuaternion::from_axis_angle(z, core::f64::consts::FRAC_PI_2);
+        let rot = UnitQuaternion::from_axis_angle(
+            z,
+            aequitas::systems::si::quantities::Angle::from_base(core::f64::consts::FRAC_PI_2),
+        );
         // rotation * vector == transform_vector
-        let v = Vector3::from_array([1.0_f64, 0.0, 0.0]);
+        let v = Vector3::new(1.0_f64, 0.0, 0.0);
         assert_eq!((rot * v).data, rot.transform_vector(v).data);
         // isometry * point == transform_point
         let iso = Isometry3::from_parts(Translation3::new(10.0, 0.0, 0.0), rot);
