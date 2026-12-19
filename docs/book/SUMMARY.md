@@ -24,3 +24,7 @@
 # Part IV — The Atlas Stack
 
 - [9. Position in the Atlas Stack](stack_position.md)
+
+# Part V — Coverage
+
+- [10. Coverage and Parity](coverage_parity.md)
