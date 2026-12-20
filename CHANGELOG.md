@@ -13,8 +13,9 @@
 
 - [patch] Eunomia floor raised to 0.13.6, the newest release, and
   `Cargo.lock` refreshed to the latest compatible versions (mnemosyne-backend
-  0.6.2 among them). Mnemosyne Memory stays on 0.11 until Moirai Runtime and
-  Hermes SIMD publish releases on Mnemosyne 0.12.
+  0.6.2 among them). The Eunomia qualification lane now pins the new floor.
+  Mnemosyne Memory stays on 0.11 until Moirai Runtime publishes a release on
+  Mnemosyne 0.12.
 
 ## [0.55.0] - unreleased
 
