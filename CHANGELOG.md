@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.56.0] - 2026-12-20
+
+### Breaking
+
+- [minor] Leto 0.55.0 and Leto Ops 0.56.0 move to Aequitas 0.12.0. Both name
+  aequitas quantities in their public signatures, so callers must use
+  aequitas 0.12 types; a crate that mixes Leto with aequitas 0.11 no longer
+  type-checks. No Leto API changes beyond the aequitas version.
+
+### Changed
+
+- [patch] Eunomia floor raised to 0.13.6, the newest release, and
+  `Cargo.lock` refreshed to the latest compatible versions (mnemosyne-backend
+  0.6.2 among them). The Eunomia qualification lane now pins the new floor.
+  Mnemosyne Memory stays on 0.11 until Moirai Runtime publishes a release on
+  Mnemosyne 0.12.
+
 ## [0.55.0] - unreleased
 
 ### Breaking
