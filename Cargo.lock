@@ -52,9 +52,9 @@ checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 
 [[package]]
 name = "aequitas"
-version = "0.12.0"
+version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fe41f8003444281beb1724a105e7e98b991978a581474588614d9fb23fa4fff8"
+checksum = "c9d3de224411dfa8748443c096de82a673a875611ce6e506381d4e777651bba3"
 dependencies = [
  "eunomia",
  "typenum",
@@ -648,7 +648,7 @@ checksum = "20870f649af7073d53e38067b2a84312175d56ea15217e1b15bc83506ec50afb"
 
 [[package]]
 name = "leto"
-version = "0.55.2"
+version = "0.56.0"
 dependencies = [
  "aequitas",
  "eunomia",
@@ -661,7 +661,7 @@ dependencies = [
 
 [[package]]
 name = "leto-ops"
-version = "0.56.1"
+version = "0.57.0"
 dependencies = [
  "aequitas",
  "criterion",
