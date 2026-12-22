@@ -74,6 +74,46 @@ impl<T: RealField, const N: usize, D, F: CoordinateFrame> Vector<T, N, D, F> {
         self * self.norm().recip()
     }
 
+    /// Unit vector in the same direction if `self.norm()` is finite and
+    /// strictly greater than `min_norm`.
+    #[inline]
+    pub fn try_normalize(self, min_norm: T) -> Option<Self> {
+        let n = self.norm();
+        if n.is_finite() && n > min_norm {
+            Some(self * n.recip())
+        } else {
+            None
+        }
+    }
+
+    /// Return `self` scaled down to have Euclidean norm at most `max_norm`.
+    ///
+    /// Vectors with norm at most `max_norm` (or non-finite norm) are returned
+    /// unchanged.
+    #[inline]
+    pub fn cap_magnitude(self, max_norm: T) -> Self {
+        let n = self.norm();
+        if max_norm >= <T as NumericElement>::ZERO && n.is_finite() && n > max_norm {
+            self * (max_norm / n)
+        } else {
+            self
+        }
+    }
+
+    /// Unsigned angle in radians between `self` and `rhs`.
+    ///
+    /// Returns zero if either vector has zero length.
+    #[inline]
+    pub fn angle(self, rhs: Self) -> T {
+        let denom = self.norm() * rhs.norm();
+        if denom <= <T as NumericElement>::ZERO {
+            return <T as NumericElement>::ZERO;
+        }
+        (self.dot(rhs) / denom)
+            .clamp(-<T as NumericElement>::ONE, <T as NumericElement>::ONE)
+            .acos()
+    }
+
     /// Direction of `self` in frame `F`, with dimensionless components.
     ///
     /// A zero-length input yields a non-finite unit vector, as
@@ -289,5 +329,22 @@ mod tests {
     fn norm_preserves_ieee_non_finite_behavior() {
         assert_ieee_behavior::<f32>();
         assert_ieee_behavior::<f64>();
+    }
+
+    #[test]
+    fn try_normalize_cap_and_angle() {
+        let v = Vector3::new(3.0_f64, 4.0, 0.0);
+        let u = v.try_normalize(1e-6).expect("non-zero vector");
+        assert!((u.norm() - 1.0).abs() < 1e-12);
+        assert!(Vector3::new(1e-9_f64, 0.0, 0.0).try_normalize(1e-6).is_none());
+
+        let capped = v.cap_magnitude(2.5);
+        assert!((capped.norm() - 2.5).abs() < 1e-12);
+        assert_eq!(v.cap_magnitude(10.0), v);
+
+        let x = Vector3::<f64>::x();
+        let y = Vector3::<f64>::y();
+        assert!((x.angle(y) - core::f64::consts::FRAC_PI_2).abs() < 1e-12);
+        assert_eq!(Vector3::<f64>::zeros().angle(x), 0.0);
     }
 }

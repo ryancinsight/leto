@@ -94,3 +94,19 @@ impl<T: Div<Output = T> + Copy, const N: usize, D, F: CoordinateFrame> DivAssign
         *self = *self / scalar;
     }
 }
+
+impl<T: Copy + Default + Add<Output = T>, const N: usize, D, F: CoordinateFrame>
+    core::iter::Sum<Self> for Vector<T, N, D, F>
+{
+    fn sum<I: Iterator<Item = Self>>(iter: I) -> Self {
+        iter.fold(Self::default(), |acc, v| acc + v)
+    }
+}
+
+impl<'a, T: Copy + Default + Add<Output = T> + 'a, const N: usize, D, F: CoordinateFrame>
+    core::iter::Sum<&'a Self> for Vector<T, N, D, F>
+{
+    fn sum<I: Iterator<Item = &'a Self>>(iter: I) -> Self {
+        iter.fold(Self::default(), |acc, &v| acc + v)
+    }
+}

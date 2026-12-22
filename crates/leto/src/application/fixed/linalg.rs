@@ -195,6 +195,208 @@ impl FixedMatrix<f64, 3, 3> {
             ],
         ]))
     }
+
+    /// Create a 3x3 diagonal matrix from its three diagonal entries.
+    #[inline]
+    pub const fn from_diagonal(diag: [f64; 3]) -> Self {
+        Self::from_rows([
+            [diag[0], 0.0, 0.0],
+            [0.0, diag[1], 0.0],
+            [0.0, 0.0, diag[2]],
+        ])
+    }
+
+    /// Create a 3x3 matrix from three column vectors.
+    #[inline]
+    pub const fn from_column_vectors(cols: [Vector3<f64>; 3]) -> Self {
+        let c0 = cols[0].as_array();
+        let c1 = cols[1].as_array();
+        let c2 = cols[2].as_array();
+        Self::from_rows([
+            [c0[0], c1[0], c2[0]],
+            [c0[1], c1[1], c2[1]],
+            [c0[2], c1[2], c2[2]],
+        ])
+    }
+
+    /// Return column `col` as a [`Vector3<f64>`].
+    #[inline]
+    pub fn column_vector(&self, col: usize) -> Vector3<f64> {
+        Vector3::new(self[(0, col)], self[(1, col)], self[(2, col)])
+    }
+
+    /// Return row `row` as a [`Vector3<f64>`].
+    #[inline]
+    pub fn row_vector(&self, row: usize) -> Vector3<f64> {
+        Vector3::new(self[(row, 0)], self[(row, 1)], self[(row, 2)])
+    }
+
+    /// Skew-symmetric cross-product matrix `[v]ₓ` such that `[v]ₓ u = v × u`.
+    #[inline]
+    pub fn cross_matrix(v: Vector3<f64>) -> Self {
+        Self::from_rows([[0.0, -v.z, v.y], [v.z, 0.0, -v.x], [-v.y, v.x, 0.0]])
+    }
+
+    /// SO(3) rotation matrix from a scaled-axis rotation vector (Rodrigues formula).
+    pub fn from_rotation_vector(rotvec: Vector3<f64>) -> Self {
+        let theta = rotvec.norm();
+        if theta < 1e-12 {
+            return Self::identity() + Self::cross_matrix(rotvec);
+        }
+        let k = Self::cross_matrix(rotvec / theta);
+        let (s, c) = theta.sin_cos();
+        Self::identity() + k * s + (k * k) * (1.0 - c)
+    }
+
+    /// Rotation matrix from extrinsic/intrinsic Euler angles `Rz(yaw) * Ry(pitch) * Rx(roll)`.
+    ///
+    /// Matches `nalgebra::Rotation3::from_euler_angles(roll, pitch, yaw)`.
+    pub fn from_euler_xyz(roll: f64, pitch: f64, yaw: f64) -> Self {
+        let (sr, cr) = roll.sin_cos();
+        let (sp, cp) = pitch.sin_cos();
+        let (sy, cy) = yaw.sin_cos();
+        let rx = Self::from_rows([[1.0, 0.0, 0.0], [0.0, cr, -sr], [0.0, sr, cr]]);
+        let ry = Self::from_rows([[cp, 0.0, sp], [0.0, 1.0, 0.0], [-sp, 0.0, cp]]);
+        let rz = Self::from_rows([[cy, -sy, 0.0], [sy, cy, 0.0], [0.0, 0.0, 1.0]]);
+        rz * ry * rx
+    }
+
+    /// Outer product `a * bᵀ` of two 3-vectors.
+    #[inline]
+    pub fn outer_product(a: Vector3<f64>, b: Vector3<f64>) -> Self {
+        Self::from_rows([
+            [a.x * b.x, a.x * b.y, a.x * b.z],
+            [a.y * b.x, a.y * b.y, a.y * b.z],
+            [a.z * b.x, a.z * b.y, a.z * b.z],
+        ])
+    }
+
+    /// Sum of the main diagonal entries.
+    #[inline]
+    pub fn trace(&self) -> f64 {
+        self[(0, 0)] + self[(1, 1)] + self[(2, 2)]
+    }
+
+    /// Frobenius norm `√(Σ aᵢⱼ²)`.
+    #[inline]
+    pub fn frobenius_norm(&self) -> f64 {
+        self.iter().map(|v| v * v).sum::<f64>().sqrt()
+    }
+}
+
+impl<const R: usize, const C: usize> FixedMatrix<f64, R, C> {
+    /// Outer product `a * bᵀ` of two fixed-size vectors.
+    #[inline]
+    pub fn outer(a: FixedVector<f64, R>, b: FixedVector<f64, C>) -> Self {
+        Self::from_rows(std::array::from_fn(|r| {
+            std::array::from_fn(|c| a[r] * b[c])
+        }))
+    }
+}
+
+impl<const N: usize> FixedMatrix<f64, N, N> {
+    /// Solve the symmetric positive-definite linear system `self * x = rhs`
+    /// using stack-allocated Cholesky (`L Lᵀ`) factorization.
+    ///
+    /// Returns `None` if a diagonal pivot is non-positive or non-finite.
+    pub fn solve_cholesky(&self, rhs: &FixedVector<f64, N>) -> Option<FixedVector<f64, N>> {
+        let mut l = [[0.0_f64; N]; N];
+        for i in 0..N {
+            for j in 0..=i {
+                let mut sum = self[(i, j)];
+                for k in 0..j {
+                    sum -= l[i][k] * l[j][k];
+                }
+                if i == j {
+                    if !sum.is_finite() || sum <= 0.0 {
+                        return None;
+                    }
+                    l[i][j] = sum.sqrt();
+                } else {
+                    let diag = l[j][j];
+                    let v = sum / diag;
+                    if !v.is_finite() {
+                        return None;
+                    }
+                    l[i][j] = v;
+                }
+            }
+        }
+        let mut y = [0.0_f64; N];
+        for i in 0..N {
+            let mut sum = rhs[i];
+            for k in 0..i {
+                sum -= l[i][k] * y[k];
+            }
+            let v = sum / l[i][i];
+            if !v.is_finite() {
+                return None;
+            }
+            y[i] = v;
+        }
+        let mut x = [0.0_f64; N];
+        for i in (0..N).rev() {
+            let mut sum = y[i];
+            for k in (i + 1)..N {
+                sum -= l[k][i] * x[k];
+            }
+            let v = sum / l[i][i];
+            if !v.is_finite() {
+                return None;
+            }
+            x[i] = v;
+        }
+        Some(FixedVector::new(x))
+    }
+
+    /// Solve the general square linear system `self * x = rhs` using
+    /// stack-allocated Gaussian elimination with partial pivoting.
+    ///
+    /// Returns `None` if the matrix is singular or non-finite.
+    pub fn solve_lu(&self, rhs: &FixedVector<f64, N>) -> Option<FixedVector<f64, N>> {
+        let mut a = self.into_rows();
+        let mut b = rhs.into_array();
+        for k in 0..N {
+            let mut pivot_row = k;
+            let mut pivot_abs = a[k][k].abs();
+            for (r, row) in a.iter().enumerate().skip(k + 1) {
+                let mag = row[k].abs();
+                if mag > pivot_abs {
+                    pivot_abs = mag;
+                    pivot_row = r;
+                }
+            }
+            if !pivot_abs.is_finite() || pivot_abs <= 1e-15 {
+                return None;
+            }
+            if pivot_row != k {
+                a.swap(k, pivot_row);
+                b.swap(k, pivot_row);
+            }
+            let diag = a[k][k];
+            for i in (k + 1)..N {
+                let factor = a[i][k] / diag;
+                a[i][k] = 0.0;
+                for j in (k + 1)..N {
+                    a[i][j] -= factor * a[k][j];
+                }
+                b[i] -= factor * b[k];
+            }
+        }
+        let mut x = [0.0_f64; N];
+        for i in (0..N).rev() {
+            let mut sum = b[i];
+            for j in (i + 1)..N {
+                sum -= a[i][j] * x[j];
+            }
+            let v = sum / a[i][i];
+            if !v.is_finite() {
+                return None;
+            }
+            x[i] = v;
+        }
+        Some(FixedVector::new(x))
+    }
 }
 
 impl FixedMatrix<f64, 2, 2> {
@@ -428,5 +630,64 @@ mod tests {
                 assert!((product[(row, col)] - expected).abs() < 1e-12);
             }
         }
+    }
+
+    #[test]
+    fn rotation_helpers_and_matrix_vector_mul() {
+        use crate::geometry::{Quaternion, Vector3};
+        let rv = Vector3::new(0.2, -0.35, 0.5);
+        let r = FixedMatrix::from_rotation_vector(rv);
+        let rt_r = r.transpose() * r;
+        for i in 0..3 {
+            for j in 0..3 {
+                let e = if i == j { 1.0 } else { 0.0 };
+                assert!((rt_r[(i, j)] - e).abs() < 1e-12);
+            }
+        }
+        assert!((r.determinant() - 1.0).abs() < 1e-12);
+        let axis_check = r * rv;
+        assert!(axis_check.distance(rv) < 1e-12);
+
+        let eul = FixedMatrix::from_euler_xyz(0.3, -0.2, 0.7);
+        assert!((eul.determinant() - 1.0).abs() < 1e-12);
+        let q = Quaternion::new(1.0, 0.2, -0.1, 0.3).normalize();
+        let qm = q.to_rotation_matrix3();
+        assert!((qm.determinant() - 1.0).abs() < 1e-12);
+
+        let a = Vector3::new(1.0, 2.0, 3.0);
+        let b = Vector3::new(-4.0, 5.0, 6.0);
+        let cm = FixedMatrix::cross_matrix(a) * b;
+        assert!(cm.distance(a.cross(b)) < 1e-12);
+    }
+
+    #[test]
+    fn solve_cholesky_and_solve_lu() {
+        use super::FixedVector;
+        let spd2 = FixedMatrix::from_rows([[4.0, 1.0], [1.0, 3.0]]);
+        let rhs2 = FixedVector::new([1.0, 2.0]);
+        let x2 = spd2.solve_cholesky(&rhs2).expect("spd 2x2");
+        let r2 = spd2 * x2 - rhs2;
+        assert!(r2.norm() < 1e-12);
+
+        let mut spd6 = FixedMatrix::<f64, 6, 6>::identity() * 5.0;
+        for i in 0..5 {
+            spd6[(i, i + 1)] = 0.5;
+            spd6[(i + 1, i)] = 0.5;
+        }
+        let rhs6 = FixedVector::new([1.0, -2.0, 3.0, -4.0, 5.0, -6.0]);
+        let x6_c = spd6.solve_cholesky(&rhs6).expect("spd 6x6");
+        let x6_l = spd6.solve_lu(&rhs6).expect("lu 6x6");
+        assert!((spd6 * x6_c - rhs6).norm() < 1e-12);
+        assert!((spd6 * x6_l - rhs6).norm() < 1e-12);
+        assert!((x6_c - x6_l).norm() < 1e-12);
+
+        let singular = FixedMatrix::from_rows([
+            [1.0, 2.0, 3.0],
+            [2.0, 4.0, 6.0],
+            [3.0, 6.0, 9.0],
+        ]);
+        let rhs3 = FixedVector::new([1.0, 2.0, 3.0]);
+        assert!(singular.solve_cholesky(&rhs3).is_none());
+        assert!(singular.solve_lu(&rhs3).is_none());
     }
 }

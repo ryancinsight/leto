@@ -95,6 +95,12 @@ impl<T, const N: usize, D, F> Vector<T, N, D, F> {
     pub fn as_array_mut(&mut self) -> &mut [T; N] {
         &mut self.data
     }
+
+    /// Iterate over components in axis order.
+    #[inline(always)]
+    pub fn iter(&self) -> core::slice::Iter<'_, T> {
+        self.data.iter()
+    }
 }
 
 impl<T: Copy, const N: usize, D, F> Vector<T, N, D, F> {
@@ -188,6 +194,13 @@ impl<T, const N: usize, D, F: CoordinateFrame> From<[T; N]> for Vector<T, N, D, 
     #[inline(always)]
     fn from(data: [T; N]) -> Self {
         Self::from_array(data)
+    }
+}
+
+impl<T, const N: usize, D, F: CoordinateFrame> From<Vector<T, N, D, F>> for [T; N] {
+    #[inline(always)]
+    fn from(v: Vector<T, N, D, F>) -> Self {
+        v.data
     }
 }
 

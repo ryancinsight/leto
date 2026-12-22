@@ -1,5 +1,6 @@
 use super::super::vector::FixedVector;
 use super::FixedMatrix;
+use crate::geometry::{Vector2, Vector3};
 use core::ops::{
     Add, AddAssign, Div, DivAssign, Index, IndexMut, Mul, MulAssign, Neg, Sub, SubAssign,
 };
@@ -102,6 +103,45 @@ where
             }
             acc
         }))
+    }
+}
+
+impl<T> Mul<Vector3<T>> for FixedMatrix<T, 3, 3>
+where
+    T: Copy + Default + Add<Output = T> + Mul<Output = T>,
+{
+    type Output = Vector3<T>;
+
+    #[inline]
+    fn mul(self, rhs: Vector3<T>) -> Self::Output {
+        let a = rhs.as_array();
+        Vector3::from_array(std::array::from_fn(|row| {
+            self[(row, 0)] * a[0] + self[(row, 1)] * a[1] + self[(row, 2)] * a[2]
+        }))
+    }
+}
+
+impl<T> Mul<Vector2<T>> for FixedMatrix<T, 2, 2>
+where
+    T: Copy + Default + Add<Output = T> + Mul<Output = T>,
+{
+    type Output = Vector2<T>;
+
+    #[inline]
+    fn mul(self, rhs: Vector2<T>) -> Self::Output {
+        let a = rhs.as_array();
+        Vector2::from_array(std::array::from_fn(|row| {
+            self[(row, 0)] * a[0] + self[(row, 1)] * a[1]
+        }))
+    }
+}
+
+impl<T, const R: usize, const C: usize> core::iter::Sum<Self> for FixedMatrix<T, R, C>
+where
+    T: Copy + Default + Add<Output = T>,
+{
+    fn sum<I: Iterator<Item = Self>>(iter: I) -> Self {
+        iter.fold(Self::zeros(), |acc, m| acc + m)
     }
 }
 
