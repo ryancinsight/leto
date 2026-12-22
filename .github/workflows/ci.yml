@@ -205,6 +205,38 @@ jobs:
           python -m pytest crates/leto-python/tests/test_numpy_parity.py
           crates/leto-python/tests/test_wheel_contract.py
 
+  subview-cost:
+    name: Mutable subview allocation and throughput
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: baseline
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - name: Compare optimized iterator construction and traversal
+        run: |
+          test_file=crates/leto/tests/operator_allocations.rs
+          iter=crates/leto/src/application/iter
+          if diff -qr "baseline/$iter" "$iter" && cmp -s "baseline/$test_file" "$test_file"; then
+            echo "Iterator sources and allocation harness unchanged"
+            exit 0
+          fi
+          cp "$test_file" "baseline/$test_file"
+          args=(--locked --release -p leto --test operator_allocations)
+          filter=(-- --ignored --exact mutable_subview_cost --nocapture)
+          (cd baseline && cargo test "${args[@]}" "${filter[@]}")
+          cargo test "${args[@]}" -- --exact mutable_subviews_allocate_nothing
+          LETO_MEASURE_EMPTY=1 cargo test "${args[@]}" "${filter[@]}"
+
   # Miri over the storage substrate and the serial reduction route.
   #
   # The reduction-output steps run the serial route of `reduce_axis_into`:

@@ -18,8 +18,12 @@ pub mod axis;
 pub mod chunks;
 pub mod element;
 pub mod lanes;
+mod subview;
 pub mod tiles;
 pub mod windows;
+
+#[cfg(test)]
+mod empty_tests;
 
 pub use axis::{AxisIter, AxisIterMut};
 pub use chunks::{AxisChunks, ExactChunks};

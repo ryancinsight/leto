@@ -208,10 +208,14 @@ impl<'a, T, const N: usize> AxisChunks<'a, T, N> {
             .expect("invariant: axis chunk start fits in usize");
         let mut origin = [0usize; N];
         origin[self.axis] = start;
-        let offset = self
-            .base_layout
-            .offset_of(origin)
-            .expect("invariant: axis chunk origin is inside parent shape");
+        let offset = if self.base_layout.shape().contains(&0) {
+            // The selected axis has chunks but a perpendicular axis is empty.
+            0
+        } else {
+            self.base_layout
+                .offset_of(origin)
+                .expect("invariant: axis chunk origin is inside parent shape")
+        };
 
         let mut shape = self.base_layout.shape();
         shape[self.axis] = self
