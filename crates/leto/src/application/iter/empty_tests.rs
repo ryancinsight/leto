@@ -85,6 +85,12 @@ fn empty_readers_do_not_require_an_origin_element() -> Result<()> {
     assert_eq!(view.exact_chunks([1, 1])?.len(), 0);
     assert!(view.windows([1, 1]).is_err());
 
+    let wide = Layout::try_new([usize::MAX, 0], [1, 1], 0)?;
+    let wide = ArrayView::<u8, 2>::new(wide, &[]);
+    let mut lanes = wide.lanes::<1>(1)?;
+    assert_eq!(lanes.len(), usize::MAX);
+    assert_eq!(lanes.next_back().expect("empty lane").size(), 0);
+
     let wild = Layout::try_new([2, 0], [isize::MAX, -1], usize::MAX)?;
     let view = ArrayView::<u8, 2>::new(wild, &[]);
     let mut lanes = view.lanes::<1>(1)?;

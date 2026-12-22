@@ -1,5 +1,14 @@
 # Changelog
 
+## [leto 0.55.1] - 2026-12-22
+
+### Fixed
+
+- [patch] Empty mutable lanes and axis subviews keep their shape and strides
+  and expose zero-length storage without offsetting the backing pointer.
+  Thanks to lwz23 for the reproducer in #583. Empty read-only lane, axis,
+  axis chunk and dense element iteration also skip unused physical origins.
+
 ## [0.56.0] - 2026-12-20
 
 ### Breaking

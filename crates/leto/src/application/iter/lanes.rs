@@ -130,7 +130,9 @@ impl<'a, T, const N: usize, const M: usize> Lanes<'a, T, N, M> {
         let (complement, axis_len, axis_stride) =
             lane_geometry(view.shape(), view.strides(), view.offset(), axis, marker)?;
         let back = complement.checked_size()?;
-        let (back_index, back_offset) = if back > 0 {
+        // The complement can have more than isize::MAX empty lanes.
+        // In that case there is no last physical origin to resolve.
+        let (back_index, back_offset) = if back > 0 && axis_len != 0 {
             let mut idx = [0usize; M];
             for (i, item) in idx.iter_mut().enumerate() {
                 *item = complement.shape()[i] - 1;

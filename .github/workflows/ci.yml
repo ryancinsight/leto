@@ -225,6 +225,11 @@ jobs:
       - name: Compare optimized iterator construction and traversal
         run: |
           test_file=crates/leto/tests/operator_allocations.rs
+          iter=crates/leto/src/application/iter
+          if diff -qr "baseline/$iter" "$iter" && cmp -s "baseline/$test_file" "$test_file"; then
+            echo "Iterator sources and allocation harness unchanged"
+            exit 0
+          fi
           cp "$test_file" "baseline/$test_file"
           args=(--locked --release -p leto --test operator_allocations)
           filter=(-- --ignored --exact mutable_subview_cost --nocapture)

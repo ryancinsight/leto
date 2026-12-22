@@ -191,7 +191,10 @@ fn mutable_subview_cost() {
     let mut data = [0; 4096];
     for (name, layout) in [
         ("dense", leto::Layout::try_new([256, 16], [16, 1], 0)),
-        ("reversed", leto::Layout::try_new([256, 16], [1, -256], 3840)),
+        (
+            "reversed",
+            leto::Layout::try_new([256, 16], [1, -256], 3840),
+        ),
         ("empty", leto::Layout::try_new([256, 0], [1, 1], usize::MAX)),
     ] {
         if name == "empty" && std::env::var_os("LETO_MEASURE_EMPTY").is_none() {

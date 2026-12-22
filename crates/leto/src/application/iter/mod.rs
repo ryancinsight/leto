@@ -18,8 +18,8 @@ pub mod axis;
 pub mod chunks;
 pub mod element;
 pub mod lanes;
-pub mod tiles;
 mod subview;
+pub mod tiles;
 pub mod windows;
 
 #[cfg(test)]
