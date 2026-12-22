@@ -26,7 +26,7 @@
   Mnemosyne Memory stays on 0.11 until Moirai Runtime publishes a release on
   Mnemosyne 0.12.
 
-## [0.55.0] - unreleased
+## [0.55.0] - [Leto Ops](https://github.com/ryancinsight/leto/releases/tag/crate-leto-ops-v0.55.0)
 
 ### Breaking
 
@@ -38,7 +38,7 @@
   a round trip through `1/(1/Δ)`. Stencil kernels are unchanged. Leto stays
   0.54.0.
 
-## [0.54.0] - unreleased
+## [0.54.0] - [Leto](https://github.com/ryancinsight/leto/releases/tag/crate-leto-v0.54.0)
 
 ### Breaking
 
