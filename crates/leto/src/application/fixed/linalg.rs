@@ -288,8 +288,8 @@ impl<const R: usize, const C: usize> FixedMatrix<f64, R, C> {
     /// Outer product `a * bᵀ` of two fixed-size vectors.
     #[inline]
     pub fn outer(a: FixedVector<f64, R>, b: FixedVector<f64, C>) -> Self {
-        Self::from_rows(std::array::from_fn(|r| {
-            std::array::from_fn(|c| a[r] * b[c])
+        Self::from_rows(core::array::from_fn(|r| {
+            core::array::from_fn(|c| a[r] * b[c])
         }))
     }
 }
@@ -681,11 +681,7 @@ mod tests {
         assert!((spd6 * x6_l - rhs6).norm() < 1e-12);
         assert!((x6_c - x6_l).norm() < 1e-12);
 
-        let singular = FixedMatrix::from_rows([
-            [1.0, 2.0, 3.0],
-            [2.0, 4.0, 6.0],
-            [3.0, 6.0, 9.0],
-        ]);
+        let singular = FixedMatrix::from_rows([[1.0, 2.0, 3.0], [2.0, 4.0, 6.0], [3.0, 6.0, 9.0]]);
         let rhs3 = FixedVector::new([1.0, 2.0, 3.0]);
         assert!(singular.solve_cholesky(&rhs3).is_none());
         assert!(singular.solve_lu(&rhs3).is_none());

@@ -115,7 +115,7 @@ where
     #[inline]
     fn mul(self, rhs: Vector3<T>) -> Self::Output {
         let a = rhs.as_array();
-        Vector3::from_array(std::array::from_fn(|row| {
+        Vector3::from_array(core::array::from_fn(|row| {
             self[(row, 0)] * a[0] + self[(row, 1)] * a[1] + self[(row, 2)] * a[2]
         }))
     }
@@ -130,7 +130,7 @@ where
     #[inline]
     fn mul(self, rhs: Vector2<T>) -> Self::Output {
         let a = rhs.as_array();
-        Vector2::from_array(std::array::from_fn(|row| {
+        Vector2::from_array(core::array::from_fn(|row| {
             self[(row, 0)] * a[0] + self[(row, 1)] * a[1]
         }))
     }
