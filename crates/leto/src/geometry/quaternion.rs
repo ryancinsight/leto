@@ -165,6 +165,23 @@ impl<T: RealField> Quaternion<T> {
             [T::ZERO, T::ZERO, T::ZERO, T::ONE],
         ])
     }
+
+    /// Convert to a 3×3 row-major rotation matrix.
+    ///
+    /// Suitable for use with column vectors: `v' = R·v`.
+    #[inline]
+    pub fn to_rotation_matrix3(&self) -> crate::FixedMatrix<T, 3, 3> {
+        let (x2, y2, z2) = (self.x * self.x, self.y * self.y, self.z * self.z);
+        let (xy, xz, yz) = (self.x * self.y, self.x * self.z, self.y * self.z);
+        let (wx, wy, wz) = (self.w * self.x, self.w * self.y, self.w * self.z);
+        let one = T::ONE;
+        let two = one + one;
+        crate::FixedMatrix::from_rows([
+            [one - two * (y2 + z2), two * (xy - wz), two * (xz + wy)],
+            [two * (xy + wz), one - two * (x2 + z2), two * (yz - wx)],
+            [two * (xz - wy), two * (yz + wx), one - two * (x2 + y2)],
+        ])
+    }
 }
 
 /// A unit quaternion — a rotation in 3-space.
