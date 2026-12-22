@@ -24,6 +24,7 @@
 //! indices map to distinct physical offsets, so the physical element sets of
 //! distinct lanes are disjoint — which is what makes the mutable iterator sound. ∎
 
+use super::subview::MutableWindow;
 use crate::application::view::{ArrayView, ArrayViewMut};
 use crate::domain::error::{LetoError, Result};
 use crate::domain::layout::Layout;
@@ -80,7 +81,13 @@ where
 {
     let reduced_shape = marker.remove_shape(shape, axis)?;
     let reduced_strides = marker.remove_strides(strides, axis)?;
-    let complement = Layout::from_parts_unchecked(reduced_shape, reduced_strides, offset);
+    // Empty lanes have no physical origins. Count complement coordinates
+    // without stepping through arbitrary parent offsets or strides.
+    let complement = if shape[axis] == 0 {
+        Layout::from_parts_unchecked(reduced_shape, [0; M], 0)
+    } else {
+        Layout::from_parts_unchecked(reduced_shape, reduced_strides, offset)
+    };
     Ok((complement, shape[axis], strides[axis]))
 }
 
@@ -122,7 +129,7 @@ impl<'a, T, const N: usize, const M: usize> Lanes<'a, T, N, M> {
         view.layout().validate_storage_len(view.data().len())?;
         let (complement, axis_len, axis_stride) =
             lane_geometry(view.shape(), view.strides(), view.offset(), axis, marker)?;
-        let back = complement.size();
+        let back = complement.checked_size()?;
         let (back_index, back_offset) = if back > 0 {
             let mut idx = [0usize; M];
             for (i, item) in idx.iter_mut().enumerate() {
@@ -203,17 +210,15 @@ impl<'a, T, const N: usize, const M: usize> ExactSizeIterator for Lanes<'a, T, N
 /// Yields `ArrayViewMut<'a, T, 1>`. Construct via
 /// [`ArrayViewMut::lanes_mut`](crate::application::view::ArrayViewMut::lanes_mut)
 /// or [`Array::lanes_mut`](crate::application::array::Array::lanes_mut). Forward
-/// and [`ExactSizeIterator`] only.
+/// and [`ExactSizeIterator`] only. Each empty lane keeps its stride and
+/// owns an empty window at relative offset zero.
 pub struct LanesMut<'a, T, const N: usize, const M: usize> {
-    ptr: *mut T,
+    window: MutableWindow<'a, T, 1>,
     complement: Layout<M>,
-    axis_len: usize,
-    axis_stride: isize,
     front: usize,
     back: usize,
     front_index: [usize; M],
     front_offset: usize,
-    _marker: std::marker::PhantomData<&'a mut [T]>,
 }
 
 impl<'a, T, const N: usize, const M: usize> LanesMut<'a, T, N, M> {
@@ -244,21 +249,14 @@ impl<'a, T, const N: usize, const M: usize> LanesMut<'a, T, N, M> {
         }
         let (complement, axis_len, axis_stride) =
             lane_geometry(view.shape(), view.strides(), view.offset(), axis, marker)?;
-        let back = complement.size();
-        // Raw base pointer, not `data_mut()`: materializing the whole window
-        // as `&mut [T]` is forbidden when `view` is itself an iterator-yielded
-        // sub-view over an interleaved layout (nested iteration stays legal).
-        let ptr = view.ptr.as_ptr();
+        let back = complement.checked_size()?;
         Ok(Self {
-            ptr,
+            window: MutableWindow::new(view, [axis_len], [axis_stride]),
             complement,
-            axis_len,
-            axis_stride,
             front: 0,
             back,
             front_index: [0usize; M],
             front_offset: complement.offset(),
-            _marker: std::marker::PhantomData,
         })
     }
 }
@@ -271,8 +269,7 @@ impl<'a, T, const N: usize, const M: usize> Iterator for LanesMut<'a, T, N, M> {
         if self.front >= self.back {
             return None;
         }
-        let layout =
-            Layout::from_parts_unchecked([self.axis_len], [self.axis_stride], self.front_offset);
+        let origin = self.front_offset;
         odometer_step(
             &mut self.front_index,
             &self.complement.shape(),
@@ -281,33 +278,9 @@ impl<'a, T, const N: usize, const M: usize> Iterator for LanesMut<'a, T, N, M> {
         );
         self.front += 1;
 
-        let (min_offset, max_offset) = layout.min_max_offsets();
-        let span_len = max_offset - min_offset + 1;
-        let adjusted_layout = Layout::from_parts_unchecked(
-            layout.shape(),
-            layout.strides(),
-            layout.offset() - min_offset,
-        );
-
-        // SAFETY: the constructor validated the parent layout against its
-        // storage, and every lane offset is a parent element offset, so
-        // `[min_offset, max_offset]` lies inside the parent window and
-        // `ptr.add(min_offset)` is in bounds and non-null. Distinct lanes
-        // address disjoint elements (injective parent, partition theorem), so
-        // per-element access through the yielded view cannot alias a sibling;
-        // whole-window slice access is gated by `window_shared` below.
-        unsafe {
-            Some(ArrayViewMut {
-                layout: adjusted_layout,
-                ptr: std::ptr::NonNull::new_unchecked(self.ptr.add(min_offset)),
-                len: span_len,
-                // A non-unit lane stride leaves other lanes' elements inside
-                // this window; only a dense window (span == lane length) is
-                // exclusively owned.
-                window_shared: span_len != self.axis_len,
-                _marker: std::marker::PhantomData,
-            })
-        }
+        // SAFETY: each complement coordinate occurs once. The validated
+        // injective parent partitions into disjoint lanes along this axis.
+        Some(unsafe { self.window.at(origin) })
     }
 
     #[inline]
