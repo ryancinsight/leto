@@ -304,8 +304,8 @@ impl<const N: usize> FixedMatrix<f64, N, N> {
         for i in 0..N {
             for j in 0..=i {
                 let mut sum = self[(i, j)];
-                for k in 0..j {
-                    sum -= l[i][k] * l[j][k];
+                for (&lik, &ljk) in l[i][..j].iter().zip(&l[j][..j]) {
+                    sum -= lik * ljk;
                 }
                 if i == j {
                     if !sum.is_finite() || sum <= 0.0 {
@@ -374,13 +374,16 @@ impl<const N: usize> FixedMatrix<f64, N, N> {
                 b.swap(k, pivot_row);
             }
             let diag = a[k][k];
-            for i in (k + 1)..N {
-                let factor = a[i][k] / diag;
-                a[i][k] = 0.0;
-                for j in (k + 1)..N {
-                    a[i][j] -= factor * a[k][j];
+            let (top, bottom) = a.split_at_mut(k + 1);
+            let pivot_row_slice = &top[k];
+            let bk = b[k];
+            for (row, bi) in bottom.iter_mut().zip(&mut b[k + 1..]) {
+                let factor = row[k] / diag;
+                row[k] = 0.0;
+                for (cell, &pk) in row[k + 1..].iter_mut().zip(&pivot_row_slice[k + 1..]) {
+                    *cell -= factor * pk;
                 }
-                b[i] -= factor * b[k];
+                *bi -= factor * bk;
             }
         }
         let mut x = [0.0_f64; N];
