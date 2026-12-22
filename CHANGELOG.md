@@ -1,6 +1,6 @@
 # Changelog
 
-## [leto 0.55.1] - 2026-12-22
+## [leto 0.55.2] - 2026-12-22
 
 ### Fixed
 
@@ -26,7 +26,7 @@
   Mnemosyne Memory stays on 0.11 until Moirai Runtime publishes a release on
   Mnemosyne 0.12.
 
-## [0.55.0] - [Leto Ops](https://github.com/ryancinsight/leto/releases/tag/crate-leto-ops-v0.55.0)
+## [0.55.0] - 2026-12-17
 
 ### Breaking
 
@@ -38,7 +38,7 @@
   a round trip through `1/(1/Δ)`. Stencil kernels are unchanged. Leto stays
   0.54.0.
 
-## [0.54.0] - [Leto](https://github.com/ryancinsight/leto/releases/tag/crate-leto-v0.54.0)
+## [0.54.0] - 2026-12-17
 
 ### Breaking
 
@@ -62,6 +62,19 @@
   step. The march still runs on the metre components.
 
 ## [Unreleased]
+
+### Added
+
+- [patch] Add stack-allocated `FixedMatrix::solve_cholesky` and
+  `FixedMatrix::solve_lu` in `leto` using `core::array::from_fn` for `no_std`
+  compatibility.
+- [patch] Add `Vector::normalize`, `Vector::try_normalize` (direct `self / norm`
+  division), and Kahan-form `Vector::angle` (`2 * atan2(‖a - b‖, ‖a + b‖)`).
+
+### Fixed
+
+- [patch] Bump `leto` to `0.55.1` and `leto-ops` to `0.56.1` for the updated
+  `leto` dependency requirement.
 
 ### Changed
 

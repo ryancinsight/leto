@@ -94,3 +94,40 @@ impl<T: Div<Output = T> + Copy, const N: usize, D, F: CoordinateFrame> DivAssign
         *self = *self / scalar;
     }
 }
+
+impl<T: Mul<Output = T> + Copy, const N: usize, D, F: CoordinateFrame> Vector<T, N, D, F> {
+    /// Element-wise (Hadamard) product `aᵢ · bᵢ`.
+    #[inline(always)]
+    pub fn component_mul(self, rhs: Self) -> Self {
+        Self::from_array(core::array::from_fn(|i| self.data[i] * rhs.data[i]))
+    }
+}
+
+impl<T: Copy + Default + Add<Output = T>, const N: usize, D, F: CoordinateFrame>
+    core::iter::Sum<Self> for Vector<T, N, D, F>
+{
+    fn sum<I: Iterator<Item = Self>>(iter: I) -> Self {
+        iter.fold(Self::default(), |acc, v| acc + v)
+    }
+}
+
+impl<'a, T: Copy + Default + Add<Output = T> + 'a, const N: usize, D, F: CoordinateFrame>
+    core::iter::Sum<&'a Self> for Vector<T, N, D, F>
+{
+    fn sum<I: Iterator<Item = &'a Self>>(iter: I) -> Self {
+        iter.fold(Self::default(), |acc, &v| acc + v)
+    }
+}
+
+#[cfg(test)]
+mod component_mul_tests {
+    use crate::Vector3;
+
+    #[test]
+    fn component_mul_is_elementwise() {
+        let a = Vector3::new(2.0_f64, -3.0, 4.0);
+        let b = Vector3::new(5.0_f64, 6.0, -0.5);
+        let c = a.component_mul(b);
+        assert_eq!(c.as_array(), &[10.0, -18.0, -2.0]);
+    }
+}

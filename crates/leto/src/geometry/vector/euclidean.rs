@@ -71,7 +71,52 @@ impl<T: RealField, const N: usize, D, F: CoordinateFrame> Vector<T, N, D, F> {
     /// result rather than panicking.
     #[inline]
     pub fn normalize(self) -> Self {
-        self * self.norm().recip()
+        self / self.norm()
+    }
+
+    /// Unit vector in the same direction if `self.norm()` is finite and
+    /// strictly greater than `min_norm`.
+    #[inline]
+    pub fn try_normalize(self, min_norm: T) -> Option<Self> {
+        let n = self.norm();
+        if n.is_finite() && n > min_norm {
+            Some(self / n)
+        } else {
+            None
+        }
+    }
+
+    /// Return `self` scaled down to have Euclidean norm at most `max_norm`.
+    ///
+    /// Vectors with norm at most `max_norm` (or non-finite norm) are returned
+    /// unchanged.
+    #[inline]
+    pub fn cap_magnitude(self, max_norm: T) -> Self {
+        let n = self.norm();
+        if max_norm >= <T as NumericElement>::ZERO && n.is_finite() && n > max_norm {
+            self * (max_norm / n)
+        } else {
+            self
+        }
+    }
+
+    /// Unsigned angle in radians between `self` and `rhs`.
+    ///
+    /// Returns zero if either vector has zero or non-finite length. Uses
+    /// Kahan's `2 * atan2(‖a - b‖, ‖a + b‖)` formulation for accuracy near
+    /// `0` and `π` and to avoid norm-product overflow.
+    #[inline]
+    pub fn angle(self, rhs: Self) -> T {
+        let na = self.norm();
+        let nb = rhs.norm();
+        let zero = <T as NumericElement>::ZERO;
+        if !na.is_finite() || !nb.is_finite() || na <= zero || nb <= zero {
+            return zero;
+        }
+        let a = self / na;
+        let b = rhs / nb;
+        let two = <T as NumericElement>::ONE + <T as NumericElement>::ONE;
+        two * (a - b).norm().atan2((a + b).norm())
     }
 
     /// Direction of `self` in frame `F`, with dimensionless components.
@@ -289,5 +334,37 @@ mod tests {
     fn norm_preserves_ieee_non_finite_behavior() {
         assert_ieee_behavior::<f32>();
         assert_ieee_behavior::<f64>();
+    }
+
+    #[test]
+    fn try_normalize_cap_and_angle() {
+        let v = Vector3::new(3.0_f64, 4.0, 0.0);
+        let u = v.try_normalize(1e-6).expect("non-zero vector");
+        assert!((u.norm() - 1.0).abs() < 1e-12);
+        assert!(Vector3::new(1e-9_f64, 0.0, 0.0)
+            .try_normalize(1e-6)
+            .is_none());
+
+        let capped = v.cap_magnitude(2.5);
+        assert!((capped.norm() - 2.5).abs() < 1e-12);
+        assert_eq!(v.cap_magnitude(10.0), v);
+
+        let x = Vector3::<f64>::x();
+        let y = Vector3::<f64>::y();
+        assert!((x.angle(y) - core::f64::consts::FRAC_PI_2).abs() < 1e-12);
+        assert_eq!(Vector3::<f64>::zeros().angle(x), 0.0);
+
+        // Axis-aligned normalize must be exact (no recip rounding drift).
+        assert_eq!(
+            Vector3::new(0.0_f64, 0.0, 49.0).normalize(),
+            Vector3::new(0.0, 0.0, 1.0)
+        );
+        // Tiny angle accuracy & large-magnitude overflow safety.
+        let eps = 1.0e-10_f64;
+        let near_x = Vector3::new(1.0_f64, eps, 0.0);
+        assert!((x.angle(near_x) - eps).abs() < 1e-18);
+        let big_x = Vector3::new(1.0e200_f64, 0.0, 0.0);
+        let big_y = Vector3::new(0.0_f64, 1.0e200, 0.0);
+        assert!((big_x.angle(big_y) - core::f64::consts::FRAC_PI_2).abs() < 1e-12);
     }
 }
