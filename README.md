@@ -1,4 +1,99 @@
-# Leto: Systems-Optimized N-Dimensional Strided Arrays
+# Leto: N-Dimensional Arrays and Linear Algebra for Rust
+
+Leto is a const-rank, zero-copy N-dimensional array library for Rust. Rank
+is a compile-time parameter, shapes and strides are runtime values, and
+views — slicing, transposition, broadcasting — borrow storage instead of
+copying it. On top of that core sits a dense linear-algebra suite with
+nalgebra's main decompositions, sparse storage and solvers, and the
+elementwise, reduction, convolution, and attention kernels a numerics
+codebase needs day to day.
+
+Two crates:
+
+- [`leto`](crates/leto/README.md) — the array core: layouts, storage
+  backends (owned, borrowed, stack-allocated, sparse), zero-copy views,
+  slicing, broadcasting, elementwise operators, reductions, and statistics.
+- [`leto-ops`](crates/leto-ops/README.md) — the kernels: elementwise math,
+  matmul, dense and sparse linear algebra, convolution, attention, and
+  optimization extras, with SIMD and parallel dispatch.
+
+Python users reach a subset of these kernels through
+[`leto-python` on PyPI](https://pypi.org/project/leto-python/), a thin
+PyO3/NumPy boundary with wheels for CPython 3.9–3.13.
+
+## Install
+
+```sh
+cargo add leto leto-ops
+```
+
+```rust
+use leto::{Array1, Array2};
+use leto_ops::MatrixSolve; // fluent det(), solve(), inv(), pinv(), …
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // Const-rank arrays: rank is a type parameter, shapes are values.
+    let a = Array2::from_vec((2, 2), vec![4.0, 1.0, 1.0, 3.0])?;
+    let b = &a + &Array2::<f64>::eye(2); // elementwise operators live in `leto`
+    assert_eq!(b[[0, 0]], 5.0);
+
+    // Dense linalg lives in `leto-ops`: free functions and fluent methods.
+    assert_eq!(a.det()?, 11.0);
+    let rhs = Array1::from_vec(2, vec![1.0, 2.0])?;
+    let x = a.solve(&rhs.view())?;
+    assert!((x[[0]] - 1.0 / 11.0).abs() < 1e-12);
+    Ok(())
+}
+```
+
+## Why Leto
+
+- **Const-rank, zero-copy by default.** `Array<T, S, N>` fixes rank at
+  compile time while shapes stay dynamic; slicing with negative indices and
+  steps, new axes, and ellipsis produces views, not copies, and broadcasting
+  reuses source strides.
+- **Dense linear algebra.** LU with partial and full
+  pivoting, QR with and without column pivoting, Cholesky, Bunch–Kaufman
+  and UDU for symmetric-indefinite systems, SVD (rank-revealing), Schur,
+  Hessenberg and bidiagonal reductions, symmetric and Hermitian
+  eigensolvers, matrix exponential and powers, pseudo-inverse, and NNLS.
+  All are free functions, and most are also fluent methods (`a.det()`,
+  `a.solve(&b)`) on any rank-2 array.
+- **Sparse and beyond-dense extras.** CSR/CSC/COO storage in the core;
+  sparse LU and SpGEMM, convolution and transposed convolution, scaled
+  dot-product attention, pooling, and L-BFGS in `leto-ops`.
+- **Tested against known answers.** Rust kernels are checked against closed
+  forms, reference loops, and mathematical invariants with stated error
+  bounds, and the Python bindings against NumPy and SciPy on the same
+  inputs. Coverage is tracked row by row against ndarray and nalgebra: see
+  [Coverage and parity](https://ryancinsight.github.io/leto/coverage_parity.html).
+
+## How It Compares, and Current Limits
+
+Like `ndarray`, Leto fixes rank at compile time for its main array type and
+offers a dynamic-rank carrier (`ArrayD`) for boundaries; Leto adds the
+linear algebra in the same workspace. Against `nalgebra`, Leto keeps
+the dimensions of its main array type as runtime values. Both ship the main
+dense decompositions, Bunch–Kaufman, UDU, and full-pivot LU included. Leto adds an NNLS solver;
+nalgebra adds polar decomposition and complex versions of most
+factorizations. Against NumPy, Leto is native Rust with no interpreter
+boundary — and a smaller surface. The honest gaps today: no
+`arange`/`linspace` constructors yet, no general `sort`/`argsort` (only
+`topk_axis`), random limited to seeded uniform/normal, no boolean kernels,
+and no `.npy`/`.npz` file I/O from Rust. FFT is not a gap but a boundary:
+spectral transforms live in Atlas's `apollo` crates, which consume Leto
+views. The full matrix is in the
+[coverage and parity chapter](https://ryancinsight.github.io/leto/coverage_parity.html).
+
+## Learn More
+
+- API documentation: [docs.rs/leto](https://docs.rs/leto),
+  [docs.rs/leto-ops](https://docs.rs/leto-ops)
+- Book: [ryancinsight.github.io/leto](https://ryancinsight.github.io/leto/)
+- Python bindings: [`leto-python` on PyPI](https://pypi.org/project/leto-python/)
+- Benchmarks and verification notes: [docs/benchmarks.md](docs/benchmarks.md)
+
+## Background
 
 Leto is a Rust workspace for N-dimensional strided array layouts, zero-copy
 views, storage backends, and array operations. It replaces direct `ndarray`
@@ -142,7 +237,8 @@ caller-owned output shape, so `[N, 1]` and `[1, C]` views write directly into
   `f64` implementations always route through Hermes SIMD (which itself
   runtime-dispatches AVX-512/AVX2/NEON and a scalar fallback via CPUID); a
   per-method scalar loop remains as the fallback for types Hermes does not cover
-  (e.g. `f16`/`bf16`). SIMD is not a build feature — Hermes is an unconditional
+  (e.g. integers and complex numbers); `f16` and `bf16` take the Hermes path.
+  SIMD is not a build feature — Hermes is an unconditional
   dependency, so the best available path is always selected at runtime.
 - Large contiguous and strided elementwise operations use Moirai through the
   `parallel` feature after layout storage spans are validated.
