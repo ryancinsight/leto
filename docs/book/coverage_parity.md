@@ -119,9 +119,8 @@ are single-host measurements on one AVX2 machine. They replace the June
 2026 matmul figures in the parity matrix, where Leto trailed.
 
 Not every row is ahead. The matrix's June run has elementwise add at 1.43×
-ndarray's time, with `exp`, `sum`, and `dot` faster. The changelog records
-decomposition timings beside nalgebra's as each kernel changed; singular
-values at 64×64 last stood at about 2.3× nalgebra's time.
+ndarray's time, with `exp`, `sum`, and `dot` faster. Singular values at
+64×64 last stood at about 1.7× nalgebra's time, in June 2026 (ADR 0012).
 
 Methods, limits, and Leto's own release medians are in
 [`docs/benchmarks.md`](https://github.com/ryancinsight/leto/blob/main/docs/benchmarks.md).
