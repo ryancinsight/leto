@@ -1,4 +1,4 @@
-//! Allocation-count oracle for the owned-lhs elementwise operators (ADR 0004).
+//! Allocation-count oracle for owned-lhs operators (ADR 0004) and view iteration.
 //!
 //! This harness is separate from `core_tests` because it installs a counting
 //! global allocator, which must not perturb the shared test binary. The counts
@@ -146,4 +146,77 @@ fn owned_scalar_and_neg_allocate_nothing() {
         "owned scalar operators and negation reuse the operand allocation"
     );
     assert!(scaled.storage().as_slice().iter().all(|v| *v < 0.0));
+}
+
+fn traverse_views(layout: leto::Layout<2>, data: &mut [u8], lanes: bool) -> usize {
+    use std::hint::black_box;
+
+    let view = leto::ArrayViewMut::new(black_box(layout), black_box(data));
+    let mut count = 0;
+    if lanes {
+        for child in view.lanes_mut::<1>(1).expect("valid lanes") {
+            black_box(child);
+            count += 1;
+        }
+    } else {
+        for child in view.axis_iter_mut::<1>(0).expect("valid axis") {
+            black_box(child);
+            count += 1;
+        }
+    }
+    count
+}
+
+#[test]
+fn mutable_subviews_allocate_nothing() {
+    let mut data = [0; 4096];
+    for layout in [
+        leto::Layout::try_new([256, 0], [1, 1], usize::MAX).expect("empty"),
+        leto::Layout::try_new([256, 16], [16, 1], 0).expect("dense"),
+        leto::Layout::try_new([256, 16], [1, -256], 3840).expect("reversed"),
+    ] {
+        for lanes in [true, false] {
+            let (count, allocations) =
+                allocations_during(|| traverse_views(layout, &mut data, lanes));
+            assert_eq!((count, allocations), (256, 0));
+        }
+    }
+}
+
+/// Compare identical nonempty workloads on both revisions. Only the fixed
+/// revision may exercise empty children, even in optimized builds.
+#[test]
+#[ignore = "same-runner release comparison"]
+fn mutable_subview_cost() {
+    let mut data = [0; 4096];
+    for (name, layout) in [
+        ("dense", leto::Layout::try_new([256, 16], [16, 1], 0)),
+        (
+            "reversed",
+            leto::Layout::try_new([256, 16], [1, -256], 3840),
+        ),
+        ("empty", leto::Layout::try_new([256, 0], [1, 1], usize::MAX)),
+    ] {
+        if name == "empty" && std::env::var_os("LETO_MEASURE_EMPTY").is_none() {
+            continue;
+        }
+        let layout = layout.expect("benchmark geometry");
+        for (kind, lanes) in [("lanes", true), ("axis", false)] {
+            let mut samples = [0_u128; 11];
+            for elapsed in &mut samples {
+                let start = std::time::Instant::now();
+                let (count, allocations) = allocations_during(|| {
+                    (0..8192)
+                        .map(|_| traverse_views(layout, &mut data, lanes))
+                        .sum::<usize>()
+                });
+                *elapsed = start.elapsed().as_nanos();
+                assert_eq!(count, 8192 * 256);
+                assert_eq!(allocations, 0);
+            }
+            samples.sort_unstable();
+            let ns = samples[5] as f64 / (8192.0 * 256.0);
+            println!("{name} {kind} median {ns:.3} ns/child, zero allocations");
+        }
+    }
 }

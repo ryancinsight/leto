@@ -7,7 +7,9 @@ fn a_uniform_field_has_no_gradient_on_any_axis_or_order() {
     let shape = [7, 6, 8];
     let field = Array3::from_elem(shape, -3.25_f64);
     for order in [2, 4, 6, 8] {
-        let op = StaggeredLeapfrog3D::<f64>::new(order, 1e-3, 1e-3, 1e-3).unwrap();
+        let op =
+            StaggeredLeapfrog3D::<f64>::new(order, crate::Spacing3::from_metres(1e-3, 1e-3, 1e-3))
+                .unwrap();
         for axis in AXES {
             let mut dst = Array3::zeros(shape);
             op.gradient_into(axis, field.view(), &mut dst.view_mut())
@@ -25,7 +27,8 @@ fn the_far_wall_is_rigid_without_being_forced() {
     // clamps the boundary cell afterwards.
     let shape = [9, 3, 3];
     let field = seeded(shape, 2.0);
-    let op = StaggeredLeapfrog3D::<f64>::new(4, 1.0, 1.0, 1.0).unwrap();
+    let op =
+        StaggeredLeapfrog3D::<f64>::new(4, crate::Spacing3::from_metres(1.0, 1.0, 1.0)).unwrap();
     let mut dst = Array3::zeros(shape);
     op.gradient_into(Axis::X, field.view(), &mut dst.view_mut())
         .unwrap();
@@ -53,7 +56,8 @@ fn each_order_converges_at_its_claimed_rate() {
         for i in 0..n {
             field[[i, 0, 0]] = (k * i as f64 * dx).sin();
         }
-        let op = StaggeredLeapfrog3D::<f64>::new(order, dx, dx, dx).unwrap();
+        let op = StaggeredLeapfrog3D::<f64>::new(order, crate::Spacing3::from_metres(dx, dx, dx))
+            .unwrap();
         let mut dst = Array3::zeros(shape);
         op.gradient_into(Axis::X, field.view(), &mut dst.view_mut())
             .unwrap();
@@ -86,7 +90,11 @@ fn gradient_and_divergence_are_negative_adjoints() {
     // <G p, u> = -<p, D u> is the identity a conservative leapfrog rests on.
     let shape = [6, 5, 7];
     for order in [2, 4, 6, 8] {
-        let op = StaggeredLeapfrog3D::<f64>::new(order, 1.3e-3, 0.7e-3, 2.1e-3).unwrap();
+        let op = StaggeredLeapfrog3D::<f64>::new(
+            order,
+            crate::Spacing3::from_metres(1.3e-3, 0.7e-3, 2.1e-3),
+        )
+        .unwrap();
         for (index, axis) in AXES.into_iter().enumerate() {
             let p = seeded(shape, 0.4 + index as f64);
             let u = seeded(shape, 1.9 - index as f64);
@@ -122,7 +130,8 @@ fn the_adjointness_fields_are_non_degenerate() {
     let u = seeded(shape, 1.9);
     assert!(dot(&p, &p) > 1.0);
     assert!(dot(&u, &u) > 1.0);
-    let op = StaggeredLeapfrog3D::<f64>::new(4, 1.0, 1.0, 1.0).unwrap();
+    let op =
+        StaggeredLeapfrog3D::<f64>::new(4, crate::Spacing3::from_metres(1.0, 1.0, 1.0)).unwrap();
     let mut grad_p = Array3::zeros(shape);
     op.gradient_into(Axis::Y, p.view(), &mut grad_p.view_mut())
         .unwrap();
@@ -140,7 +149,8 @@ fn the_block_kernels_agree_with_the_contiguous_one() {
     for n in [6, 41] {
         let shape = [n, n, n];
         let field = seeded(shape, 0.9);
-        let op = StaggeredLeapfrog3D::<f64>::new(6, 1.0, 1.0, 1.0).unwrap();
+        let op = StaggeredLeapfrog3D::<f64>::new(6, crate::Spacing3::from_metres(1.0, 1.0, 1.0))
+            .unwrap();
 
         let mut along_z = Array3::zeros(shape);
         op.gradient_into(Axis::Z, field.view(), &mut along_z.view_mut())

@@ -1,8 +1,19 @@
 //! Subview iteration along a single axis (read-only and mutable).
 
+use super::subview::MutableWindow;
 use crate::application::view::{ArrayView, ArrayViewMut};
 use crate::domain::layout::Layout;
 use crate::domain::remove_axis::RemoveAxis;
+
+// Empty subviews have no physical origins.
+#[inline]
+fn axis_cursor<const N: usize>(layout: Layout<N>, axis: usize) -> (isize, isize) {
+    if layout.shape().contains(&0) {
+        (0, 0)
+    } else {
+        (layout.offset() as isize, layout.strides()[axis])
+    }
+}
 
 /// An iterator yielding read-only subviews along a given axis.
 pub struct AxisIter<'a, T, const N: usize, const M: usize> {
@@ -33,8 +44,7 @@ impl<'a, T, const N: usize, const M: usize> AxisIter<'a, T, N, M> {
         let len = view.shape()[axis];
         let sub_shape = marker.remove_shape(view.shape(), axis)?;
         let sub_strides = marker.remove_strides(view.strides(), axis)?;
-        let step_stride = view.strides()[axis];
-        let current_offset = view.offset() as isize;
+        let (current_offset, step_stride) = axis_cursor(view.layout(), axis);
         view.layout().validate_storage_len(view.data().len())?;
 
         Ok(Self {
@@ -59,7 +69,8 @@ impl<'a, T, const N: usize, const M: usize> Iterator for AxisIter<'a, T, N, M> {
         } else {
             let offset = self.current_offset as usize;
             let layout = Layout::from_parts_unchecked(self.sub_shape, self.sub_strides, offset);
-            self.current_offset += self.step_stride;
+            // Only the unused cursor past the last item can overflow.
+            self.current_offset = self.current_offset.wrapping_add(self.step_stride);
             self.index += 1;
             Some(ArrayView::new(layout, self.data))
         }
@@ -75,15 +86,14 @@ impl<'a, T, const N: usize, const M: usize> Iterator for AxisIter<'a, T, N, M> {
 impl<'a, T, const N: usize, const M: usize> ExactSizeIterator for AxisIter<'a, T, N, M> {}
 
 /// An iterator yielding mutable subviews along a given axis.
+/// Empty children retain their shape and strides and own an empty window
+/// at relative offset zero.
 pub struct AxisIterMut<'a, T, const N: usize, const M: usize> {
-    ptr: *mut T,
-    sub_shape: [usize; M],
-    sub_strides: [isize; M],
+    window: MutableWindow<'a, T, M>,
     step_stride: isize,
     current_offset: isize,
     index: usize,
     len: usize,
-    _marker: std::marker::PhantomData<&'a mut [T]>,
 }
 
 impl<'a, T, const N: usize, const M: usize> AxisIterMut<'a, T, N, M> {
@@ -110,8 +120,7 @@ impl<'a, T, const N: usize, const M: usize> AxisIterMut<'a, T, N, M> {
         let len = view.shape()[axis];
         let sub_shape = marker.remove_shape(view.shape(), axis)?;
         let sub_strides = marker.remove_strides(view.strides(), axis)?;
-        let step_stride = view.strides()[axis];
-        let current_offset = view.offset() as isize;
+        let (current_offset, step_stride) = axis_cursor(view.layout(), axis);
         view.layout().validate_storage_len(view.len)?;
         // Distinct subviews are disjoint only under full injectivity: a
         // zero-stride check alone admits layouts (e.g. shape [2, 2], strides
@@ -122,20 +131,27 @@ impl<'a, T, const N: usize, const M: usize> AxisIterMut<'a, T, N, M> {
                     .to_string(),
             });
         }
-        // Raw base pointer, not `data_mut()`: materializing the whole window
-        // as `&mut [T]` is forbidden when `view` is itself an iterator-yielded
-        // sub-view over an interleaved layout (nested iteration stays legal).
-        let ptr = view.ptr.as_ptr();
+        // RemoveAxis is a public safe trait. Its output must agree with
+        // the parent before we use it to justify unchecked pointer access.
+        let shape = view.shape();
+        let strides = view.strides();
+        if M != N - 1
+            || sub_shape[..axis] != shape[..axis]
+            || sub_shape[axis..] != shape[axis + 1..]
+            || sub_strides[..axis] != strides[..axis]
+            || sub_strides[axis..] != strides[axis + 1..]
+        {
+            return Err(crate::domain::error::LetoError::StorageError {
+                reason: "axis marker must remove exactly the selected axis".to_string(),
+            });
+        }
 
         Ok(Self {
-            ptr,
-            sub_shape,
-            sub_strides,
+            window: MutableWindow::new(view, sub_shape, sub_strides),
             step_stride,
             current_offset,
             index: 0,
             len,
-            _marker: std::marker::PhantomData,
         })
     }
 }
@@ -149,37 +165,13 @@ impl<'a, T, const N: usize, const M: usize> Iterator for AxisIterMut<'a, T, N, M
             None
         } else {
             let offset = self.current_offset as usize;
-            let layout = Layout::from_parts_unchecked(self.sub_shape, self.sub_strides, offset);
-            self.current_offset += self.step_stride;
+            // Only the unused cursor past the last item can overflow.
+            self.current_offset = self.current_offset.wrapping_add(self.step_stride);
             self.index += 1;
 
-            let (min_offset, max_offset) = layout.min_max_offsets();
-            let span_len = max_offset - min_offset + 1;
-            let adjusted_layout = Layout::from_parts_unchecked(
-                layout.shape(),
-                layout.strides(),
-                layout.offset() - min_offset,
-            );
-
-            // SAFETY: the constructor validated the parent layout against its
-            // storage, and every subview offset is a parent element offset, so
-            // `[min_offset, max_offset]` lies inside the parent window and
-            // `ptr.add(min_offset)` is in bounds and non-null. Distinct
-            // subviews address disjoint elements (injective parent), so
-            // per-element access through the yielded view cannot alias a
-            // sibling; whole-window slice access is gated by `window_shared`.
-            unsafe {
-                Some(ArrayViewMut {
-                    layout: adjusted_layout,
-                    ptr: std::ptr::NonNull::new_unchecked(self.ptr.add(min_offset)),
-                    len: span_len,
-                    // An interleaved subview window still contains sibling
-                    // elements; only a dense window (span == logical size) is
-                    // exclusively owned.
-                    window_shared: span_len != adjusted_layout.size(),
-                    _marker: std::marker::PhantomData,
-                })
-            }
+            // SAFETY: each fixed axis coordinate occurs once. Removing
+            // exactly this axis partitions the validated injective parent.
+            Some(unsafe { self.window.at(offset) })
         }
     }
 

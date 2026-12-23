@@ -28,14 +28,15 @@ impl<'a, T, const N: usize> ElementIter<'a, T, N> {
     #[inline]
     pub(crate) fn new(view: &ArrayView<'a, T, N>) -> Self {
         let layout = view.layout();
-        let contiguous_iter = if layout.is_c_dense() {
+        let back = view.size();
+        let contiguous_iter = if back == 0 {
+            None
+        } else if layout.is_c_dense() {
             let start = layout.offset();
-            let end = start + layout.size();
-            Some(view.data()[start..end].iter())
+            Some(view.data()[start..start + back].iter())
         } else {
             None
         };
-        let back = view.size();
         let (back_index, back_offset) = last_logical_cursor(&layout, back);
         Self {
             contiguous_iter,

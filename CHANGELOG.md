@@ -1,6 +1,80 @@
 # Changelog
 
+## [leto 0.55.2] - 2026-12-22
+
+### Fixed
+
+- [patch] Empty mutable lanes and axis subviews keep their shape and strides
+  and expose zero-length storage without offsetting the backing pointer.
+  Thanks to lwz23 for the reproducer in #583. Empty read-only lane, axis,
+  axis chunk and dense element iteration also skip unused physical origins.
+
+## [0.56.0] - 2026-12-20
+
+### Breaking
+
+- [minor] Leto 0.55.0 and Leto Ops 0.56.0 move to Aequitas 0.12.0. Both name
+  aequitas quantities in their public signatures, so callers must use
+  aequitas 0.12 types; a crate that mixes Leto with aequitas 0.11 no longer
+  type-checks. No Leto API changes beyond the aequitas version.
+
+### Changed
+
+- [patch] Eunomia floor raised to 0.13.6, the newest release, and
+  `Cargo.lock` refreshed to the latest compatible versions (mnemosyne-backend
+  0.6.2 among them). The Eunomia qualification lane now pins the new floor.
+  Mnemosyne Memory stays on 0.11 until Moirai Runtime publishes a release on
+  Mnemosyne 0.12.
+
+## [0.55.0] - 2026-12-17
+
+### Breaking
+
+- [minor] Leto Ops 0.55.0 types differential-operator spacing. `FiniteDifference`
+  takes `Length<T>` and stores metres. `FiniteDifference3D`,
+  `StaggeredLeapfrog3D` and `YeeCurl` take `Spacing3<T> { x, y, z }`, so three
+  positional spacings are not a constructor. `StaggeredLeapfrog3D::from_parts`
+  takes `InverseSpacing3` and still applies those reciprocals exactly, without
+  a round trip through `1/(1/Δ)`. Stencil kernels are unchanged. Leto stays
+  0.54.0.
+
+## [0.54.0] - 2026-12-17
+
+### Breaking
+
+- [minor] Leto 0.54.0 gives `Point`, `Vector`, `Unit`, `Translation3`,
+  `Isometry3` and `UnitQuaternion` an aequitas dimension and a coordinate
+  frame. Both parameters default to `Dimensionless` and `Unframed`, so
+  `Point3<T>` still names the previous raw value. `coords` and `data` are
+  private; use `coords`, `as_array` and `from_array`. `From<Vector> for Point`
+  is removed. A displacement becomes a position only through
+  `Point::from_displacement_from_origin`. `UnitQuaternion::from_axis_angle`
+  takes an aequitas `Angle`. Position and displacement still share the
+  dimension marker: aequitas has no affine length split yet
+  (`TODO(aequitas#212)`).
+- [minor] Leto Ops 0.54.0 depends on Aequitas 0.11.0 in its public signatures.
+  `phase_error_for_correlation` (formerly
+  `phase_error_degrees_for_correlation`) returns an `Angle`.
+  `phase_shift_correlation_curve` takes `&[Angle<T>]`. `wrap_to_pi` takes and
+  returns `Angle<f64>`; a full turn is 360 `Degree`, not a handwritten `2π`.
+  `ray_line_integrals` and `ray_line_integrals_into` take an `Xyz` length
+  `Point3<f32, _, Xyz>` origin, a length `Vector3` spacing and a `Length<f32>`
+  step. The march still runs on the metre components.
+
 ## [Unreleased]
+
+### Added
+
+- [patch] Add stack-allocated `FixedMatrix::solve_cholesky` and
+  `FixedMatrix::solve_lu` in `leto` using `core::array::from_fn` for `no_std`
+  compatibility.
+- [patch] Add `Vector::normalize`, `Vector::try_normalize` (direct `self / norm`
+  division), and Kahan-form `Vector::angle` (`2 * atan2(‖a - b‖, ‖a + b‖)`).
+
+### Fixed
+
+- [patch] Bump `leto` to `0.55.1` and `leto-ops` to `0.56.1` for the updated
+  `leto` dependency requirement.
 
 ### Changed
 

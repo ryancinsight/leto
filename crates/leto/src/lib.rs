@@ -26,8 +26,9 @@ pub use domain::window::WindowParameters;
 /// ([ADR 0024](../docs/adr/0024-num-complex-removal.md ; see also eunomia ADR 0001)).
 pub use eunomia::Complex;
 pub use geometry::{
-    Isometry3, Point, Point2, Point3, Quaternion, RotationBasisError, Translation3, Unit,
-    UnitQuaternion, Vector, Vector2, Vector3,
+    CoordinateFrame, Isometry3, Kji, Lps, Point, Point2, Point3, Quaternion, Ras,
+    RotationBasisError, Translation3, Unframed, Unit, UnitQuaternion, Vector, Vector2, Vector3,
+    Xyz,
 };
 
 pub use infrastructure::storage::{

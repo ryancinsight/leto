@@ -163,49 +163,138 @@ fn check_case<T: Format>(
     }
 }
 
-fn check_scan<T: Format>(coverage: &mut Coverage, seed: u64) {
+fn check_scan<T: Format>(coverage: &mut Coverage, seed: u64, first: i32, last: i32) {
     let mut rng = Xorshift64::new(seed);
-    for exponent in T::MIN_EXPONENT..=(T::MAX_EXPONENT - 3) {
+    // Replay the prefix through the real generator, not a parallel guess at
+    // RNG consumption. Only the expensive checks are partitioned. Each
+    // (format, exponent, family) sees the same matrix and seed as before.
+    for exponent in T::MIN_EXPONENT..=last {
         for (index, family) in FAMILIES.into_iter().enumerate() {
             let n = 2 + (exponent.unsigned_abs() as usize * 3 + index) % 7;
             let unit_values = family.matrix(n, &mut rng);
-            check_case::<T>(coverage, family, n, &unit_values, exponent);
+            if exponent >= first {
+                check_case::<T>(coverage, family, n, &unit_values, exponent);
+            }
         }
     }
 }
 
-#[test]
-fn random_families_converge_accurately_at_every_normal_magnitude() {
+const WIDE_RANGES: [(i32, i32); 3] = [(-1022, -342), (-341, 339), (340, 1020)];
+
+// Three consecutive 681-binade spans, each with all six seeded families.
+// Fail at compile time if a span or a format boundary is edited in isolation.
+const _: () = {
+    assert!(WIDE_RANGES[0].0 == <f64 as Format>::MIN_EXPONENT);
+    assert!(WIDE_RANGES[0].1 + 1 == WIDE_RANGES[1].0);
+    assert!(WIDE_RANGES[1].1 + 1 == WIDE_RANGES[2].0);
+    assert!(WIDE_RANGES[2].1 == <f64 as Format>::MAX_EXPONENT - 3);
+};
+
+fn verify_scan<T: Format>(
+    label: &'static str,
+    seed: u64,
+    (first, last): (i32, i32),
+    rows: [Row; 4],
+) {
+    let _subscriber = tracing::subscriber::set_default(
+        tracing_subscriber::fmt()
+            .with_test_writer()
+            .with_span_events(tracing_subscriber::fmt::format::FmtSpan::FULL)
+            .with_ansi(false)
+            .without_time()
+            .finish(),
+    );
+    let _scan = tracing::info_span!("graded_scan", label, first, last).entered();
+    let arrange = tracing::info_span!("arrange").entered();
     let mut coverage = Coverage::default();
-    check_scan::<f64>(&mut coverage, 0x5EED_0064);
-    check_scan::<f32>(&mut coverage, 0x5EED_0032);
-    check_scan::<F16>(&mut coverage, 0x5EED_0016);
-    check_scan::<Bf16>(&mut coverage, 0x5EED_BF16);
-    coverage.assert_rows(&[
-        // Cases per site: 2043 exponents x 6 families = 12258 in f64, 251 x 6 = 1506 in f32.
-        (f64::PRECISION, Site::SvdResidual, Row::new(12258, 0)),
-        (f64::PRECISION, Site::SvdOrthogonality, Row::new(12258, 0)),
-        (f64::PRECISION, Site::SchurResidual, Row::new(12258, 0)),
-        (f64::PRECISION, Site::SchurOrthogonality, Row::new(12258, 0)),
-        (f32::PRECISION, Site::SvdResidual, Row::new(1506, 0)),
-        (f32::PRECISION, Site::SvdOrthogonality, Row::new(1506, 0)),
-        (f32::PRECISION, Site::SchurResidual, Row::new(1506, 0)),
-        (f32::PRECISION, Site::SchurOrthogonality, Row::new(1506, 0)),
-        // 27 exponents x 6 families = 162 cases per site.
-        (F16::PRECISION, Site::SvdResidual, Row::new(162, 0)),
-        (F16::PRECISION, Site::SvdOrthogonality, Row::new(162, 0)),
-        (F16::PRECISION, Site::SchurResidual, Row::new(148, 14)),
-        (F16::PRECISION, Site::SchurOrthogonality, Row::new(162, 0)),
-        // 251 exponents x 6 families = 1506 cases per site.
-        (Bf16::PRECISION, Site::SvdResidual, Row::new(0, 1506)),
-        (Bf16::PRECISION, Site::SvdOrthogonality, Row::new(0, 1506)),
-        (Bf16::PRECISION, Site::SchurResidual, Row::new(0, 1506)),
+    let expected = [
+        Site::SvdResidual,
+        Site::SvdOrthogonality,
+        Site::SchurResidual,
+        Site::SchurOrthogonality,
+    ];
+    drop(arrange);
+
+    let act = tracing::info_span!("act").entered();
+    check_scan::<T>(&mut coverage, seed, first, last);
+    drop(act);
+
+    let _assert = tracing::info_span!("assert").entered();
+    let expected: [_; 4] = std::array::from_fn(|i| (T::PRECISION, expected[i], rows[i]));
+    coverage.assert_rows(&expected);
+}
+
+fn verify_wide_scan(label: &'static str, range: (i32, i32)) {
+    // 681 exponents x six families = 4,086 assertions per site per span:
+    // in total the original 12,258 native double-precision cases per site.
+    verify_scan::<f64>(label, 0x5EED_0064, range, [Row::new(4_086, 0); 4]);
+}
+
+#[test]
+fn random_families_cover_the_lower_wide_binades() {
+    verify_wide_scan("lower wide binades", WIDE_RANGES[0]);
+}
+
+#[test]
+fn random_families_cover_the_middle_wide_binades() {
+    verify_wide_scan("middle wide binades", WIDE_RANGES[1]);
+}
+
+#[test]
+fn random_families_cover_the_upper_wide_binades() {
+    verify_wide_scan("upper wide binades", WIDE_RANGES[2]);
+}
+
+#[test]
+fn random_families_cover_single_precision() {
+    // 251 exponents x six families.
+    verify_scan::<f32>(
+        "single precision",
+        0x5EED_0032,
         (
-            Bf16::PRECISION,
-            Site::SchurOrthogonality,
-            Row::new(272, 1234),
+            <f32 as Format>::MIN_EXPONENT,
+            <f32 as Format>::MAX_EXPONENT - 3,
         ),
-    ]);
+        [Row::new(1_506, 0); 4],
+    );
+}
+
+#[test]
+fn random_families_cover_half_precision() {
+    // 27 exponents x six families. Only 14 Schur residual bounds are vacuous.
+    verify_scan::<F16>(
+        "half precision",
+        0x5EED_0016,
+        (
+            <F16 as Format>::MIN_EXPONENT,
+            <F16 as Format>::MAX_EXPONENT - 3,
+        ),
+        [
+            Row::new(162, 0),
+            Row::new(162, 0),
+            Row::new(148, 14),
+            Row::new(162, 0),
+        ],
+    );
+}
+
+#[test]
+fn random_families_cover_brain_half_precision() {
+    // Same 251 exponents as single precision, with the original bound tally.
+    verify_scan::<Bf16>(
+        "brain half precision",
+        0x5EED_BF16,
+        (
+            <Bf16 as Format>::MIN_EXPONENT,
+            <Bf16 as Format>::MAX_EXPONENT - 3,
+        ),
+        [
+            Row::new(0, 1_506),
+            Row::new(0, 1_506),
+            Row::new(0, 1_506),
+            Row::new(272, 1_234),
+        ],
+    );
 }
 
 /// Orders past where `dbdsqr`'s `maxitr·n²·unfl` floor passes the gate's

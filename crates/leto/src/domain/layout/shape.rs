@@ -16,6 +16,10 @@ impl<const N: usize> Layout<N> {
     }
 
     /// Returns the minimum and maximum physical offsets spanned by this layout.
+    ///
+    /// With a zero extent, `(offset, offset)` is a sentinel. It describes
+    /// no storage and neither bound may be used to form a pointer. A rank-zero
+    /// scalar instead has size one and its offset addresses a real element.
     pub fn min_max_offsets(&self) -> (usize, usize) {
         if N == 1 {
             let dim = self.shape[0];

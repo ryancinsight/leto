@@ -3,6 +3,7 @@
 use eunomia::{NumericElement, RealField};
 use leto::{ArrayView3, ArrayViewMut3, LetoError, Result};
 
+use super::super::super::{InverseSpacing3, Spacing3};
 use super::super::coefficients::{staggered_first_derivative_coefficients, TapCoefficients};
 use super::kernels;
 
@@ -41,7 +42,11 @@ impl Axis {
 /// use leto::Array3;
 /// use leto_ops::{Axis, StaggeredLeapfrog3D};
 ///
-/// let op = StaggeredLeapfrog3D::<f64>::new(4, 1.0, 1.0, 1.0).unwrap();
+/// let op = StaggeredLeapfrog3D::<f64>::new(
+///     4,
+///     leto_ops::Spacing3::from_metres(1.0, 1.0, 1.0),
+/// )
+/// .unwrap();
 /// assert_eq!(op.order(), 4);
 /// assert_eq!(op.halo_width(), 2);
 ///
@@ -69,13 +74,13 @@ impl<T: RealField> StaggeredLeapfrog3D<T> {
     /// beyond the coefficient derivation's verified range
     /// ([`MAX_HALF_ORDER`](super::super::coefficients::MAX_HALF_ORDER) tap pairs), and
     /// spacings that are not finite and positive.
-    pub fn new(order: usize, dx: T, dy: T, dz: T) -> Result<Self> {
+    pub fn new(order: usize, spacing: Spacing3<T>) -> Result<Self> {
         if order == 0 || !order.is_multiple_of(2) {
             return Err(LetoError::InvalidInput(format!(
                 "StaggeredLeapfrog3D needs an even, non-zero order, got {order}"
             )));
         }
-        let spacing = [dx, dy, dz];
+        let spacing = spacing.metres();
         require_finite_positive(spacing, "dx, dy, dz")?;
         Ok(Self {
             coefficients: staggered_first_derivative_coefficients(order / 2)?,
@@ -98,7 +103,11 @@ impl<T: RealField> StaggeredLeapfrog3D<T> {
     ///
     /// Returns [`LetoError::InvalidInput`] unless every reciprocal spacing is
     /// finite and positive.
-    pub fn from_parts(coefficients: TapCoefficients<T>, inverse_spacing: [T; 3]) -> Result<Self> {
+    pub fn from_parts(
+        coefficients: TapCoefficients<T>,
+        inverse_spacing: InverseSpacing3<T>,
+    ) -> Result<Self> {
+        let inverse_spacing = inverse_spacing.per_metre();
         require_finite_positive(inverse_spacing, "1/dx, 1/dy, 1/dz")?;
         Ok(Self {
             coefficients,
@@ -129,11 +138,12 @@ impl<T: RealField> StaggeredLeapfrog3D<T> {
         &self.coefficients
     }
 
-    /// Per-axis grid spacing `(dx, dy, dz)`.
+    /// Per-axis grid spacing in metres, named x, y, z.
     #[must_use]
     #[inline]
-    pub fn spacing(&self) -> (T, T, T) {
-        (self.spacing[0], self.spacing[1], self.spacing[2])
+    pub fn spacing(&self) -> Spacing3<T> {
+        let [x, y, z] = self.spacing;
+        Spacing3::from_metres(x, y, z)
     }
 
     /// Courant limit as a multiple of `Δx/c`, for `dimensions` spatial axes.

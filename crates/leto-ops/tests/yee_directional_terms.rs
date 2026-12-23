@@ -10,7 +10,11 @@ fn buffers(op: &YeeCurl<f64>) -> [Vec<f64>; 3] {
 
 fn mode_error(n: usize) -> f64 {
     let dx: f64 = 1. / small(n);
-    let op = YeeCurl::new([n, 2, 3], [dx, 0.6, 1.3]).expect("valid sine lattice");
+    let op = YeeCurl::new(
+        [n, 2, 3],
+        leto_ops::Spacing3::from_metres_array([dx, 0.6, 1.3]),
+    )
+    .expect("valid sine lattice");
     let edges = op.edge_shapes();
     let phase = |x: usize| (2. * std::f64::consts::PI * small(x) * dx).sin();
     let mut edge = edges.map(|s| vec![0.; s.into_iter().product()]);
@@ -50,7 +54,11 @@ fn independent_analytic_midpoint_fourier_mode_has_second_order_convergence() {
 
 #[test]
 fn positive_transpose_has_expected_unprojected_boundary_incidence() {
-    let op = YeeCurl::new([1, 1, 1], [0.5, 2., 3.]).expect("valid one-cell incidence lattice");
+    let op = YeeCurl::new(
+        [1, 1, 1],
+        leto_ops::Spacing3::from_metres_array([0.5, 2., 3.]),
+    )
+    .expect("valid one-cell incidence lattice");
     let h = [vec![0., 0.], vec![0., 0.], vec![1., 1.]];
     let mut e = op.edge_shapes().map(|s| vec![0.; s.into_iter().product()]);
     op.transpose_into(
@@ -75,7 +83,11 @@ fn positive_transpose_has_expected_unprojected_boundary_incidence() {
 #[test]
 fn face_terms_expose_raw_axis_derivatives_and_separate_corrected_signs() {
     use leto_ops::Axis::{X, Y, Z};
-    let op = YeeCurl::new([1, 1, 1], [0.5, 2., 4.]).expect("valid directional-term lattice");
+    let op = YeeCurl::new(
+        [1, 1, 1],
+        leto_ops::Spacing3::from_metres_array([0.5, 2., 4.]),
+    )
+    .expect("valid directional-term lattice");
     let ex = vec![0.; 4];
     let ey = vec![0., 28., 10., 38.]; // E_y = 20 x + 7 z
     let ez = vec![0., 26., 6., 32.]; // E_z = 12 x + 13 y
@@ -129,7 +141,11 @@ fn face_terms_expose_raw_axis_derivatives_and_separate_corrected_signs() {
 #[test]
 fn transpose_terms_keep_boundary_signs_and_skip_pec_inactive_edges() {
     use leto_ops::Axis::{X, Y, Z};
-    let op = YeeCurl::new([1, 1, 1], [0.5, 2., 3.]).expect("valid transpose term lattice");
+    let op = YeeCurl::new(
+        [1, 1, 1],
+        leto_ops::Spacing3::from_metres_array([0.5, 2., 3.]),
+    )
+    .expect("valid transpose term lattice");
     let h = [vec![0., 0.], vec![0., 0.], vec![1., 1.]];
     let mut e = op.edge_shapes().map(|s| vec![0.; s.into_iter().product()]);
     let mut reference = e.clone();
@@ -188,7 +204,11 @@ fn transpose_terms_keep_boundary_signs_and_skip_pec_inactive_edges() {
 
 #[test]
 fn forward_rejects_invalid_shapes_before_callbacks_or_output_changes() {
-    let op = YeeCurl::new([1, 1, 1], [0.5, 2., 3.]).expect("valid incidence lattice");
+    let op = YeeCurl::new(
+        [1, 1, 1],
+        leto_ops::Spacing3::from_metres_array([0.5, 2., 3.]),
+    )
+    .expect("valid incidence lattice");
     let bad_edges = [[8.; 2]; 3];
     let mut face = [[17.; 2]; 3];
     let result = op.curl_terms_into(

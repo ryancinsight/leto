@@ -43,7 +43,11 @@ fn bench_leapfrog_sweeps(c: &mut Criterion) {
     let mut group = c.benchmark_group("leapfrog_64_cubed");
 
     for order in [2_usize, 4] {
-        let op = StaggeredLeapfrog3D::<f64>::new(order, SPACING, SPACING, SPACING).unwrap();
+        let op = StaggeredLeapfrog3D::<f64>::new(
+            order,
+            leto_ops::Spacing3::from_metres(SPACING, SPACING, SPACING),
+        )
+        .unwrap();
         for (label, axis) in [("x", Axis::X), ("y", Axis::Y), ("z", Axis::Z)] {
             group.bench_function(format!("gradient_order{order}_{label}"), |bencher| {
                 bencher.iter(|| {

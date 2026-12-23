@@ -3,9 +3,9 @@
 //!
 //! Each low-dim [`Vector`]/[`Point`] `Deref`s to a `#[repr(C)]` named-field view
 //! with identical memory layout, so `v.x` reads/writes the first component with
-//! zero cost. The casts are sound because every type here is `#[repr(C)]` and
-//! `[T; N]` has the same layout as a struct of `N` `T` fields in declaration
-//! order.
+//! zero cost. The casts are sound because both types are `#[repr(transparent)]`
+//! over `[T; N]` (the dimension and frame markers are zero-sized) and `[T; N]`
+//! has the same layout as a struct of `N` `T` fields in declaration order.
 
 use super::{Point, Vector};
 use core::ops::{Deref, DerefMut};
@@ -55,17 +55,20 @@ pub struct XYZW<T> {
 }
 
 macro_rules! impl_named_access {
-    ($outer:ty, $view:ident, $n:literal) => {
-        impl<T> Deref for $outer {
+    ($outer:ident, $view:ident, $n:literal) => {
+        impl<T, D, F> Deref for $outer<T, $n, D, F> {
             type Target = $view<T>;
             #[inline(always)]
             fn deref(&self) -> &$view<T> {
-                // SAFETY: `Self` is `#[repr(C)]` over `[T; $n]` and `$view<T>` is
-                // `#[repr(C)]` over `$n` `T` fields — identical layout.
+                // SAFETY: `Self` is `#[repr(transparent)]` over `[T; $n]`, and
+                // `$view<T>` is `#[repr(C)]` over `$n` fields of `T`. Those
+                // have the same layout, and the transparent wrapper has the
+                // same address as its array. The dimension and frame markers
+                // are zero-sized and add no fields.
                 unsafe { &*(self as *const Self as *const $view<T>) }
             }
         }
-        impl<T> DerefMut for $outer {
+        impl<T, D, F> DerefMut for $outer<T, $n, D, F> {
             #[inline(always)]
             fn deref_mut(&mut self) -> &mut $view<T> {
                 // SAFETY: see `deref`.
@@ -75,13 +78,13 @@ macro_rules! impl_named_access {
     };
 }
 
-impl_named_access!(Vector<T, 1>, X, 1);
-impl_named_access!(Vector<T, 2>, XY, 2);
-impl_named_access!(Vector<T, 3>, XYZ, 3);
-impl_named_access!(Vector<T, 4>, XYZW, 4);
-impl_named_access!(Point<T, 1>, X, 1);
-impl_named_access!(Point<T, 2>, XY, 2);
-impl_named_access!(Point<T, 3>, XYZ, 3);
+impl_named_access!(Vector, X, 1);
+impl_named_access!(Vector, XY, 2);
+impl_named_access!(Vector, XYZ, 3);
+impl_named_access!(Vector, XYZW, 4);
+impl_named_access!(Point, X, 1);
+impl_named_access!(Point, XY, 2);
+impl_named_access!(Point, XYZ, 3);
 
 #[cfg(test)]
 mod tests {

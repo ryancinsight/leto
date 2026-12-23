@@ -1,6 +1,6 @@
 //! Stack-backed fixed-size vector primitive.
 
-use core::ops::{Add, AddAssign, Div, Index, IndexMut, Mul, Neg, Sub};
+use core::ops::{Add, AddAssign, Div, Index, IndexMut, Mul, Neg, Sub, SubAssign};
 
 /// Stack-backed fixed-size vector.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -118,6 +118,61 @@ where
 {
     fn add_assign(&mut self, rhs: Self) {
         self.for_each_mut(|value, i| *value += rhs.data[i]);
+    }
+}
+
+impl<T, const N: usize> SubAssign for FixedVector<T, N>
+where
+    T: Copy + SubAssign,
+{
+    fn sub_assign(&mut self, rhs: Self) {
+        self.for_each_mut(|value, i| *value -= rhs.data[i]);
+    }
+}
+
+impl<T, const N: usize> From<[T; N]> for FixedVector<T, N> {
+    #[inline]
+    fn from(data: [T; N]) -> Self {
+        Self::new(data)
+    }
+}
+
+impl<T, const N: usize> From<FixedVector<T, N>> for [T; N] {
+    #[inline]
+    fn from(v: FixedVector<T, N>) -> Self {
+        v.data
+    }
+}
+
+impl<const N: usize> FixedVector<f64, N> {
+    /// Squared Euclidean norm of the vector.
+    #[inline]
+    pub fn norm_squared(&self) -> f64 {
+        self.dot(self)
+    }
+
+    /// Euclidean norm of the vector.
+    #[inline]
+    pub fn norm(&self) -> f64 {
+        let mut scale = 0.0_f64;
+        for &v in &self.data {
+            let m = v.abs();
+            if m.is_nan() {
+                return f64::NAN;
+            }
+            if m > scale {
+                scale = m;
+            }
+        }
+        if scale == 0.0 || scale == f64::INFINITY {
+            return scale;
+        }
+        let mut sum = 0.0_f64;
+        for &v in &self.data {
+            let n = v / scale;
+            sum += n * n;
+        }
+        scale * sum.sqrt()
     }
 }
 

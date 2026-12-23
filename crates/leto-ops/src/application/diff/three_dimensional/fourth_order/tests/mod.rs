@@ -37,8 +37,10 @@ fn reversed_storage(field: &Array3<f64>) -> Array3<f64> {
 }
 
 fn apply(field: leto::ArrayView3<'_, f64>, axis: Axis) -> Array3<f64> {
-    let op = FiniteDifference3D::central_fourth_order(SPACING[0], SPACING[1], SPACING[2])
-        .expect("positive spacing");
+    let op = FiniteDifference3D::central_fourth_order(crate::Spacing3::from_metres(
+        SPACING[0], SPACING[1], SPACING[2],
+    ))
+    .expect("positive spacing");
     let mut out = Array3::from_elem(field.shape(), f64::NAN);
     let mut view = out.view_mut();
     match axis {
@@ -202,8 +204,10 @@ fn seeded_offset(shape: [usize; 3], offset: f64) -> Array3<f64> {
 /// The composed form the fused kernel replaces: one buffer per axis, summed
 /// in x, y, z order.
 fn composed_divergence(fields: [&Array3<f64>; 3]) -> Array3<f64> {
-    let op = FiniteDifference3D::central_fourth_order(SPACING[0], SPACING[1], SPACING[2])
-        .expect("positive spacing");
+    let op = FiniteDifference3D::central_fourth_order(crate::Spacing3::from_metres(
+        SPACING[0], SPACING[1], SPACING[2],
+    ))
+    .expect("positive spacing");
     let shape = fields[0].shape();
     let mut parts = [
         Array3::from_elem(shape, f64::NAN),
@@ -233,8 +237,10 @@ fn composed_divergence(fields: [&Array3<f64>; 3]) -> Array3<f64> {
 }
 
 fn fused_divergence(fields: [&Array3<f64>; 3]) -> Array3<f64> {
-    let op = FiniteDifference3D::central_fourth_order(SPACING[0], SPACING[1], SPACING[2])
-        .expect("positive spacing");
+    let op = FiniteDifference3D::central_fourth_order(crate::Spacing3::from_metres(
+        SPACING[0], SPACING[1], SPACING[2],
+    ))
+    .expect("positive spacing");
     let mut out = Array3::from_elem(fields[0].shape(), f64::NAN);
     let mut view = out.view_mut();
     op.divergence_into(
@@ -301,8 +307,10 @@ fn a_transposed_field_gives_the_dense_values() {
         transposed.as_slice().is_none(),
         "the case needs a non-C-dense field"
     );
-    let op = FiniteDifference3D::central_fourth_order(SPACING[0], SPACING[1], SPACING[2])
-        .expect("positive spacing");
+    let op = FiniteDifference3D::central_fourth_order(crate::Spacing3::from_metres(
+        SPACING[0], SPACING[1], SPACING[2],
+    ))
+    .expect("positive spacing");
     let mut out = Array3::from_elem(shape, f64::NAN);
     let mut view = out.view_mut();
     op.divergence_into([fields[0].view(), transposed, fields[2].view()], &mut view)
@@ -314,8 +322,10 @@ fn a_transposed_field_gives_the_dense_values() {
 fn a_mismatched_shape_and_an_unfused_scheme_are_refused() {
     let shape = [6usize, 5, 7];
     let fields = [seeded(shape), seeded(shape), seeded(shape)];
-    let op = FiniteDifference3D::central_fourth_order(SPACING[0], SPACING[1], SPACING[2])
-        .expect("positive spacing");
+    let op = FiniteDifference3D::central_fourth_order(crate::Spacing3::from_metres(
+        SPACING[0], SPACING[1], SPACING[2],
+    ))
+    .expect("positive spacing");
 
     let mut wrong = Array3::<f64>::zeros([6, 5, 6]);
     assert!(op
@@ -326,8 +336,10 @@ fn a_mismatched_shape_and_an_unfused_scheme_are_refused() {
         .is_err());
 
     let mut out = Array3::<f64>::zeros(shape);
-    let second_order = FiniteDifference3D::central_second_order(SPACING[0], SPACING[1], SPACING[2])
-        .expect("positive spacing");
+    let second_order = FiniteDifference3D::central_second_order(crate::Spacing3::from_metres(
+        SPACING[0], SPACING[1], SPACING[2],
+    ))
+    .expect("positive spacing");
     let refusal = second_order.divergence_into(
         [fields[0].view(), fields[1].view(), fields[2].view()],
         &mut out.view_mut(),
