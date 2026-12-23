@@ -1,59 +1,60 @@
 # Coverage and Parity
 
-Leto's coverage claims are scored, not asserted. The parity matrix in
+Leto tracks its coverage row by row. The parity matrix in
 [`docs/completeness/parity_matrix.md`](https://github.com/ryancinsight/leto/blob/main/docs/completeness/parity_matrix.md)
-compares Leto row by row against a named oracle — ndarray 0.16 for the
+lists each operation beside a named reference — ndarray 0.16 for the
 array surface, nalgebra 0.35 for dense linear algebra, NumPy where neither
-Rust crate is the reference — and grades each row with one of five
+Rust crate is the reference — and grades it with one of five
 statuses:
 
-- **Complete** — generic surface + differential test + oracle benchmark.
-- **Verified** — generic surface + differential test; no perf benchmark yet.
+- **Complete** — generic surface, value tests, and a benchmark.
+- **Verified** — generic surface and value tests; no benchmark yet.
 - **Partial** — a subset of the oracle's behavior is present.
 - **Missing** — no Leto counterpart.
 - **Excluded(reason)** — outside the parity denominator, with the
   rationale recorded.
 
 This chapter explains how the grading works and summarizes where Leto
-stands. The matrix itself is the living scoreboard; this page is a
-snapshot and links back to it rather than restating every row.
+stands. The matrix is the row-by-row record; this page is a snapshot and
+links back to it rather than restating every row.
 
-## How differential testing works
+## How the rows are tested
 
-A differential test feeds the same inputs to Leto and to the oracle crate
-and compares the outputs — values, shapes, and error behavior — instead of
-checking Leto against hand-computed expectations alone. Where a closed
-form exists, tests use both: the closed form pins the mathematics, the
-oracle pins the semantics (tie-breaking, axis conventions, edge cases)
-that prose specifications leave ambiguous.
+ndarray and nalgebra name what each row should cover. They are not run as
+part of Leto's tests: both were dev-dependencies until July 2026 and have
+since been removed. The matrix's legend and evidence notes still describe
+the older differential tests against them.
 
-Each matrix row names its evidence. `parity.rs` and `oracle_parity.rs`
-are the differential test files; `kernels.rs` is the Criterion benchmark
-suite that runs the same cases against the oracle, which is what promotes
-a row from Verified to Complete. Runnable end-to-end examples
-(`scalar_reference_parity.rs`, `poisson_sparse_lu_accuracy.rs`) supplement
-the focused contract tests: they check accumulated quantities against
-stated error bounds (for example the `γₙ` rounding bound on sums, dot
-products, and matrix products) on realistic workloads, but they do not
-replace the per-row tests that own each status.
+Today the Rust tests compare Leto with closed forms, plain reference
+loops, and mathematical invariants such as reconstruction and
+orthogonality. `parity.rs` and `oracle_parity.rs` under
+`crates/leto-ops/tests` hold the per-row tests, and the Criterion suite in
+`crates/leto-ops/benches/kernels` measures Leto alone. The Python bindings
+are the live comparison with another library: `test_numpy_parity.py` runs
+them against NumPy and SciPy on identical inputs.
+
+Runnable end-to-end examples (`scalar_reference_parity.rs`,
+`poisson_sparse_lu_accuracy.rs`) supplement the per-row tests: they check
+accumulated quantities against stated error bounds (for example the `γₙ`
+rounding bound on sums, dot products, and matrix products) on realistic
+workloads.
 
 ## Where Leto stands
 
 ### ndarray array surface
 
-All 28 enumerated array rows — construction, rank aliases, slicing,
+The array rows — construction, rank aliases, slicing,
 transpose, broadcast, axis iteration, reshape, elementwise and scalar
 arithmetic, unary math, map/zip families, reductions, scans, matmul,
 structural ops, seeded random, operator overloads, the dynamic-rank
 carrier, and the iterator/chunk/window/lane surface — sit at Verified or
-Complete, with no Partial or Missing rows. Statistics rows (variance,
+Complete, with no Partial or Missing rows. The statistics rows (variance,
 quantile/median with five interpolations, covariance, Pearson
-correlation) are likewise Verified against ndarray-stats and NumPy
-oracles.
+correlation) are Verified too, against closed forms and reference loops.
 
 ### nalgebra linear-algebra surface
 
-Every implemented decomposition and property row is Verified or
+Every decomposition and property row the matrix lists is Verified or
 Complete, including the rank-revealing and secondary factorizations:
 full-pivot LU, column-pivoted QR, Bunch–Kaufman, UDU, rank-revealing SVD
 with pseudo-inverse, non-symmetric eigenvalues via real Schur,
@@ -61,6 +62,11 @@ Hessenberg and bidiagonal reductions, matrix exponential and powers,
 trace, numerical rank, and Kronecker products. Decompositions are
 reachable both as free functions and as fluent methods on any rank-2
 receiver (`m.lu()`, `m.det()`, `m.solve(&b)`).
+
+nalgebra also ships a polar decomposition, a public symmetric
+tridiagonalization, and complex versions of most factorizations. Leto's
+decompositions are real-valued, apart from the Hermitian eigensolver and
+the complex solve and inverse.
 
 Two nalgebra rows are left out of the parity score, per ADR 0008:
 compile-time fixed *shapes* on the array type (type-level dimensions
@@ -82,8 +88,8 @@ honest gaps are:
 | Polynomials | Missing | no polynomial type or `polyfit`; Legendre *functions* exist |
 | `.npy` / `.npz` I/O | Missing | the Python bridge converts live NumPy arrays in memory only |
 | Random | Partial | seeded uniform/normal over Xorshift64; no other distributions, shuffle, or Generator API |
-| Dtypes | Partial | f32/f64 SIMD kernels, integer and complex support; no bool or f16/bf16 kernels |
-| Special functions | Partial | erf, Bessel J/K subset, sinc, digamma, Legendre; no gamma/beta or elliptic families |
+| Dtypes | Partial | SIMD kernels for f32, f64, f16, and bf16, plus integer and complex support; no bool kernels |
+| Special functions | Partial | erf, erfc, log-gamma, digamma, sinc, Bessel J/K subset, Legendre; no gamma, beta, or elliptic functions |
 | Masked arrays | Missing | no masked-array type |
 
 FFT is absent by design, not by omission: spectral transforms are owned
@@ -108,10 +114,13 @@ median of Criterion sample-size 10; identical pinned f64 inputs):
 | sum reverse 256² | 4.78 µs | 6.07 µs | — | faster |
 | norm_l2 reverse 256² | 9.35 µs | 30.9 µs | — | faster |
 
-The pattern is consistent: elementwise, reduction, and strided-view cases
-run at or ahead of the oracles, while dense matmul trails by roughly 2×
-and is tracked as an open item in the matrix. Internal release benchmarks
-and their recorded medians live in
+In that June run, reductions, `exp`, and the reversed views were faster
+than the references, elementwise add was slower, and dense matmul trailed
+by roughly 2×. The last comparison with ndarray, on 2026-07-23 with
+parallel matmul, had Leto slower at 64², level at 128² within the
+confidence intervals, and about 4× faster at 256². The matrix also records
+singular values at about 3.6–3.8× nalgebra's time. These are single-machine
+measurements. The July audit and Leto's own release medians are in
 [`docs/benchmarks.md`](https://github.com/ryancinsight/leto/blob/main/docs/benchmarks.md);
 a public, vs-incumbent benchmark page is planned but does not exist yet,
 and no number on this page should be read as one.
@@ -120,5 +129,5 @@ and no number on this page should be read as one.
 
 The full row-by-row matrix, with per-row evidence files, is
 [`docs/completeness/parity_matrix.md`](https://github.com/ryancinsight/leto/blob/main/docs/completeness/parity_matrix.md).
-It is updated per closed row; when this chapter and the matrix disagree,
-the matrix wins.
+It is updated per closed row; where this chapter and a row's status
+disagree, the matrix wins.

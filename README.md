@@ -3,10 +3,10 @@
 Leto is a const-rank, zero-copy N-dimensional array library for Rust. Rank
 is a compile-time parameter, shapes and strides are runtime values, and
 views — slicing, transposition, broadcasting — borrow storage instead of
-copying it. On top of that core sits a dense linear-algebra suite covering
-nalgebra's decompositions, sparse storage and solvers, and the elementwise,
-reduction, convolution, and attention kernels a numerics codebase needs
-day to day.
+copying it. On top of that core sits a dense linear-algebra suite with
+nalgebra's main decompositions, sparse storage and solvers, and the
+elementwise, reduction, convolution, and attention kernels a numerics
+codebase needs day to day.
 
 Two crates:
 
@@ -17,7 +17,7 @@ Two crates:
   matmul, dense and sparse linear algebra, convolution, attention, and
   optimization extras, with SIMD and parallel dispatch.
 
-Python users reach the same kernels through
+Python users reach a subset of these kernels through
 [`leto-python` on PyPI](https://pypi.org/project/leto-python/), a thin
 PyO3/NumPy boundary with wheels for CPython 3.9–3.13.
 
@@ -52,7 +52,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
   time while shapes stay dynamic; slicing with negative indices and steps,
   new axes, and ellipsis produces views, not copies, and broadcasting
   reuses source strides.
-- **Dense linear algebra in nalgebra's range.** LU with partial and full
+- **Dense linear algebra.** LU with partial and full
   pivoting, QR with and without column pivoting, Cholesky, Bunch–Kaufman
   and UDU for symmetric-indefinite systems, SVD (rank-revealing), Schur,
   Hessenberg and bidiagonal reductions, symmetric and Hermitian
@@ -62,23 +62,25 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 - **Sparse and beyond-dense extras.** CSR/CSC/COO storage in the core;
   sparse LU and SpGEMM, convolution and transposed convolution, scaled
   dot-product attention, pooling, and L-BFGS in `leto-ops`.
-- **Checked against the incumbents.** Kernels are differentially tested
-  against ndarray 0.16 and nalgebra 0.35 — same inputs, compared outputs,
-  error bounds stated — and the scoreboard is public: see
+- **Tested against known answers.** Rust kernels are checked against closed
+  forms, reference loops, and mathematical invariants with stated error
+  bounds, and the Python bindings against NumPy and SciPy on the same
+  inputs. Coverage is tracked row by row against ndarray and nalgebra: see
   [Coverage and parity](https://ryancinsight.github.io/leto/coverage_parity.html).
 
 ## How It Compares, and Current Limits
 
-Against `ndarray`, Leto trades runtime rank for const rank: rank errors
-surface at compile time instead of as runtime panics, at the cost of a
-separate dynamic-rank carrier (`ArrayD`) at boundaries. Against
-`nalgebra`, Leto keeps dimensions as runtime values. Both ship the same
-dense decompositions, Bunch–Kaufman, UDU, and full-pivot LU included, and
-Leto adds an NNLS solver. Against NumPy, Leto is native Rust with no
-interpreter boundary — and a smaller surface. The honest gaps today: no
+Like `ndarray`, Leto fixes rank at compile time for its main array type and
+offers a dynamic-rank carrier (`ArrayD`) for boundaries; Leto adds the
+linear algebra in the same workspace. Against `nalgebra`, Leto keeps
+dimensions as runtime values. Both ship the main dense decompositions,
+Bunch–Kaufman, UDU, and full-pivot LU included. Leto adds an NNLS solver;
+nalgebra adds polar decomposition and complex versions of most
+factorizations. Against NumPy, Leto is native Rust with no interpreter
+boundary — and a smaller surface. The honest gaps today: no
 `arange`/`linspace` constructors yet, no general `sort`/`argsort` (only
-`topk_axis`), random limited to seeded uniform/normal, no boolean or
-float16 kernels, and no `.npy`/`.npz` file I/O from Rust. FFT is not a gap but a boundary:
+`topk_axis`), random limited to seeded uniform/normal, no boolean kernels,
+and no `.npy`/`.npz` file I/O from Rust. FFT is not a gap but a boundary:
 spectral transforms live in Atlas's `apollo` crates, which consume Leto
 views. The full matrix is in the
 [coverage and parity chapter](https://ryancinsight.github.io/leto/coverage_parity.html).
