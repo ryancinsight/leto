@@ -71,6 +71,29 @@ where
         return Ok(());
     }
 
+    if matrix_count == 1
+        && rows == columns
+        && rows.is_power_of_two()
+        && (256..=1024).contains(&rows)
+        && core::mem::size_of::<T>() >= 4
+    {
+        #[cfg(feature = "parallel")]
+        if parallel_transpose_applies::<Complex<T>>(total_len) {
+            let row_bytes = rows * core::mem::size_of::<Complex<T>>();
+            let rows_per_task = (PARALLEL_TRANSPOSE_TASK_BYTES / row_bytes).max(4);
+            moirai::for_each_chunk_mut_enumerated_with::<moirai::Parallel, _, _>(
+                destination,
+                rows_per_task * rows,
+                |index, task| {
+                    transpose_quads(source, task, rows, index * rows_per_task);
+                },
+            );
+            return Ok(());
+        }
+        transpose_quads(source, destination, rows, 0);
+        return Ok(());
+    }
+
     #[cfg(feature = "parallel")]
     if parallel_transpose_applies::<Complex<T>>(total_len) {
         transpose_in_tasks(source, destination, matrix_len, rows, columns);
@@ -83,6 +106,27 @@ where
         transpose_copy(source_matrix, destination_matrix, rows, columns)?;
     }
     Ok(())
+}
+
+/// A four-column window keeps four contiguous output streams and consumes
+/// four adjacent input elements together. This avoids gathering 32 different
+/// rows into the same L1 set at power-of-two pitches. No temporary matrix.
+fn transpose_quads<T: Copy>(source: &[T], destination: &mut [T], side: usize, start: usize) {
+    for (group, block) in destination.chunks_exact_mut(4 * side).enumerate() {
+        let (a, rest) = block.split_at_mut(side);
+        let (b, rest) = rest.split_at_mut(side);
+        let (c, d) = rest.split_at_mut(side);
+        let col = start + group * 4;
+        for (i, row) in source.chunks_exact(side).enumerate() {
+            let [x, y, z, w] = row[col..col + 4] else {
+                unreachable!("four adjacent columns")
+            };
+            a[i] = x;
+            b[i] = y;
+            c[i] = z;
+            d[i] = w;
+        }
+    }
 }
 
 /// Whether a validated batch of `total_len` elements is worth spreading over
