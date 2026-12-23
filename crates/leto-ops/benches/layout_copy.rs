@@ -20,7 +20,13 @@ use std::time::Duration;
 
 const TRANSPOSE_TILE: usize = 32;
 const SHAPES: [[usize; 2]; 4] = [[4_096, 16], [4_096, 64], [16_384, 16], [65_536, 4]];
-const COMPLEX_BATCHES: [(usize, usize, usize); 2] = [(1_024, 4, 4), (256, 16, 16)];
+const COMPLEX_BATCHES: [(usize, usize, usize); 5] = [
+    (1_024, 4, 4),
+    (256, 16, 16),
+    (1, 256, 256),
+    (1, 512, 512),
+    (1, 1024, 1024),
+];
 
 fn input(shape: [usize; 2]) -> Array2<Complex<f64>> {
     Array2::from_shape_fn(shape, |[row, column]| {
