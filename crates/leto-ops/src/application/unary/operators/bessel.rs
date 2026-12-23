@@ -5,7 +5,7 @@
 //! at `f64`), `k0` evaluates the Abramowitz & Stegun 9.8.5/9.8.6 program in
 //! lane precision. The GPU dialect macros keep their own coefficients —
 //! shader code cannot call Rust — and the lanewise tests check them against
-//! the scalar oracles.
+//! the eunomia core.
 
 use super::contract::UnaryOp;
 use crate::domain::RealScalar;
@@ -14,11 +14,10 @@ use eunomia::RealField;
 /// Bessel function of the first kind J0 operation marker.
 ///
 /// Zero-sized: evaluates [`RealField::bessel_j0`] in lane precision
-/// (libm-routed). This is no longer the same program as the scalar
-/// [`j0`](crate::application::special::j0), which keeps the
-/// Numerical-Recipes rational/Hankel form as the device-shader oracle; the
-/// two agree within the retired program's documented error (see the
-/// lanewise oracle note in `tests/ops/unary_math/special.rs`).
+/// (libm-routed). This is not the same program as the scalar
+/// [`j0`](crate::application::special::j0) (series/Chebyshev/Hankel,
+/// machine precision since leto #595); the two agree to libm's ulp-scale
+/// error (see the lanewise oracle note in `tests/ops/unary_math/special.rs`).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct J0Op;
 impl crate::private::Sealed for J0Op {}
@@ -43,10 +42,12 @@ impl<T: RealScalar + RealField> UnaryOp<T> for J1Op {
 }
 /// Modified Bessel function of the second kind K0 operation marker.
 ///
-/// Zero-sized: evaluates [`RealField::bessel_k0`] in lane precision. This is
-/// the elementwise counterpart of
-/// [`bessel_k0`](crate::application::special::bessel_k0), evaluating the
-/// same nested formulation in the lane precision.
+/// Zero-sized: evaluates [`RealField::bessel_k0`] in lane precision
+/// (the A&S 9.8 program). This is not the same program as the scalar
+/// [`bessel_k0`](crate::application::special::bessel_k0)
+/// (series/Chebyshev/Hankel-asymptotic, machine precision since
+/// leto #596); the two agree only to the A&S bound (~1.5e-7) — see
+/// the lanewise oracle note in `tests/ops/unary_math/special.rs`.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct K0Op;
 impl crate::private::Sealed for K0Op {}

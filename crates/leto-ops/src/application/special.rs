@@ -9,10 +9,10 @@
 //! | Function | Description |
 //! |----------|-------------|
 //! | [Sinc](crate::application::special::sinc) | Unnormalized cardinal sine sin(x)/x |
-//! | [Error function](crate::application::special::erf) | Gaussian error function (A&S 7.1.26) |
+//! | [Error function](crate::application::special::erf) | Gaussian error function (incomplete-gamma series / continued fraction; rel ≤ 8e-16 oracle-measured) |
 //! | [J₀](crate::application::special::j0), [J₁](crate::application::special::j1), [Jₙ](crate::application::special::jn) | Bessel functions of the first kind |
-
-use eunomia::RealField;
+//! | [K₀](crate::application::special::bessel_k0), [K₁](crate::application::special::bessel_k1) | Modified Bessel functions of the second kind (owned here; see [`bessel_k0`]) |
+//! | [jₙ](crate::application::special::spherical_bessel_j), [yₙ](crate::application::special::spherical_bessel_y) | Spherical Bessel functions of the first and second kind |
 
 /// Unnormalized cardinal sine `sinc(x) = sin(x)/x`, with the removable
 /// singularity `sinc(0) = 1`.
@@ -29,107 +29,473 @@ pub fn sinc(x: f64) -> f64 {
     }
 }
 
-/// Gaussian error function `erf(x)` via the Abramowitz & Stegun 7.1.26
-/// rational approximation.
+/// Complementary error function `erfc(x)` for `x > 0`, `x² ≥ 3`, via
+/// the continued fraction for the regularised upper incomplete gamma
+/// `Q(1/2, x²)` (Lentz's algorithm; DLMF 8.9.2). `erfc(x) = Q(1/2, x²)`
+/// and the fraction converges rapidly in this region.
+fn erfc_cf(x: f64) -> f64 {
+    const A: f64 = 0.5;
+    const FRAC_1_SQRT_PI: f64 = 0.564_189_583_547_756_3;
+    const FPMIN: f64 = 1e-300;
+    let z = x * x;
+    let mut b = z + 1.0 - A;
+    let mut c = 1.0 / FPMIN;
+    let mut d = 1.0 / b;
+    let mut h = d;
+    for i in 1..=1000usize {
+        let an = -(i as f64) * (i as f64 - A);
+        b += 2.0;
+        d = an * d + b;
+        if d.abs() < FPMIN {
+            d = FPMIN;
+        }
+        c = b + an / c;
+        if c.abs() < FPMIN {
+            c = FPMIN;
+        }
+        d = 1.0 / d;
+        let del = d * c;
+        h *= del;
+        if (del - 1.0).abs() < 1e-17 {
+            break;
+        }
+    }
+    (-z).exp() * x * FRAC_1_SQRT_PI * h
+}
+
+/// Gaussian error function `erf(x)`.
 ///
-/// Maximum absolute error `|ε| ≤ 1.5×10⁻⁷`.
-#[inline]
+/// Evaluated as the regularised lower incomplete gamma
+/// `erf(x) = P(1/2, x²)`: the (all-positive) series
+/// `P = e^{−z}·x/√π·Σₙ sₙ`, `s₀ = 2`, `sₙ₊₁ = sₙ·z/(n + 3/2)`, for
+/// `x² < 3`, and as `1 − Q(1/2, x²)` with the continued fraction of
+/// [`erfc_cf`] above. The series form is analytic at the origin, so
+/// the relative error stays at rounding level down to `|x| = 1e-300`
+/// — the retired Abramowitz & Stegun 7.1.26 form (`1 − p·e^{−x²}`)
+/// cancelled there, with relative error growing like `1/|x|`, and
+/// measured ~1e-7 relative in the working range (leto #594).
+///
+/// Measured against a 60-digit mpmath oracle on the 5,603-point
+/// check grid: max relative error 7.9e-16 over the whole grid,
+/// saturation region included.
 #[must_use]
 pub fn erf(x: f64) -> f64 {
-    const P: f64 = 0.327_591_1;
-    const A: [f64; 5] = [
-        0.254_829_592,
-        -0.284_496_736,
-        1.421_413_741,
-        -1.453_152_027,
-        1.061_405_429,
-    ];
-    let sign = if x < 0.0 { -1.0 } else { 1.0 };
+    const FRAC_1_SQRT_PI: f64 = 0.564_189_583_547_756_3;
+    if x.is_nan() {
+        return f64::NAN;
+    }
     let ax = x.abs();
-    let t = 1.0 / (1.0 + P * ax);
-    let poly = (A[4]
-        .mul_add(t, A[3])
-        .mul_add(t, A[2])
-        .mul_add(t, A[1])
-        .mul_add(t, A[0]))
-        * t;
-    sign * poly.mul_add(-(-ax * ax).exp(), 1.0)
+    if ax == f64::INFINITY {
+        return if x < 0.0 { -1.0 } else { 1.0 };
+    }
+    let z = ax * ax;
+    let v = if z < 3.0 {
+        // Series for P(1/2, z); all terms positive.
+        let mut s = 2.0_f64;
+        let mut sum = 2.0_f64;
+        for n in 0..200usize {
+            s *= z / (n as f64 + 1.5);
+            sum += s;
+            if s <= 1e-17 * sum {
+                break;
+            }
+        }
+        (-z).exp() * ax * FRAC_1_SQRT_PI * sum
+    } else {
+        1.0 - erfc_cf(ax)
+    };
+    if x < 0.0 {
+        -v
+    } else {
+        v
+    }
+}
+
+/// Evaluate a Chebyshev series `Σ cₖ Tₖ(t)` on `[a, b]` by Clenshaw's
+/// algorithm, where `t` is `x` mapped affinely onto `[-1, 1]`.
+///
+/// The coefficient tables in this module are Chebyshev–Lobatto
+/// interpolants generated with mpmath at 50 digits and rounded to f64;
+/// each table's doc comment records the error measured for the rounded
+/// table in this arithmetic.
+fn cheb_eval(coeffs: &[f64], a: f64, b: f64, x: f64) -> f64 {
+    let t = (2.0 * x - a - b) / (b - a);
+    let mut b1 = 0.0_f64;
+    let mut b2 = 0.0_f64;
+    for &c in coeffs[1..].iter().rev() {
+        let b0 = 2.0 * t * b1 - b2 + c;
+        b2 = b1;
+        b1 = b0;
+    }
+    t * b1 - b2 + coeffs[0]
+}
+
+/// Hankel asymptotic expansion of `J_ν(x)` for large `x`, with the
+/// coefficients `aₖ(ν) = Π (4ν² − (2j−1)²) / (k! 8ᵏ)` generated by
+/// recurrence and the series truncated while its terms still decrease
+/// (near-optimal truncation). Shared by [`j0`]/[`j1`]; the spherical and
+/// modified-Bessel asymptotics use the same `aₖ` family.
+fn bessel_j_asym(nu: f64, x: f64) -> f64 {
+    use std::f64::consts::PI;
+    let inv_x = 1.0 / x;
+    let mut p = 1.0_f64; // Σ (-1)^j a_{2j} x^{-2j}
+    let mut q = 0.0_f64; // Σ (-1)^j a_{2j+1} x^{-(2j+1)}
+    let mut a = 1.0_f64; // a_k(ν)
+    let mut pow = 1.0_f64; // x^{-k}
+    let mut prev = f64::INFINITY;
+    for k in 1..=200usize {
+        let kf = k as f64;
+        a *= (4.0 * nu * nu - (2.0 * kf - 1.0) * (2.0 * kf - 1.0)) / (8.0 * kf);
+        pow *= inv_x;
+        let term = a * pow;
+        if term.abs() > prev.abs() || term.abs() < 1e-19 {
+            break; // diverging (past optimal) or negligible
+        }
+        prev = term;
+        let sign = if (k / 2) % 2 == 0 { 1.0 } else { -1.0 };
+        if k % 2 == 0 {
+            p += sign * term;
+        } else {
+            q += sign * term;
+        }
+    }
+    let chi = x - nu * PI / 2.0 - PI / 4.0;
+    (2.0 / (PI * x)).sqrt() * (p * chi.cos() - q * chi.sin())
+}
+
+/// Chebyshev coefficients for `J₀` on `[3, 10]` (degree 24).
+/// Max amplitude-scaled error of the rounded table: 3.5e-16.
+const J0_CHEB_3_10: [f64; 25] = [
+    -0.11888500659114729,
+    0.11411619981866732,
+    -0.24243332080353652,
+    -0.1191033177955456,
+    0.12165059132662456,
+    0.012593519110876824,
+    -0.014084656630524914,
+    -0.0005613914659769855,
+    0.0007841967629695682,
+    1.3249848343055892e-05,
+    -2.624557503908698e-05,
+    -1.647380163518244e-07,
+    5.913355133887337e-07,
+    4.242981052817662e-10,
+    -9.618877388620806e-09,
+    2.3141689106265925e-11,
+    1.185135852636022e-10,
+    -5.015444299792769e-13,
+    -1.1456589282099612e-12,
+    6.0921650288443526e-15,
+    8.927508618413404e-15,
+    -5.319977057391658e-17,
+    -5.729699380618385e-17,
+    3.603422198426183e-19,
+    3.0819774327058566e-19,
+];
+
+/// Chebyshev coefficients for `J₀` on `[10, 20]` (degree 30).
+/// Max amplitude-scaled error of the rounded table: 7.1e-16.
+const J0_CHEB_10_20: [f64; 31] = [
+    -0.009524818774855203,
+    0.14042314922147572,
+    -0.02378604352264662,
+    0.15422226193156133,
+    -0.015232119500937051,
+    -0.10723392240868883,
+    0.01097535531722836,
+    0.021013822606389804,
+    -0.002071892767246546,
+    -0.0020641906205761673,
+    0.00019471355868218152,
+    0.00012401836906643932,
+    -1.116800590795905e-05,
+    -5.072458324691943e-06,
+    4.357633843422183e-07,
+    1.511316061371469e-07,
+    -1.238751518801689e-08,
+    -3.4374243287438174e-09,
+    2.6898640992695783e-10,
+    6.176994933498088e-11,
+    -4.6189900911706406e-12,
+    -9.003765987869433e-13,
+    6.440928014587691e-14,
+    1.0870014493486334e-14,
+    -7.447873124759096e-16,
+    -1.105487207644629e-16,
+    7.263990753901008e-18,
+    9.605054816566954e-19,
+    -6.060452742782893e-20,
+    -7.167412207557638e-21,
+    4.37630005451546e-22,
+];
+
+/// Chebyshev coefficients for `J₁` on `[3, 10]` (degree 24).
+/// Max amplitude-scaled error of the rounded table: 5.0e-16.
+const J1_CHEB_3_10: [f64; 25] = [
+    0.05258241597255073,
+    0.0438595054244049,
+    0.17037408898433992,
+    -0.233207146922494,
+    -0.0338030272365954,
+    0.04485134753836217,
+    0.0021784559373383846,
+    -0.003438903766294686,
+    -6.710992656955722e-05,
+    0.00014599572156619723,
+    1.0321506233016553e-06,
+    -3.9789929428712305e-06,
+    -3.345479481240903e-09,
+    7.587914893722959e-08,
+    -1.9355069914778237e-10,
+    -1.0718701717368635e-09,
+    4.806636048782714e-12,
+    1.168260781607096e-11,
+    -6.550984244455093e-14,
+    -1.0131258837383369e-13,
+    6.336635839048551e-16,
+    7.160813985877593e-16,
+    -4.7339176806384505e-18,
+    -4.18499592223617e-18,
+    2.853190775442528e-20,
+];
+
+/// Chebyshev coefficients for `J₁` on `[10, 20]` (degree 30).
+/// Max amplitude-scaled error of the rounded table: 5.5e-16.
+const J1_CHEB_10_20: [f64; 31] = [
+    -0.03934796708532307,
+    0.022961819411921866,
+    -0.022526674482055864,
+    0.00393298459380457,
+    0.16254003983581775,
+    -0.02043840660769471,
+    -0.05192780498155994,
+    0.0059024461536533535,
+    0.00691089831633152,
+    -0.0007276107015355931,
+    -0.0005201879177426828,
+    5.1243533193133e-05,
+    2.549290614965023e-05,
+    -2.362895165070438e-06,
+    -8.83877138747876e-07,
+    7.73797872459843e-08,
+    2.2912498075005426e-08,
+    -1.9003099573237955e-09,
+    -4.619873604525312e-10,
+    3.639219415030086e-11,
+    7.464254493323461e-12,
+    -5.59726579064269e-13,
+    -9.890893648686205e-14,
+    7.0750862194477645e-15,
+    1.0951968532123736e-15,
+    -7.487198031913839e-17,
+    -1.029035446594549e-17,
+    6.735231520378858e-19,
+    8.311130112023047e-20,
+    -5.18123454295437e-21,
+    -5.832861858652525e-22,
+];
+
+/// Power series `Σ (-y)ᵏ/(k!)²` for `J₀` at `y = (x/2)²`, `|x| ≤ 3`
+/// (cancellation bounded by `I₀(3) ≈ 4.9`, so the absolute error stays
+/// at the few-ulp level).
+fn j0_series(x: f64) -> f64 {
+    let y = x * x / 4.0;
+    let mut term = 1.0_f64;
+    let mut sum = 1.0_f64;
+    for k in 1..=60usize {
+        let kf = k as f64;
+        term *= -y / (kf * kf);
+        sum += term;
+        if term.abs() < 1e-19 {
+            break;
+        }
+    }
+    sum
+}
+
+/// Power series `Σ (-y)ᵏ/(k!(k+1)!)` for `2J₁(x)/x` at `y = (x/2)²`,
+/// `|x| ≤ 3`.
+fn j1_series(x: f64) -> f64 {
+    let y = x * x / 4.0;
+    let mut term = 1.0_f64;
+    let mut sum = 1.0_f64;
+    for k in 1..=60usize {
+        let kf = k as f64;
+        term *= -y / (kf * (kf + 1.0));
+        sum += term;
+        if term.abs() < 1e-19 {
+            break;
+        }
+    }
+    x / 2.0 * sum
 }
 
 /// Bessel function of the first kind J₀(x).
 ///
-/// Uses the Numerical-Recipes rational approximation for |x| ≤ 8 and
-/// Hankel's asymptotic expansion otherwise.  Error ≲ 2×10⁻⁹.
+/// Piecewise: power series for `|x| ≤ 3`, Chebyshev–Lobatto tables on
+/// `[3, 10]` and `[10, 20]`, Hankel asymptotic expansion above 20.
+/// Measured against a 60-digit mpmath oracle on the 8,731-point check
+/// grid (leto #595): max amplitude-scaled error 3.2e-14 over the whole
+/// grid — ≤ 1e-15 for `|x| ≤ 100`, the worst points sit at `|x| > 500`
+/// where f64 argument reduction of the asymptotic phase dominates
+/// (the retired Numerical-Recipes program measured 2.5e-5 near its
+/// branch crossover, against a documented "≲2e-9").
 #[must_use]
 pub fn j0(x: f64) -> f64 {
-    use std::f64::consts::{FRAC_PI_4, PI};
-    if x == 0.0 {
-        return 1.0;
-    }
     let ax = x.abs();
-    if ax < 8.0 {
-        let y = x * x;
-        let num = 57568490574.0_f64
-            + y * (-13362590354.0
-                + y * (651619640.7 + y * (-11214424.18 + y * (77392.33017 + y * (-184.9052456)))));
-        let den = 57568490411.0_f64
-            + y * (1029532985.0 + y * (9494680.718 + y * (59272.64853 + y * (267.8532712 + y))));
-        num / den
+    if ax <= 3.0 {
+        j0_series(x)
+    } else if ax <= 10.0 {
+        cheb_eval(&J0_CHEB_3_10, 3.0, 10.0, ax)
+    } else if ax <= 20.0 {
+        cheb_eval(&J0_CHEB_10_20, 10.0, 20.0, ax)
     } else {
-        let z = 8.0 / ax;
-        let y = z * z;
-        let xx = ax - FRAC_PI_4;
-        let p = 1.0
-            + y * (-0.001098628627
-                + y * (0.000002734510407 + y * (-2.073370639e-6 + y * 2.093887211e-7)));
-        let q = -0.01562499995
-            + y * (0.0001430488765
-                + y * (-6.911147651e-5 + y * (7.621095161e-5 - y * 9.34935152e-7)));
-        (2.0 / (PI * ax)).sqrt() * (p * xx.cos() - z * q * xx.sin())
+        bessel_j_asym(0.0, ax)
     }
 }
 
 /// Bessel function of the first kind J₁(x).
+///
+/// Same piecewise structure as [`j0`]; odd, so the sign is applied
+/// after evaluating at `|x|`. Measured against a 60-digit mpmath
+/// oracle on the 8,731-point check grid (leto #595): max
+/// amplitude-scaled error 4.9e-14 over the whole grid, with the same
+/// large-`|x|` argument-reduction caveat as [`j0`].
 #[must_use]
 pub fn j1(x: f64) -> f64 {
-    use std::f64::consts::PI;
-    if x == 0.0 {
-        return 0.0;
-    }
     let ax = x.abs();
-    if ax < 8.0 {
-        let y = x * x;
-        let num = x
-            * (72362614232.0_f64
-                + y * (-7895059235.0
-                    + y * (242396853.1
-                        + y * (-2972611.439 + y * (15704.48260 + y * (-30.16036606))))));
-        let den = 144725228442.0_f64
-            + y * (2300535178.0 + y * (18583304.74 + y * (99447.43394 + y * (376.9991397 + y))));
-        num / den
+    let r = if ax <= 3.0 {
+        j1_series(ax)
+    } else if ax <= 10.0 {
+        cheb_eval(&J1_CHEB_3_10, 3.0, 10.0, ax)
+    } else if ax <= 20.0 {
+        cheb_eval(&J1_CHEB_10_20, 10.0, 20.0, ax)
     } else {
-        let z = 8.0 / ax;
-        let y = z * z;
-        let xx = ax - 3.0 * PI / 4.0;
-        let p = 1.0
-            + y * (0.183105e-2 + y * (-3.516396496e-5 + y * (2.457520174e-5 - y * 2.400505341e-7)));
-        let q = 0.04687499995_f64
-            + y * (-0.2002690873e-3
-                + y * (8.449199096e-5 + y * (-8.8228987e-5 + y * 1.050343160e-6)));
-        let r = (2.0 / (PI * ax)).sqrt() * (p * xx.cos() - z * q * xx.sin());
-        if x < 0.0 {
-            -r
-        } else {
-            r
+        bessel_j_asym(1.0, ax)
+    };
+    if x < 0.0 {
+        -r
+    } else {
+        r
+    }
+}
+
+/// Power series for `Jₙ(x)`, `n ≥ 2`, `0 < x ≤ 2`:
+/// `Jₙ(x) = Σₖ (-1)ᵏ (x/2)²ᵏ⁺ⁿ / (k! (n+k)!)`, summed from the leading
+/// term `(x/2)ⁿ/n!` — formed as a product of factors `≤ 1`, so it
+/// underflows gracefully to the true (subnormal-scale) value's rounding.
+fn jn_series(n: usize, x: f64) -> f64 {
+    let h = x / 2.0;
+    let mut term = 1.0_f64;
+    for i in 1..=n {
+        term *= h / i as f64;
+    }
+    let mut sum = term;
+    for k in 1..=200usize {
+        term *= -h * h / (k as f64 * (n + k) as f64);
+        sum += term;
+        if term.abs() <= 1e-17 * sum.abs() || term == 0.0 {
+            break;
         }
     }
+    sum
+}
+
+/// Upward recurrence for `Jₙ(x)`, `2 ≤ n ≤ x`, from the [`j0`]/[`j1`]
+/// anchors. Upward recurrence for `J` is stable in this regime (the
+/// dominant-solution contamination stays at anchor scale while
+/// `n ≤ x`); it is the `n > x` regime where it fails, which is what
+/// [`jn_miller`] covers.
+fn jn_upward(n: usize, x: f64) -> f64 {
+    let mut b_prev = j0(x);
+    let mut b_cur = j1(x);
+    if n == 2 {
+        return 2.0 / x * b_cur - b_prev;
+    }
+    for k in 1..n {
+        let b_next = (2.0 * k as f64 / x) * b_cur - b_prev;
+        b_prev = b_cur;
+        b_cur = b_next;
+    }
+    b_cur
+}
+
+/// Miller downward recurrence for `Jₙ(x)`, `n ≥ 2`, `n > x > 2`.
+///
+/// The starting order `M` sits above `n` (hence above `x`) by a
+/// margin growing like `x^{1/3}` (the retired implementation started
+/// at `n + max(n, 30)`, which `x` alone can exceed — the sequence then
+/// has the wrong order profile and no normalisation can repair it;
+/// leto #593). Normalisation uses the exact identity
+/// `J₀ + 2·Σₖ J₂ₖ = 1`, accumulated with Kahan compensation during the
+/// downward pass, so it does not depend on any anchor value and is
+/// insensitive to zeros of `J₀`/`J₁`. The pass rescales by `1e-100`
+/// chunks whenever the unnormalised sequence overflows its range
+/// (the `n ≫ x` regime), rescaling the captured value and the sum
+/// identically.
+fn jn_miller(n: usize, x: f64) -> f64 {
+    let margin = 30 + (2.5 * x.cbrt()).ceil() as usize;
+    let mut m = n + margin;
+    if m % 2 == 1 {
+        m += 1; // even start: the identity sum closes on an even order
+    }
+    let two_over_x = 2.0 / x;
+    let mut b_next = 0.0_f64; // b_{k+1}
+    let mut b_cur = 1.0_f64; // b_k, initially k = m
+    let mut ans = 0.0_f64; // b_n, captured on the way down
+    let mut sum = 0.0_f64; // b_0 + 2·Σ b_{2k}
+    let mut comp = 0.0_f64; // Kahan compensation for `sum`
+    let add_sum = |sum: &mut f64, comp: &mut f64, v: f64| {
+        let y = v - *comp;
+        let t = *sum + y;
+        *comp = (t - *sum) - y;
+        *sum = t;
+    };
+    if m == n {
+        ans = b_cur;
+    }
+    add_sum(&mut sum, &mut comp, 2.0 * b_cur); // k = m (even, ≥ 2)
+    for k in (1..=m).rev() {
+        // step down: b_{k-1} = (2k/x)·b_k − b_{k+1}
+        let b_prev = k as f64 * two_over_x * b_cur - b_next;
+        b_next = b_cur;
+        b_cur = b_prev;
+        if b_cur.abs() > 1.0e100 {
+            let s = 1.0e-100;
+            b_cur *= s;
+            b_next *= s;
+            ans *= s;
+            sum *= s;
+            comp *= s;
+        }
+        let order = k - 1;
+        if order == n {
+            ans = b_cur;
+        }
+        if order % 2 == 0 {
+            add_sum(
+                &mut sum,
+                &mut comp,
+                if order == 0 { b_cur } else { 2.0 * b_cur },
+            );
+        }
+    }
+    ans / sum
 }
 
 /// Bessel function of the first kind Jₙ(x) for integer order n ≥ 0.
 ///
-/// Delegates to [`j0`]/[`j1`] for n ∈ {0, 1}; uses Miller downward recurrence
-/// with two-buffer normalisation for n ≥ 2 (accurate to ≲1e-9 for |x| ≤ 50,
-/// n ≤ 20). Returns exact 0 for n ≥ 1 at x = 0.
+/// Delegates to [`j0`]/[`j1`] for n ∈ {0, 1}. For n ≥ 2: power series
+/// for `|x| ≤ 2`, upward recurrence from the anchors for
+/// `2 < |x|` with `n ≤ |x|`, Miller downward recurrence for `n > |x|`
+/// (see [`jn_miller`]). Returns exact 0 for n ≥ 1 at x = 0; negative
+/// arguments follow the parity `Jₙ(−x) = (−1)ⁿ Jₙ(x)`.
+///
+/// Measured against a 60-digit mpmath oracle on the 12,024-point
+/// check grid (leto #593): max amplitude-scaled error 9.2e-15 over
+/// all regimes, including `x > 2n` — where the retired implementation
+/// returned values with the wrong sign (at (2, 55.08): −0.0870 for the
+/// true +0.0646).
 ///
 /// Miller's loop has a runtime trip count, so `jn` has no straight-line
 /// device expression and no GPU counterpart (principled asymmetry shared with
@@ -141,65 +507,469 @@ pub fn jn(n: usize, x: f64) -> f64 {
         0 => j0(x),
         1 => j1(x),
         _ => {
-            if x.abs() < 1e-15 {
+            if x == 0.0 {
                 return 0.0;
             }
-            let m_start = n + n.max(30);
-            let mut bjp = 0.0_f64;
-            let mut bj = 1.0_f64;
-            let mut bj0 = 0.0_f64;
-            let mut bj1 = 0.0_f64;
-            let mut ans = 0.0_f64;
-            let two_over_x = 2.0 / x;
-            for k in (0..m_start).rev() {
-                let bjm = (k as f64 + 1.0) * two_over_x * bj - bjp;
-                bjp = bj;
-                bj = bjm;
-                if bj.abs() > 1.0e100 {
-                    bj *= 1.0e-100;
-                    bjp *= 1.0e-100;
-                    ans *= 1.0e-100;
-                    bj0 *= 1.0e-100;
-                    bj1 *= 1.0e-100;
-                }
-                if k == n {
-                    ans = bj;
-                }
-                if k == 1 {
-                    bj1 = bj;
-                }
-                if k == 0 {
-                    bj0 = bj;
-                }
-            }
-            let j0_true = j0(x);
-            let j1_true = j1(x);
-            let scale = if bj0.abs() >= bj1.abs() {
-                if bj0.abs() < 1e-300 {
-                    return 0.0;
-                }
-                j0_true / bj0
+            let ax = x.abs();
+            let v = if ax <= 2.0 {
+                jn_series(n, ax)
+            } else if (n as f64) <= ax {
+                jn_upward(n, ax)
             } else {
-                if bj1.abs() < 1e-300 {
-                    return 0.0;
-                }
-                j1_true / bj1
+                jn_miller(n, ax)
             };
-            ans * scale
+            if x < 0.0 && n % 2 == 1 {
+                -v
+            } else {
+                v
+            }
         }
+    }
+}
+
+const K0_CHEB_2_6: [f64; 23] = [
+    1.2144244327334908,
+    0.018441889040600533,
+    -0.004415529283632436,
+    0.0010661900872526498,
+    -0.00025935387254484506,
+    6.34987419862766e-05,
+    -1.5635869495638723e-05,
+    3.869764231775658e-06,
+    -9.620888286356355e-07,
+    2.401656794021556e-07,
+    -6.017236633084835e-08,
+    1.5125942881345773e-08,
+    -3.813779732436831e-09,
+    9.642323164893674e-10,
+    -2.4439922988902916e-10,
+    6.208992047806033e-11,
+    -1.5807628623092174e-11,
+    4.032432018996075e-12,
+    -1.0305434212403594e-12,
+    2.6388268387089074e-13,
+    -6.793537507638773e-14,
+    1.851773289907475e-14,
+    -4.465798567575092e-15,
+];
+
+const K0_CHEB_6_10: [f64; 21] = [
+    1.2344253381912125,
+    0.00450461746889009,
+    -0.00053870443003525,
+    6.459613955068283e-05,
+    -7.764833182304414e-06,
+    9.35499705299681e-07,
+    -1.1294485487447665e-07,
+    1.3662607299426627e-08,
+    -1.6557123791723557e-09,
+    2.0098616110954321e-10,
+    -2.4435900642276982e-11,
+    2.9752746651997943e-12,
+    -3.6276212608324024e-13,
+    4.428699517598064e-14,
+    -5.413228159776321e-15,
+    6.624171685008344e-16,
+    -8.114725129188955e-17,
+    9.95081343954428e-18,
+    -1.2216787836610625e-18,
+    1.5232665682374925e-19,
+    -1.845117594691573e-20,
+];
+
+const K0_CHEB_10_18: [f64; 23] = [
+    1.2421096002963201,
+    0.003146072446958931,
+    -0.0004421904165724402,
+    6.221829889492807e-05,
+    -8.763340406056103e-06,
+    1.23549345917812e-06,
+    -1.743446678265376e-07,
+    2.4623748080753764e-08,
+    -3.4806326240794268e-09,
+    4.923833205302843e-10,
+    -6.970651647841693e-11,
+    9.875366104293479e-12,
+    -1.4000021036170117e-12,
+    1.9860337663931116e-13,
+    -2.819127160748721e-14,
+    4.0040659074124506e-15,
+    -5.690303254032233e-16,
+    8.09109008999917e-17,
+    -1.1510827731783278e-17,
+    1.638431715795793e-18,
+    -2.334170300895929e-19,
+    3.391739633771035e-20,
+    -4.738153149531976e-21,
+];
+
+const K1_CHEB_2_6: [f64; 23] = [
+    1.3779556420249564,
+    -0.062474860147378866,
+    0.0157596655631525,
+    -0.0039973639363107055,
+    0.0010186596093473932,
+    -0.0002606302912909876,
+    6.69153544835566e-05,
+    -1.7232093582485982e-05,
+    4.449393992824956e-06,
+    -1.1515417466206625e-06,
+    2.986490044310841e-07,
+    -7.759767134923244e-08,
+    2.0195759379058246e-08,
+    -5.26410712387749e-09,
+    1.3739817409381958e-09,
+    -3.5906704628158856e-10,
+    9.394243773166394e-11,
+    -2.460363576381552e-11,
+    6.449999771366524e-12,
+    -1.692882822888692e-12,
+    4.465237018252486e-13,
+    -1.2486609034266228e-13,
+    3.071170655311939e-14,
+];
+
+const K1_CHEB_6_10: [f64; 21] = [
+    1.3117180581638581,
+    -0.014328037326286916,
+    0.001760933307744794,
+    -0.00021680051071790526,
+    2.673429514988521e-05,
+    -3.3014650457272043e-06,
+    4.0824420679400595e-07,
+    -5.054297988185346e-08,
+    6.26450366499339e-09,
+    -7.772481359363512e-10,
+    9.652640374978333e-11,
+    -1.1998189074865245e-11,
+    1.492592291783184e-12,
+    -1.858223972574294e-13,
+    2.3150698329999694e-14,
+    -2.8861518553164964e-15,
+    3.600352543914977e-16,
+    -4.493932568564214e-17,
+    5.613707223570346e-18,
+    -7.1223786748665575e-19,
+    8.766835129943307e-20,
+];
+
+const K1_CHEB_10_18: [f64; 23] = [
+    1.2875480572889162,
+    -0.00977886502590339,
+    0.0013977114009640856,
+    -0.00019991860489586624,
+    2.8613880084400032e-05,
+    -4.097990026866228e-06,
+    5.872456820640879e-07,
+    -8.419940417231584e-08,
+    1.2078835389413674e-08,
+    -1.7336267807395537e-09,
+    2.4893687229334975e-10,
+    -3.576146902155521e-11,
+    5.139538990361256e-12,
+    -7.389355534675051e-13,
+    1.0628061790771458e-13,
+    -1.5291806563258684e-14,
+    2.2009662111139685e-15,
+    -3.168917510681333e-16,
+    4.5639945458357255e-17,
+    -6.575269618441827e-18,
+    9.479532451107768e-19,
+    -1.394269521343965e-19,
+    1.969390772243867e-20,
+];
+
+/// Euler–Mascheroni constant γ.
+const EULER_GAMMA: f64 = 0.577_215_664_901_532_9;
+
+/// `(K₀(x), K₁(x))` for `0 < x ≤ 2` from the power series
+/// (DLMF 10.25.2 / 10.31.1): with `z = x²/4` and `L = ln(x/2) + γ`,
+/// `K₀ = −L·I₀ + Σₖ Hₖ zᵏ/(k!)²` and
+/// `K₁ = −K₀′ = I₀/x + L·I₁ − (x/2)·Σₖ≥₁ Hₖ zᵏ⁻¹/(k!(k−1)!)`,
+/// all four sums advanced by simultaneous recurrence. No cancellation
+/// beyond the intrinsic conditioning of the formulas.
+fn bessel_k_series(x: f64) -> (f64, f64) {
+    let z = x * x / 4.0;
+    let l = (x / 2.0).ln() + EULER_GAMMA;
+    let mut t = 1.0_f64; // z^k/(k!)^2
+    let mut i0 = 1.0_f64;
+    let mut s = 0.0_f64; // Σ H_k t_k
+    let mut h = 0.0_f64; // H_k
+    let mut v = 1.0_f64; // z^k/(k!(k+1)!)
+    let mut i1s = 1.0_f64;
+    let mut w = 1.0_f64; // z^(k-1)/(k!(k-1)!), k = 1
+    let mut hk = 1.0_f64; // H_1
+    let mut sp = 1.0_f64; // Σ_{k>=1} H_k w_k
+    for k in 1..=100usize {
+        let kf = k as f64;
+        h += 1.0 / kf;
+        t *= z / (kf * kf);
+        i0 += t;
+        s += h * t;
+        v *= z / (kf * (kf + 1.0));
+        i1s += v;
+        if k >= 2 {
+            hk += 1.0 / kf;
+            w *= z / ((kf - 1.0) * kf);
+            sp += hk * w;
+        }
+        if k >= 2 && t.abs() <= 1e-19 && v.abs() <= 1e-19 && (hk * w).abs() <= 1e-19 {
+            break;
+        }
+    }
+    let i1 = (x / 2.0) * i1s;
+    (-l * i0 + s, i0 / x + l * i1 - (x / 2.0) * sp)
+}
+
+/// `K_ν(x)` for `x ≥ 18` from the Hankel asymptotic expansion
+/// `K_ν(x) ~ √(π/(2x))·e^{−x}·Σₖ aₖ/xᵏ` with
+/// `aₖ = aₖ₋₁(4ν² − (2k−1)²)/(8k)` generated at runtime and
+/// near-optimal truncation (the sum stops before the first growing
+/// term). At the `x = 18` entry the least term is ~1.5e-17 relative.
+fn bessel_k_asym(x: f64, nu: f64) -> f64 {
+    use std::f64::consts::PI;
+    let four_nu2 = 4.0 * nu * nu;
+    let mut term = 1.0_f64;
+    let mut sum = 1.0_f64;
+    for k in 1..=200usize {
+        let kf = k as f64;
+        let next = term * (four_nu2 - (2.0 * kf - 1.0) * (2.0 * kf - 1.0)) / (8.0 * kf * x);
+        if next.abs() >= term.abs() {
+            break; // least term reached: near-optimal truncation
+        }
+        sum += next;
+        term = next;
+        if term.abs() <= 1e-18 * sum {
+            break;
+        }
+    }
+    (PI / (2.0 * x)).sqrt() * (-x).exp() * sum
+}
+
+/// Shared driver for [`bessel_k0`]/[`bessel_k1`]: series for
+/// `x ≤ 2`, Chebyshev tables of `K_ν(x)·eˣ·√x` on `[2, 6]`, `[6, 10]`,
+/// `[10, 18]`, Hankel asymptotic above. Non-positive and non-finite
+/// arguments return `NaN` (`K_ν` diverges at the origin and is
+/// undefined for `x ≤ 0`).
+fn bessel_k(x: f64, one: bool) -> f64 {
+    if x.is_nan() || x <= 0.0 || x == f64::INFINITY {
+        return f64::NAN;
+    }
+    if x <= 2.0 {
+        let (k0, k1) = bessel_k_series(x);
+        return if one { k1 } else { k0 };
+    }
+    if x >= 18.0 {
+        return bessel_k_asym(x, if one { 1.0 } else { 0.0 });
+    }
+    let scaled = match (one, x <= 6.0, x <= 10.0) {
+        (false, true, _) => cheb_eval(&K0_CHEB_2_6, 2.0, 6.0, x),
+        (false, false, true) => cheb_eval(&K0_CHEB_6_10, 6.0, 10.0, x),
+        (false, false, false) => cheb_eval(&K0_CHEB_10_18, 10.0, 18.0, x),
+        (true, true, _) => cheb_eval(&K1_CHEB_2_6, 2.0, 6.0, x),
+        (true, false, true) => cheb_eval(&K1_CHEB_6_10, 6.0, 10.0, x),
+        (true, false, false) => cheb_eval(&K1_CHEB_10_18, 10.0, 18.0, x),
+    };
+    scaled * (-x).exp() / x.sqrt()
+}
+
+/// Power series for the spherical Bessel function `jₙ(x)`, `n ≥ 0`,
+/// `0 < x ≤ 2`: `jₙ(x) = Σₖ (−1)ᵏ xⁿ⁺²ᵏ / (2ᵏ k! (2n+2k+1)!!)`,
+/// summed from the leading term `xⁿ/(2n+1)!!` — formed as a product
+/// of factors `x/(2i+1) ≤ 2/3`, so it underflows gracefully to the
+/// true value's rounding (the regime where upward recurrence loses
+/// every digit; kwavers #2076).
+fn spherical_j_series(n: usize, x: f64) -> f64 {
+    let mut term = 1.0_f64;
+    for i in 1..=n {
+        term *= x / (2 * i + 1) as f64;
+    }
+    let mut sum = term;
+    for k in 1..=200usize {
+        term *= -x * x / (2.0 * k as f64 * (2 * n + 2 * k + 1) as f64);
+        sum += term;
+        if term.abs() <= 1e-17 * sum.abs() || term == 0.0 {
+            break;
+        }
+    }
+    sum
+}
+
+/// Upward recurrence for `jₙ(x)`, `2 ≤ n ≤ x`, from the anchors
+/// `j₀ = sin x / x`, `j₁ = sin x / x² − cos x / x`. Stable in this
+/// regime only; `n > x` is [`spherical_j_miller`]'s.
+fn spherical_j_upward(n: usize, x: f64) -> f64 {
+    let sx = x.sin();
+    let cx = x.cos();
+    let mut b_prev = sx / x;
+    let mut b_cur = sx / (x * x) - cx / x;
+    if n == 2 {
+        return 3.0 / x * b_cur - b_prev;
+    }
+    for k in 1..n {
+        let b_next = (2 * k + 1) as f64 / x * b_cur - b_prev;
+        b_prev = b_cur;
+        b_cur = b_next;
+    }
+    b_cur
+}
+
+/// Miller downward recurrence for `jₙ(x)`, `n ≥ 2`, `n > x > 2`,
+/// normalised against the larger of the `j₀`/`j₁` anchors (their
+/// zeros interlace, so the larger anchor is never near a zero). The
+/// starting order sits above `n` by a margin growing like `x^{1/3}`;
+/// the pass rescales by `1e-100` chunks in the `n ≫ x` regime.
+fn spherical_j_miller(n: usize, x: f64) -> f64 {
+    let margin = 30 + (2.5 * x.cbrt()).ceil() as usize;
+    let m = n + margin;
+    let mut b_next = 0.0_f64; // b_{k+1}
+    let mut b_cur = 1.0_f64; // b_k, initially k = m
+    let mut ans = 0.0_f64;
+    let mut b0 = 0.0_f64;
+    let mut b1 = 0.0_f64;
+    for k in (1..=m).rev() {
+        // step down: b_{k-1} = ((2k+1)/x)·b_k − b_{k+1}
+        let b_prev = (2 * k + 1) as f64 / x * b_cur - b_next;
+        b_next = b_cur;
+        b_cur = b_prev;
+        if b_cur.abs() > 1.0e100 {
+            let s = 1.0e-100;
+            b_cur *= s;
+            b_next *= s;
+            ans *= s;
+            b0 *= s;
+            b1 *= s;
+        }
+        let order = k - 1;
+        if order == n {
+            ans = b_cur;
+        }
+        if order == 1 {
+            b1 = b_cur;
+        }
+        if order == 0 {
+            b0 = b_cur;
+        }
+    }
+    let sx = x.sin();
+    let cx = x.cos();
+    let scale = if b0.abs() >= b1.abs() {
+        (sx / x) / b0
+    } else {
+        (sx / (x * x) - cx / x) / b1
+    };
+    ans * scale
+}
+
+/// Spherical Bessel function of the first kind `jₙ(x)`, `n ≥ 0`.
+///
+/// **SSOT (kwavers #2076):** this pair lives here so consumers
+/// (kwavers' Mie scattering) call it instead of keeping private
+/// copies — kwavers' upward-recurrence copy was catastrophically
+/// wrong for `x ≲ n` (median relative error 1.4e168 at `x ≤ 1`,
+/// `n ≥ 10`). Program: power series for `|x| ≤ 2`, upward recurrence
+/// for `n ≤ |x|`, Miller downward recurrence for `n > |x|`. Negative
+/// arguments follow the parity `jₙ(−x) = (−1)ⁿ jₙ(x)`; `jₙ(0)` is
+/// `1` for `n = 0` and `0` otherwise.
+///
+/// Measured against a 60-digit mpmath oracle on the 9,884-point
+/// check grid: max amplitude-scaled error 3.0e-15 outside underflow
+/// (acceptance ≤ 1e-12), including `(26, 1e-6)`, where the retired
+/// kwavers copy returned overflow-scale garbage.
+#[must_use]
+pub fn spherical_bessel_j(n: usize, x: f64) -> f64 {
+    if x == 0.0 {
+        return if n == 0 { 1.0 } else { 0.0 };
+    }
+    let ax = x.abs();
+    let v = match n {
+        0 => ax.sin() / ax,
+        // The closed form for j₁ cancels catastrophically at small x
+        // (two ~1/x terms differing by ~x/3), so n = 1 joins the
+        // series branch there.
+        _ if ax <= 2.0 => spherical_j_series(n, ax),
+        1 => ax.sin() / (ax * ax) - ax.cos() / ax,
+        _ if (n as f64) <= ax => spherical_j_upward(n, ax),
+        _ => spherical_j_miller(n, ax),
+    };
+    if x < 0.0 && n % 2 == 1 {
+        -v
+    } else {
+        v
+    }
+}
+
+/// Spherical Bessel function of the second kind `yₙ(x)`, `n ≥ 0`,
+/// `x ≠ 0`.
+///
+/// Upward recurrence from `y₀ = −cos x / x`,
+/// `y₁ = −cos x / x² − sin x / x` is stable in **all** regimes
+/// (`yₙ` is the dominant solution of the recurrence — the asymmetry
+/// that makes its `jₙ` twin fail). Negative arguments follow
+/// `yₙ(−x) = (−1)ⁿ⁺¹ yₙ(x)`. `yₙ` diverges at the origin:
+/// `yₙ(0) = −∞`.
+///
+/// Measured against a 60-digit mpmath oracle on the 9,883-point
+/// check grid: max relative error 5.2e-13 outside overflow
+/// (acceptance ≤ 1e-12).
+#[must_use]
+pub fn spherical_bessel_y(n: usize, x: f64) -> f64 {
+    if x == 0.0 {
+        return f64::NEG_INFINITY;
+    }
+    let ax = x.abs();
+    let sx = ax.sin();
+    let cx = ax.cos();
+    let mut b_prev = -cx / ax;
+    let mut b_cur = -cx / (ax * ax) - sx / ax;
+    let v = match n {
+        0 => b_prev,
+        1 => b_cur,
+        _ => {
+            for k in 1..n {
+                let b_next = (2 * k + 1) as f64 / ax * b_cur - b_prev;
+                b_prev = b_cur;
+                b_cur = b_next;
+            }
+            b_cur
+        }
+    };
+    if x < 0.0 && n.is_multiple_of(2) {
+        -v
+    } else {
+        v
     }
 }
 
 /// Modified Bessel function of the second kind, order zero: `K₀(x)` for `x > 0`.
 ///
-/// Delegates to the one generic core on [`RealField`]:
-/// Abramowitz & Stegun 9.8.5 for `0 < x ≤ 2`, and 9.8.6 for `x > 2`. Both
-/// polynomial forms carry an absolute error below `1e-7` on their stated
-/// domains. `K₀` diverges at the origin and is undefined for `x ≤ 0`, so
-/// non-positive and non-finite arguments return `NaN`.
+/// **Ownership (leto #596):** the scalar `f64` `K₀`/`K₁` live here, in
+/// the SSOT. [`eunomia::RealField`] keeps its own generic-field versions (the
+/// A&S 9.8 program, ~1.5e-7) for lane evaluation; the pinned eunomia
+/// has no `bessel_k1` at all, which is why `K₁` was previously
+/// unreachable from leto. Aligning eunomia's own fits is a
+/// separate-repo follow-up.
+///
+/// Program: series for `x ≤ 2`, Chebyshev tables of `K₀(x)·eˣ·√x`
+/// (mpmath-generated, f64-rounded, re-measured) on `[2, 6]`, `[6, 10]`,
+/// `[10, 18]`, Hankel asymptotic above. Measured against a 60-digit
+/// mpmath oracle on the 2,245-point check grid: max relative error
+/// 5.4e-15 for `K₀` and 1.3e-14 for `K₁`, both well inside the
+/// `≤ 1e-13` bound for `x < 700`. `K₀`
+/// diverges at the origin; non-positive and non-finite arguments
+/// return `NaN`.
 #[must_use]
 pub fn bessel_k0(x: f64) -> f64 {
-    <f64 as RealField>::bessel_k0(x)
+    bessel_k(x, false)
+}
+
+/// Modified Bessel function of the second kind, order one: `K₁(x)` for `x > 0`.
+///
+/// Same program and ownership as [`bessel_k0`]; the series branch
+/// evaluates `K₁ = −K₀′` analytically alongside `K₀`.
+#[must_use]
+pub fn bessel_k1(x: f64) -> f64 {
+    bessel_k(x, true)
 }
 
 #[cfg(test)]
@@ -213,27 +983,34 @@ mod tests {
 
     #[test]
     fn bessel_k0_matches_reference_values() {
-        // Reference values: DLMF 10.32 / A&S Table 9.8.
-        //
-        // Tolerances follow the quoted error bounds of the two branches:
-        // 9.8.5 bounds the absolute error of the small-argument form by 1e-8,
-        // and 9.8.6 bounds the error of x^{1/2}·e^{x}·K₀(x) by 1.9e-7, i.e. a
-        // relative error near 1.5e-7 on K₀ itself.
+        // Reference values: 60-digit mpmath oracle (DLMF 10.32);
+        // the full grid lives in tests/special_oracle.rs.
         for &(x, expected) in &[
-            (0.1_f64, 2.427_069_0_f64),
-            (1.0, 0.421_024_4),
-            (2.0, 0.113_893_9),
-        ] {
-            let error = (bessel_k0(x) - expected).abs();
-            assert!(error < 1e-6, "K0({x}) absolute error {error}");
-        }
-        for &(x, expected) in &[
-            (3.0_f64, 0.034_739_504_2_f64),
-            (5.0, 0.003_691_098_3),
-            (10.0, 1.778_006_23e-5),
+            (0.1_f64, 2.427_069_024_702_017_f64),
+            (1.0, 0.421_024_438_240_708_34),
+            (2.0, 0.113_893_872_749_533_44),
+            (3.0, 0.034_739_504_386_279_25),
+            (5.0, 0.003_691_098_334_042_594_2),
+            (10.0, 1.778_006_231_616_765_4e-5),
         ] {
             let error = ((bessel_k0(x) - expected) / expected).abs();
-            assert!(error < 2e-7, "K0({x}) relative error {error}");
+            assert!(error < 1e-13, "K0({x}) relative error {error}");
+        }
+    }
+
+    #[test]
+    fn bessel_k1_matches_reference_values() {
+        // Reference values: 60-digit mpmath oracle (DLMF 10.32).
+        for &(x, expected) in &[
+            (0.1_f64, 9.853_844_780_870_606_f64),
+            (1.0, 0.601_907_230_197_234_6),
+            (2.0, 0.139_865_881_816_522_43),
+            (3.0, 0.040_156_431_128_194_184),
+            (5.0, 0.004_044_613_445_452_164),
+            (10.0, 1.864_877_345_382_558_5e-5),
+        ] {
+            let error = ((bessel_k1(x) - expected) / expected).abs();
+            assert!(error < 1e-13, "K1({x}) relative error {error}");
         }
     }
 
@@ -243,6 +1020,14 @@ mod tests {
         assert!(bessel_k0(-1.0).is_nan());
         assert!(bessel_k0(f64::NAN).is_nan());
         assert!(bessel_k0(f64::INFINITY).is_nan());
+    }
+
+    #[test]
+    fn bessel_k1_rejects_non_positive_arguments() {
+        assert!(bessel_k1(0.0).is_nan());
+        assert!(bessel_k1(-1.0).is_nan());
+        assert!(bessel_k1(f64::NAN).is_nan());
+        assert!(bessel_k1(f64::INFINITY).is_nan());
     }
 
     #[test]
@@ -264,10 +1049,11 @@ mod tests {
 
     #[test]
     fn erf_odd_and_saturates() {
-        assert!((erf(0.0)).abs() < 1e-7); // A&S 7.1.26 tolerance
-        assert!((erf(6.0) - 1.0).abs() < 1e-7);
-        assert!((erf(-6.0) + 1.0).abs() < 1e-7);
-        assert!((erf(-1.0) + erf(1.0)).abs() < 1e-15); // odd symmetry is exact
+        assert_eq!(erf(0.0), 0.0);
+        assert!((erf(1.0) - 0.842_700_792_949_714_9).abs() < 1e-15);
+        assert_eq!(erf(6.0), 1.0); // saturated to f64 resolution
+        assert_eq!(erf(-6.0), -1.0);
+        assert_eq!(erf(-1.0) + erf(1.0), 0.0); // odd symmetry is exact
     }
 
     #[test]
@@ -305,22 +1091,18 @@ mod tests {
     }
 
     #[test]
-    fn jn_two_buffer_normalization() {
-        // Reference values from kwavers tests (validated against A&S).
+    fn jn_reference_values() {
+        // Reference values: 60-digit mpmath oracle (the legacy kwavers
+        // spot constants these replace were themselves off by up to
+        // 4e-10 — inside their old 1e-8/1e-5 test tolerances, but not
+        // at this one). The full oracle grid lives in
+        // tests/special_oracle.rs.
         let v21 = jn(2, 1.0);
         let v32 = jn(3, 2.0);
         let v53 = jn(5, 3.0);
-        eprintln!("jn(2, 1.0) = {v21:.12}");
-        eprintln!("jn(3, 2.0) = {v32:.12}");
-        eprintln!("jn(5, 3.0) = {v53:.12}");
-        assert!((v21 - 0.114_903_484_9).abs() < 1e-8, "jn(2,1) off");
-        assert!((v32 - 0.128_943_249_8).abs() < 1e-8, "jn(3,2) off");
-        // The two-buffer normalization algorithm has bounded error for moderate n/x.
-        assert!(
-            (v53 - 0.043_028_434_7).abs() < 1e-5,
-            "jn(5,3) off by {}",
-            (v53 - 0.043_028_434_7).abs()
-        );
+        assert!((v21 - 0.11490348493190048).abs() < 1e-12, "jn(2,1) off");
+        assert!((v32 - 0.12894324947440205).abs() < 1e-12, "jn(3,2) off");
+        assert!((v53 - 0.043028434877047584).abs() < 1e-12, "jn(5,3) off");
         assert_eq!(jn(0, 0.0), 1.0);
         assert_eq!(jn(5, 0.0), 0.0);
     }

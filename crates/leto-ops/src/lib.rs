@@ -42,17 +42,16 @@ pub use application::linalg::{
     bidiagonalize, bunch_kaufman, cholesky_decompose, cholesky_det, cholesky_inv, cholesky_solve,
     col_piv_qr, complex_inv, complex_solve, det, eigenvalues, full_piv_lu, hermitian_eigen_jacobi,
     hermitian_eigen_qr, hessenberg, inv, kron, l2_normalize, l2_normalize_into, lu_decompose,
-    matexp, matpow, matrix_rank, matrix_rank_diagnostics, matrix_rank_with_tolerance, nnls, norm,
-    norm_l1, norm_l2, norm_max, pinv, qr_decompose, schur, singular_values, solve,
-    solve_least_squares, svd_decompose, symmetric_eigen_jacobi,
-    symmetric_eigen_jacobi_with_tolerance, symmetric_eigen_qr, symmetric_eigenvalues_jacobi,
-    symmetric_eigenvalues_jacobi_with_tolerance, take_dbdsqr_counts, take_francis_steps,
-    take_ql_sweeps, trace, udu_decompose, AsMatrixView, BidiagonalDecomposition,
-    BunchKaufmanDecomposition, CholeskyDecomposition, ColPivQrDecomposition,
-    FullPivLuDecomposition, HermitianEigenConfig, HermitianEigenResult, HessenbergDecomposition,
-    LuDecomposition, MatrixDecompose, MatrixFunction, MatrixNorm, MatrixProduct, MatrixProperties,
-    MatrixRankDiagnostics, MatrixSolve, NnlsConfig, NnlsResult, NormKind, NormL1, NormL2, NormMax,
-    QrDecomposition, RealSchur, SvdDecomposition, SymmetricEigenDecomposition,
+    matexp, matpow, matrix_rank, matrix_rank_with_tolerance, nnls, norm, norm_l1, norm_l2,
+    norm_max, pinv, qr_decompose, schur, singular_values, solve, solve_least_squares,
+    svd_decompose, symmetric_eigen_jacobi, symmetric_eigen_jacobi_with_tolerance,
+    symmetric_eigen_qr, symmetric_eigenvalues_jacobi, symmetric_eigenvalues_jacobi_with_tolerance,
+    take_dbdsqr_counts, take_francis_steps, take_ql_sweeps, trace, udu_decompose, AsMatrixView,
+    BidiagonalDecomposition, BunchKaufmanDecomposition, CholeskyDecomposition,
+    ColPivQrDecomposition, FullPivLuDecomposition, HermitianEigenConfig, HermitianEigenResult,
+    HessenbergDecomposition, LuDecomposition, MatrixDecompose, MatrixFunction, MatrixNorm,
+    MatrixProduct, MatrixProperties, MatrixSolve, NnlsConfig, NnlsResult, NormKind, NormL1, NormL2,
+    NormMax, QrDecomposition, RealSchur, SvdDecomposition, SymmetricEigenDecomposition,
     SymmetricEigenWorkspace, UduDecomposition,
 };
 pub use application::loss::{
@@ -89,14 +88,16 @@ pub use application::sparse::{
     SparseLuSolver, SymbolicLu, DENSE_LIMIT_DEFAULT,
 };
 /// Special mathematical functions (sinc, erf, Bessel J₀/J₁/Jₙ, Legendre polynomials).
-pub use application::special::{bessel_k0, erf, j0, j1, jn, sinc};
+pub use application::special::{
+    bessel_k0, bessel_k1, erf, j0, j1, jn, sinc, spherical_bessel_j, spherical_bessel_y,
+};
 pub use application::special_legendre::{legendre_poly, legendre_poly_and_deriv};
 pub use application::stateful_update::{
     stateful_update, AdaGrad, AdaGradParameters, Adam, AdamParameters, AdamW, AdamWParameters,
     RmsProp, RmsPropParameters, Sgd, SgdParameters, StatefulUpdateRule,
 };
 pub use application::statistics::{
-    normalized_rmse, nrmse, pearson, percentile_range, phase_error_for_correlation,
+    normalized_rmse, nrmse, pearson, percentile_range, phase_error_degrees_for_correlation,
     phase_shift_correlation_curve, psnr, rmse, validation_psnr_from_relative_rmse,
 };
 pub use application::stencil::laplacian_2d_into;
@@ -143,11 +144,6 @@ pub use application::diff::{FiniteDifference, FiniteDifferenceScheme};
 /// Generic 3-D finite-difference operator (provider-SSOT for kwavers/CFDrs/helios
 /// first-derivative kernels: central 2nd/4th/6th + Yee staggered forward/backward).
 pub use application::diff::{FiniteDifference3D, FiniteDifference3DScheme};
-/// Projected Yee curl and its positive Euclidean transpose for rectangular,
-/// periodic, and reflected layouts.
-pub use application::diff::{InvalidYeeLayout, YeeCurl, YeeWall};
-/// Named per-axis grid spacing and its reciprocal, as aequitas lengths.
-pub use application::diff::{InverseSpacing3, Spacing3};
 /// Fields holding only a window of a grid's x-planes, for fused passes run a
 /// slab at a time.
 pub use application::diff::{PlaneWindow, PlaneWindowMut};

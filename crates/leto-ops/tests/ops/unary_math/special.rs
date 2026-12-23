@@ -48,12 +48,11 @@ fn test_sinc_op_f32_and_nan() {
 #[test]
 fn test_bessel_ops_match_core_oracle() {
     // Elementwise J0/J1 evaluate the eunomia RealField core (libm-routed),
-    // while the f64 scalars keep the Numerical-Recipes rational/Hankel
-    // program as the device-shader oracle — so the oracle here is the core
-    // itself (delegation wiring, exact), anchored to the classic J(1)
-    // constants (independent accuracy): libm's fdlibm error is ulp-scale
-    // (<< 1e-12), while the retired program differed systematically (~2e-9
-    // per its documented bound), so 1e-12 separates the two routings.
+    // while the f64 scalars run the SSOT series/Chebyshev/Hankel program
+    // (leto #595) — so the oracle here is the core itself (delegation
+    // wiring, exact), anchored to the classic J(1) constants (independent
+    // accuracy): libm's fdlibm error is ulp-scale (<< 1e-12), so 1e-12
+    // separates the two routings.
     // Values still span magnitudes, the former crossover, and negative
     // arguments (J0 even, J1 odd).
     let values = vec![0.0f64, 0.5, 1.0, 2.0, 5.0, 7.999, 8.0, 9.0, 12.0, -3.0];
@@ -114,15 +113,25 @@ fn test_bessel_ops_f32_within_lane_precision() {
 
 #[test]
 fn test_k0_op_matches_scalar_oracle_both_branches() {
+    // K0Op evaluates the eunomia RealField core (the A&S 9.8 program in
+    // lane precision), while the f64 scalar `bessel_k0` runs the SSOT
+    // series/Chebyshev/asymptotic program (leto #596) — so the oracle
+    // here is the core itself (delegation wiring, exact), the same
+    // pattern as the J0/J1 test above. The scalar's accuracy is
+    // anchored independently in tests/special_oracle.rs; the two
+    // programs agree only to the A&S bound (~1.5e-7), which the f32
+    // lane test below reflects.
     // Values span the 9.8.5 branch, the x = 2 crossover, and the 9.8.6
-    // branch; the reference values are DLMF 10.32 / A&S Table 9.8 via the
-    // scalar oracle.
+    // branch.
     let values = vec![0.1f64, 0.5, 1.0, 2.0, 3.0, 5.0, 8.0];
     let layout = Layout::c_contiguous([values.len()]).unwrap();
     let array = Array::new(layout, VecStorage::new(values.clone())).unwrap();
 
     let out = unary_map(K0Op, &array.view()).unwrap();
-    let expected: Vec<f64> = values.iter().map(|&x| bessel_k0(x)).collect();
+    let expected: Vec<f64> = values
+        .iter()
+        .map(|&x| <f64 as RealField>::bessel_k0(x))
+        .collect();
     assert_close_slice(out.storage().as_slice(), &expected);
 }
 
