@@ -3,8 +3,8 @@
 Leto is a const-rank, zero-copy N-dimensional array library for Rust. Rank
 is a compile-time parameter, shapes and strides are runtime values, and
 views — slicing, transposition, broadcasting — borrow storage instead of
-copying it. On top of that core sits a dense linear-algebra suite broader
-than nalgebra's, sparse storage and solvers, and the elementwise,
+copying it. On top of that core sits a dense linear-algebra suite covering
+nalgebra's decompositions, sparse storage and solvers, and the elementwise,
 reduction, convolution, and attention kernels a numerics codebase needs
 day to day.
 
@@ -52,7 +52,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
   time while shapes stay dynamic; slicing with negative indices and steps,
   new axes, and ellipsis produces views, not copies, and broadcasting
   reuses source strides.
-- **Linear algebra broader than nalgebra.** LU with partial and full
+- **Dense linear algebra in nalgebra's range.** LU with partial and full
   pivoting, QR with and without column pivoting, Cholesky, Bunch–Kaufman
   and UDU for symmetric-indefinite systems, SVD (rank-revealing), Schur,
   Hessenberg and bidiagonal reductions, symmetric and Hermitian
@@ -72,13 +72,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 Against `ndarray`, Leto trades runtime rank for const rank: rank errors
 surface at compile time instead of as runtime panics, at the cost of a
 separate dynamic-rank carrier (`ArrayD`) at boundaries. Against
-`nalgebra`, Leto keeps runtime dimensions and covers decomposition
-families nalgebra does not ship (Bunch–Kaufman, UDU, full-pivot LU,
-NNLS). Against NumPy, Leto is native Rust with no interpreter boundary —
-and a smaller surface. The honest gaps today: no `arange`/`linspace`
-constructors yet, no general `sort`/`argsort` (only `topk_axis`), random
-limited to seeded uniform/normal, no boolean or float16 kernels, and no
-`.npy`/`.npz` file I/O from Rust. FFT is not a gap but a boundary:
+`nalgebra`, Leto keeps dimensions as runtime values. Both ship the same
+dense decompositions, Bunch–Kaufman, UDU, and full-pivot LU included, and
+Leto adds an NNLS solver. Against NumPy, Leto is native Rust with no
+interpreter boundary — and a smaller surface. The honest gaps today: no
+`arange`/`linspace` constructors yet, no general `sort`/`argsort` (only
+`topk_axis`), random limited to seeded uniform/normal, no boolean or
+float16 kernels, and no `.npy`/`.npz` file I/O from Rust. FFT is not a gap but a boundary:
 spectral transforms live in Atlas's `apollo` crates, which consume Leto
 views. The full matrix is in the
 [coverage and parity chapter](https://ryancinsight.github.io/leto/coverage_parity.html).

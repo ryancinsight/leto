@@ -62,11 +62,12 @@ trace, numerical rank, and Kronecker products. Decompositions are
 reachable both as free functions and as fluent methods on any rank-2
 receiver (`m.lu()`, `m.det()`, `m.solve(&b)`).
 
-Two nalgebra rows are explicit exclusions, not missing kernels, per
-ADR 0008: compile-time fixed *shapes* (type-level dimensions) fork the
-const-rank core type, and geometry types (rotations, isometries,
-quaternions as a nalgebra-style surface) belong to a downstream domain
-crate, not the array substrate.
+Two nalgebra rows are left out of the parity score, per ADR 0008:
+compile-time fixed *shapes* on the array type (type-level dimensions
+would fork the const-rank core type) and the geometry surface. Leto does
+ship a small set of both outside that score: `FixedMatrix` and
+`FixedVector`, and points, vectors, quaternions, and rigid transforms in
+`leto::geometry`. They are not graded against nalgebra.
 
 ### Known gaps
 
