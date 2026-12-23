@@ -48,17 +48,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 ## Why Leto
 
-- **Const-rank, zero-copy by default.** `Array<T, N>` fixes rank at compile
-  time while shapes stay dynamic; slicing with negative indices and steps,
-  new axes, and ellipsis produces views, not copies, and broadcasting
+- **Const-rank, zero-copy by default.** `Array<T, S, N>` fixes rank at
+  compile time while shapes stay dynamic; slicing with negative indices and
+  steps, new axes, and ellipsis produces views, not copies, and broadcasting
   reuses source strides.
 - **Dense linear algebra.** LU with partial and full
   pivoting, QR with and without column pivoting, Cholesky, Bunch–Kaufman
   and UDU for symmetric-indefinite systems, SVD (rank-revealing), Schur,
   Hessenberg and bidiagonal reductions, symmetric and Hermitian
-  eigensolvers, matrix exponential and powers, pseudo-inverse, and NNLS —
-  as free functions and as fluent methods (`a.det()`, `a.solve(&b)`) on
-  any rank-2 array.
+  eigensolvers, matrix exponential and powers, pseudo-inverse, and NNLS.
+  All are free functions, and most are also fluent methods (`a.det()`,
+  `a.solve(&b)`) on any rank-2 array.
 - **Sparse and beyond-dense extras.** CSR/CSC/COO storage in the core;
   sparse LU and SpGEMM, convolution and transposed convolution, scaled
   dot-product attention, pooling, and L-BFGS in `leto-ops`.
@@ -73,8 +73,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 Like `ndarray`, Leto fixes rank at compile time for its main array type and
 offers a dynamic-rank carrier (`ArrayD`) for boundaries; Leto adds the
 linear algebra in the same workspace. Against `nalgebra`, Leto keeps
-dimensions as runtime values. Both ship the main dense decompositions,
-Bunch–Kaufman, UDU, and full-pivot LU included. Leto adds an NNLS solver;
+the dimensions of its main array type as runtime values. Both ship the main
+dense decompositions, Bunch–Kaufman, UDU, and full-pivot LU included. Leto adds an NNLS solver;
 nalgebra adds polar decomposition and complex versions of most
 factorizations. Against NumPy, Leto is native Rust with no interpreter
 boundary — and a smaller surface. The honest gaps today: no
@@ -237,7 +237,8 @@ caller-owned output shape, so `[N, 1]` and `[1, C]` views write directly into
   `f64` implementations always route through Hermes SIMD (which itself
   runtime-dispatches AVX-512/AVX2/NEON and a scalar fallback via CPUID); a
   per-method scalar loop remains as the fallback for types Hermes does not cover
-  (e.g. `f16`/`bf16`). SIMD is not a build feature — Hermes is an unconditional
+  (e.g. integers and complex numbers); `f16` and `bf16` take the Hermes path.
+  SIMD is not a build feature — Hermes is an unconditional
   dependency, so the best available path is always selected at runtime.
 - Large contiguous and strided elementwise operations use Moirai through the
   `parallel` feature after layout storage spans are validated.

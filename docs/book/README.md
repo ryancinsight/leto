@@ -30,6 +30,7 @@ reductions, matrix products, and dense and sparse linear algebra.
 8. COO, CSR, and CSC sparse formats.
 9. Leto's position between Atlas tensor, transform, memory, and accelerator
    providers.
+10. Coverage beside ndarray, nalgebra, and NumPy, with the known gaps.
 
 The examples are intentionally small but executable. They construct arrays,
 perform input-sensitive operations, and assert the values described in the
