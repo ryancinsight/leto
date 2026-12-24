@@ -236,6 +236,26 @@ fn sparse_lu_tracks_natural_and_amd_fill_and_allocations() -> Result<()> {
 }
 
 #[test]
+fn repeated_sparse_solves_do_not_allocate() -> Result<()> {
+    let (a, b) = arrowhead_system();
+    let csc = CscMatrix::from_csr(&a.as_view());
+    let solver = SparseLuSolver::default();
+    let mut x = Array1::from_elem([LU_ORDER], 0.0);
+    for (name, ordering, calls) in [
+        ("natural_solve", OrderingStrategy::Natural, 0),
+        ("amd_solve", OrderingStrategy::AmdApproxMinDegree, 1),
+    ] {
+        let symbolic = factor_symbolic_with_ordering(&csc, ordering);
+        let factor = solver.factor_sparse_with_symbolic(&a, &symbolic)?;
+        let (result, census) = measure(name, || factor.solve_into(&b.view(), &mut x.view_mut()));
+        result?;
+        assert_eq!(census.calls, calls);
+        assert_eq!(census.live, 0);
+    }
+    Ok(())
+}
+
+#[test]
 fn owned_dense_lu_factors_in_the_matrix_storage() -> Result<()> {
     let (a, _) = arrowhead_system();
     let dense = a.to_dense();

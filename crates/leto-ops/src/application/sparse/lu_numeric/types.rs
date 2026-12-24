@@ -45,10 +45,10 @@ impl<'a, T: RealScalar> NumericLu<'a, T> {
         &self.row_perm
     }
 
-    /// Decompose into the owned value/permutation buffers, releasing the
+    /// Decompose into the owned value buffers of `L` and `U`, releasing the
     /// symbolic borrow. The caller pairs them with a clone of the pattern
     /// (see `lu_sparse::OwnedNumericLu`).
-    pub(in crate::application::sparse) fn into_parts(self) -> (Vec<T>, Vec<T>, Vec<usize>) {
-        (self.l_values, self.u_values, self.row_perm)
+    pub(in crate::application::sparse) fn into_parts(self) -> (Vec<T>, Vec<T>) {
+        (self.l_values, self.u_values)
     }
 }

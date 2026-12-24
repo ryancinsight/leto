@@ -230,13 +230,12 @@ impl SparseLuSolver {
         };
         match factor_numeric(&factor_input, symbolic, self.pivot_tolerance) {
             Ok(lu) => {
-                let (l_values, u_values, row_perm) = lu.into_parts();
+                let (l_values, u_values) = lu.into_parts();
                 Ok(OwnedNumericLu {
                     repr: OwnedLuRepr::Sparse {
                         symbolic: symbolic.clone(),
                         l_values,
                         u_values,
-                        row_perm,
                     },
                 })
             }

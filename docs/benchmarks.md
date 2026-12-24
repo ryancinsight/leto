@@ -117,6 +117,25 @@ computed residual. The counts include the same symbolic and numeric
 phases as the timing cases. The symbolic entry count includes U's
 diagonal and excludes L's implicit unit diagonal.
 
+### Pattern reuse in the sparse LU phases (2026-12-24)
+
+The symbolic phase now prunes its reach, the numeric phase reads its fill from
+the symbolic pattern, and the solve substitutes in the output vector. Factors
+and solutions are unchanged. Counts are callgrind instructions for the 5-point
+grid operator in `f64`, default features off, before and after the three
+changes. The dense dispatch is disabled.
+
+| Grid and ordering | L + U entries | Symbolic | Numeric | Solve |
+| --- | ---: | ---: | ---: | ---: |
+| 24×24 natural | 27,118 | 6.310 M → 3.157 M | 12.621 M → 5.350 M | 849,040 → 316,344 |
+| 40×40 natural | 126,478 | 41.097 M → 15.083 M | 88.660 M → 36.795 M | 3,710,814 → 1,440,792 |
+| 24×24 AMD | 12,050 | 16.514 M → 15.454 M | 5.368 M → 2.745 M | 454,033 → 167,275 |
+| 40×40 AMD | 44,546 | 82.889 M → 75.939 M | 27.280 M → 12.686 M | 1,551,751 → 584,650 |
+
+A solve with a kept factor allocated two order-length vectors. It now
+allocates none in natural order and one in AMD order. AMD's symbolic column
+includes the ordering, which is most of it and was not changed.
+
 ## Current state (fused multi-row AXPY, 0.19.7, 2026-06-13)
 
 0.19.7 keeps the row-blocked matmul contraction and replaces repeated per-row

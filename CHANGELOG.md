@@ -22,6 +22,9 @@
   instead of finding it again. Factors are unchanged and take 53 to 59 % fewer
   instructions on grids. A matrix entry outside the symbolic pattern used to
   be dropped from the factor. It now returns `LetoError::InvalidInput`.
+- [patch] Repeated solves with a sparse LU factor allocate nothing in natural
+  order (two vectors before) and one vector in AMD order. They take 61 to 63 %
+  fewer instructions on grids. Solutions are unchanged.
 
 ## [leto 0.55.2] - 2026-12-22
 
