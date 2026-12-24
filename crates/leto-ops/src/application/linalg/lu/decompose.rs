@@ -1,6 +1,6 @@
 //! LU factorization driver: input validation, working copy, and path dispatch.
 
-use super::eliminate::{lu_eliminate_blocked, lu_eliminate_step};
+use super::eliminate::{lu_eliminate_blocked, lu_eliminate_range};
 use super::LuDecomposition;
 use crate::domain::real::RealScalar;
 use crate::infrastructure::cache::{
@@ -59,9 +59,7 @@ pub fn lu_decompose<T: RealScalar>(matrix: &ArrayView2<'_, T>) -> Result<LuDecom
     if lu_uses_blocked_path(cached_cache_geometry(), n, core::mem::size_of::<T>()) {
         lu_eliminate_blocked(&mut a, n, &mut pivots, &mut sign)?;
     } else {
-        for k in 0..n {
-            lu_eliminate_step(&mut a, n, k, n, &mut pivots, &mut sign)?;
-        }
+        lu_eliminate_range(&mut a, n, 0..n, n, &mut pivots, &mut sign)?;
     }
 
     Ok(LuDecomposition {

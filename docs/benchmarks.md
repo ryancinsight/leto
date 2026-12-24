@@ -506,6 +506,34 @@ views, (c) the win verified past the LLC using a valid isolated wall-clock run
 or deterministic counters. `lu_scaling` and a large-n `P·A=L·U`
 reconstruction test are retained as coverage.
 
+## Grouped LU elimination (2026-12-24)
+
+Unblocked elimination made one SIMD axpy call per row per step, including
+rows whose multiplier was zero, and searched each pivot down a strided column.
+It now factors eight columns at a time in a contiguous copy and applies the
+group to each trailing row through one `gemv_transpose_strided` call. The
+factors equal those of single steps (`grouped_steps_equal_single_steps`).
+Orders up to 32 still take single steps, where a dense matrix breaks even.
+
+Counts are callgrind instructions for `lu_decompose::<f64>` with its simulated
+48 KiB L1 cache, on the AVX2 path (Valgrind has no AVX-512), default features
+off. "Circuit" is a nodal matrix of a resistor mesh with `n / 8` ideal sources.
+
+| Matrix | n | Instructions before | After | L1 misses before | After |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Circuit | 32 | 84,599 | 47,760 | 155 | 160 |
+| Circuit | 64 | 400,343 | 250,874 | 1,117 | 1,206 |
+| Circuit | 256 | 10,270,809 | 3,695,139 | 782,655 | 62,841 |
+| Dense | 32 | 89,199 | 93,908 | 157 | 162 |
+| Dense | 64 | 417,503 | 334,580 | 1,153 | 1,241 |
+| Dense | 256 | 10,509,921 | 7,217,235 | 792,181 | 144,347 |
+
+The packing 64-column path rejected above does not apply here: the update
+reads the pivot rows in place, and the group copy is `8n` elements.
+Hermes's `axpy_rows_batch` was tried for the same update and cost 17.8 M
+instructions on the dense matrix of order 256, because it reloads every
+multiplier for every vector.
+
 ## Layout-copy / assign kernel (Apollo FFT gather/scatter, 2026-08-26)
 
 Apollo's non-contiguous 2-D/3-D FFT axis passes use caller-owned scratch and

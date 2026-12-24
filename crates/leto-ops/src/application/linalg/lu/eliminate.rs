@@ -12,14 +12,25 @@ use leto::{ArrayView2, ArrayViewMut2, Layout, LetoError, Result};
 /// (`2·64` flops per element) is fully BLAS-3.
 const LU_PANEL_WIDTH: usize = 64;
 
+/// Elimination steps applied to a trailing row in one traversal. Eight
+/// multipliers span one cache line of an `f64` row. Sixteen saved under 5 % of
+/// the instructions on a dense matrix of order 256 and lost 3 % on a circuit
+/// matrix.
+const FUSED_STEPS: usize = 8;
+
+/// Row count up to which steps are taken singly. A dense matrix breaks even
+/// near 28 rows and a circuit matrix, whose zero multipliers cost a single
+/// step nothing, above 64.
+const SINGLE_STEP_ROWS: usize = 32;
+
 /// One partial-pivot elimination step over row-major `a` (`n × n`): pivot
 /// search in column `k`, full-row swap, column scale, and the rank-1 update
 /// of row segments `k + 1..update_end` through the SIMD `axpy_slice`.
 ///
-/// Both paths share it: unblocked elimination runs it with `update_end = n`,
-/// and the blocked path's panel factorization with `update_end` at the panel
-/// end (the trailing update is a GEMM there). Full-row swaps keep the
-/// already-factored `L` columns consistent in both.
+/// [`lu_eliminate_range`] runs it for small row counts, with `update_end = n`
+/// in unblocked elimination and at the panel end in the blocked path. Full-row
+/// swaps keep the already-factored `L` columns consistent in both. A row whose
+/// factor is zero needs no update.
 pub(crate) fn lu_eliminate_step<T: RealScalar>(
     a: &mut [T],
     n: usize,
@@ -44,9 +55,9 @@ pub(crate) fn lu_eliminate_step<T: RealScalar>(
         });
     }
     if pivot_row != k {
-        for c in 0..n {
-            a.swap(k * n + c, pivot_row * n + c);
-        }
+        // `k < pivot_row`, so the two rows sit on either side of the split.
+        let (upper, lower) = a.split_at_mut(pivot_row * n);
+        upper[k * n..(k + 1) * n].swap_with_slice(&mut lower[..n]);
         pivots.swap(k, pivot_row);
         *sign = -*sign;
     }
@@ -64,6 +75,9 @@ pub(crate) fn lu_eliminate_step<T: RealScalar>(
         let base = (r - (k + 1)) * n;
         let factor = tail[base + k].div(pivot);
         tail[base + k] = factor;
+        if factor == T::ZERO {
+            continue;
+        }
         let target = &mut tail[base + (k + 1)..base + update_end];
         // target += (−factor)·pivot_row  ≡  target −= factor·pivot_row.
         T::axpy_slice(T::ZERO.sub(factor), pivot_row, target);
@@ -71,9 +85,137 @@ pub(crate) fn lu_eliminate_step<T: RealScalar>(
     Ok(())
 }
 
+/// Factor columns `columns` of rows `columns.start..n` with partial pivoting,
+/// updating those rows up to column `update_end`.
+///
+/// Steps are taken in groups of up to [`FUSED_STEPS`]. The columns of a group
+/// are factored in a contiguous column-major copy, where the pivot search and
+/// the updates run at unit stride over the full row count. The group is then
+/// applied to each trailing row in one traversal, so a row is loaded and
+/// stored once per group and not once per step.
+///
+/// Every element receives the same fused multiply-adds in the same order as in
+/// one-step-at-a-time elimination, so the factors are equal and not merely
+/// close. A trailing row whose multipliers are all zero is left alone. Circuit
+/// and stencil matrices consist mostly of such rows. This differs from adding
+/// zero only after an overflow has left a nonfinite element in the factors,
+/// and substitution still multiplies that element into the solution.
+pub(crate) fn lu_eliminate_range<T: RealScalar>(
+    a: &mut [T],
+    n: usize,
+    columns: core::ops::Range<usize>,
+    update_end: usize,
+    pivots: &mut [usize],
+    sign: &mut i8,
+) -> Result<()> {
+    if n - columns.start <= SINGLE_STEP_ROWS {
+        for k in columns {
+            lu_eliminate_step(a, n, k, update_end, pivots, sign)?;
+        }
+        return Ok(());
+    }
+    let mut panel = vec![T::ZERO; (n - columns.start) * FUSED_STEPS.min(columns.len())];
+    let mut k = columns.start;
+    while k < columns.end {
+        let end = columns.end.min(k + FUSED_STEPS);
+        let (depth, rows) = (end - k, n - k);
+        let panel = &mut panel[..depth * rows];
+        for (r, row) in a[k * n..].chunks_exact(n).enumerate() {
+            for (c, &value) in row[k..end].iter().enumerate() {
+                panel[c * rows + r] = value;
+            }
+        }
+        factor_group(panel, a, n, k, pivots, sign)?;
+        for r in 0..rows {
+            let (above, rest) = a.split_at_mut((k + r) * n);
+            let (factors, target) = rest[k..update_end].split_at_mut(depth);
+            for (c, slot) in factors.iter_mut().enumerate() {
+                *slot = panel[c * rows + r];
+            }
+            if target.is_empty() {
+                continue;
+            }
+            // Row r of the group follows from the r steps above it. Steps
+            // outside the first and last nonzero multiplier change nothing.
+            let steps = &factors[..r.min(depth)];
+            let changes = |&factor: &T| factor != T::ZERO;
+            let (Some(first), Some(last)) = (
+                steps.iter().position(changes),
+                steps.iter().rposition(changes),
+            ) else {
+                continue;
+            };
+            let steps = &steps[first..=last];
+            let mut scales = [T::ZERO; FUSED_STEPS];
+            for (scale, &factor) in scales.iter_mut().zip(steps) {
+                *scale = T::ZERO.sub(factor);
+            }
+            let pivot_rows = &above[(k + first) * n + end..];
+            T::gemv_transpose_strided(pivot_rows, &scales, target, steps.len(), target.len(), n);
+        }
+        k = end;
+    }
+    Ok(())
+}
+
+/// Factor the column-major `panel` holding columns `k..` of rows `k..n`,
+/// carrying each row exchange into the full rows of `a`.
+fn factor_group<T: RealScalar>(
+    panel: &mut [T],
+    a: &mut [T],
+    n: usize,
+    k: usize,
+    pivots: &mut [usize],
+    sign: &mut i8,
+) -> Result<()> {
+    let rows = n - k;
+    for j in 0..panel.len() / rows {
+        // Partial pivot: the first row holding the largest magnitude.
+        let mut pivot_row = j;
+        let mut pivot_mag = panel[j * rows + j].abs();
+        for (r, value) in panel[j * rows..(j + 1) * rows].iter().enumerate().skip(j) {
+            let mag = value.abs();
+            if mag > pivot_mag {
+                pivot_mag = mag;
+                pivot_row = r;
+            }
+        }
+        if pivot_mag == T::ZERO {
+            return Err(LetoError::StorageError {
+                reason: format!(
+                    "LU pivot column {} is exactly zero: matrix is singular",
+                    k + j
+                ),
+            });
+        }
+        if pivot_row != j {
+            for column in panel.chunks_exact_mut(rows) {
+                column.swap(j, pivot_row);
+            }
+            let (upper, lower) = a.split_at_mut((k + pivot_row) * n);
+            upper[(k + j) * n..(k + j + 1) * n].swap_with_slice(&mut lower[..n]);
+            pivots.swap(k + j, k + pivot_row);
+            *sign = -*sign;
+        }
+        let (done, later) = panel.split_at_mut((j + 1) * rows);
+        let pivot = done[j * rows + j];
+        let factors = &mut done[j * rows + j + 1..];
+        for factor in factors.iter_mut() {
+            *factor = factor.div(pivot);
+        }
+        for column in later.chunks_exact_mut(rows) {
+            let (head, target) = column.split_at_mut(j + 1);
+            if head[j] != T::ZERO {
+                T::axpy_slice(T::ZERO.sub(head[j]), factors, target);
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Right-looking blocked LU (LAPACK `dgetrf` shape) over the row-major
 /// working buffer: per panel, partial-pivot panel factorization through
-/// [`lu_eliminate_step`], a unit-lower block-row solve, and a rank-`nb`
+/// [`lu_eliminate_range`], a unit-lower block-row solve, and a rank-`nb`
 /// trailing update `A22 −= L21·U12` through [`matmul_accumulate`].
 ///
 /// The GEMM inputs are packed contiguous copies — the negated `L21` and the
@@ -95,21 +237,20 @@ pub(crate) fn lu_eliminate_blocked<T: RealScalar>(
     while k < n {
         let nb = (n - k).min(LU_PANEL_WIDTH);
         let panel_end = k + nb;
-        for j in k..panel_end {
-            lu_eliminate_step(a, n, j, panel_end, pivots, sign)?;
-        }
+        lu_eliminate_range(a, n, k..panel_end, panel_end, pivots, sign)?;
         if panel_end < n {
             let m = n - panel_end;
-            // Top block row: solve L11·X = A12 in place (unit lower, forward
-            // substitution down the panel rows for each trailing column).
-            for c in panel_end..n {
-                for r in k..panel_end {
-                    let mut dot = T::ZERO;
-                    for t in k..r {
-                        dot = dot.add(a[r * n + t].mul(a[t * n + c]));
-                    }
-                    a[r * n + c] = a[r * n + c].sub(dot);
+            // Top block row: solve L11·X = A12 in place (unit lower). Row r
+            // takes the r rows above it in one traversal along the row.
+            for r in 1..nb {
+                let (above, rest) = a.split_at_mut((k + r) * n);
+                let (factors, target) = rest[k..n].split_at_mut(nb);
+                let mut scales = [T::ZERO; LU_PANEL_WIDTH];
+                for (scale, &factor) in scales.iter_mut().zip(&factors[..r]) {
+                    *scale = T::ZERO.sub(factor);
                 }
+                let solved = &above[k * n + panel_end..];
+                T::gemv_transpose_strided(solved, &scales, target, r, m, n);
             }
             // Pack the negated L21 (m × nb) and U12 (nb × m) panels.
             for (i, row) in (panel_end..n).enumerate() {

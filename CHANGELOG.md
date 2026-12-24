@@ -1,5 +1,15 @@
 # Changelog
 
+## [leto-ops Unreleased]
+
+### Changed
+
+- [patch] Dense LU applies eliminations in groups of eight and skips trailing
+  rows with no nonzero multiplier. The factors are unchanged. A circuit matrix
+  of order 256 takes 64 % fewer instructions and a dense one 31 % fewer. The
+  blocked path's block-row solve now runs along rows, which takes 27 % off a
+  dense matrix of order 1,100.
+
 ## [leto 0.55.2] - 2026-12-22
 
 ### Fixed
