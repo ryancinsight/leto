@@ -1,9 +1,9 @@
 #![allow(clippy::unwrap_used, reason = "test scope")]
 
 use super::factor::factor_numeric;
-use crate::application::sparse::lu_symbolic::factor_symbolic;
+use crate::application::sparse::lu_symbolic::{amd_symbolic_input, factor_symbolic};
 use crate::application::sparse::{CooMatrix, CscMatrix};
-use leto::{Array1, LetoError};
+use leto::{Array1, LetoError, SliceArg};
 
 /// Build an f64 CSC square matrix from triples.
 fn make_csc(n: usize, triplets: &[(usize, usize, f64)]) -> CscMatrix<f64> {
@@ -195,4 +195,67 @@ fn factor_f32_generic() {
     // Sanity: the f32 instantiation compiles and runs; one component
     // assertion confirms the solve returns a finite result.
     assert!(x[0].is_finite(), "f32 solve produced finite x[0]");
+}
+
+#[test]
+fn entry_outside_the_symbolic_pattern_is_rejected() {
+    let diagonal = make_csc(2, &[(0, 0, 1.0), (1, 1, 1.0)]);
+    let symbolic = factor_symbolic(&diagonal);
+    let wider = make_csc(2, &[(0, 0, 1.0), (1, 0, 0.5), (1, 1, 1.0)]);
+    let error = factor_numeric(&wider, &symbolic, 1e-12).expect_err("entry (1, 0) is not in L");
+    assert!(
+        matches!(&error, LetoError::InvalidInput(reason) if reason.contains("(1, 0)")),
+        "unexpected error: {error:?}"
+    );
+}
+
+#[test]
+fn every_vector_layout_and_ordering_solves_alike() {
+    // A 5 × 5 grid with an unsymmetric perturbation, solved for x[i] = i + 1.
+    let (side, n) = (5usize, 25usize);
+    let mut triplets = Vec::new();
+    let mut b = vec![0.0; n];
+    let mut add = |i: usize, j: usize, v: f64| {
+        triplets.push((i, j, v));
+        b[i] += v * (j + 1) as f64;
+    };
+    for i in 0..n {
+        add(i, i, 5.0);
+        if i % side + 1 < side {
+            add(i, i + 1, -1.0);
+            add(i + 1, i, -0.5);
+        }
+        if i + side < n {
+            add(i, i + side, -1.25);
+            add(i + side, i, -1.0);
+        }
+    }
+    let csc = make_csc(n, &triplets);
+    let spread =
+        Array1::from_shape_vec([2 * n], b.iter().flat_map(|&v| [v, f64::NAN]).collect()).unwrap();
+    let b = Array1::from_shape_vec([n], b).unwrap();
+    let every_other = [SliceArg::range(None, None, 2)];
+    let strided_b = spread.slice_with(&every_other).unwrap();
+
+    let natural = factor_symbolic(&csc);
+    let (amd, permuted) = amd_symbolic_input(&csc);
+    for (symbolic, matrix) in [(&natural, &csc), (&amd, &permuted)] {
+        let lu = factor_numeric(matrix, symbolic, 1e-12).unwrap();
+        let expected = lu.solve(&b.view()).unwrap();
+        for i in 0..n {
+            assert!((expected[i] - (i + 1) as f64).abs() < 1e-12);
+        }
+        for rhs in [b.view(), strided_b] {
+            let mut contiguous = Array1::from_elem([n], f64::NAN);
+            lu.solve_into(&rhs, &mut contiguous.view_mut()).unwrap();
+            let mut backing = Array1::from_elem([2 * n], 7.0);
+            let mut strided = backing.slice_with_mut(&every_other).unwrap();
+            lu.solve_into(&rhs, &mut strided).unwrap();
+            for i in 0..n {
+                assert_eq!(contiguous[i].to_bits(), expected[i].to_bits());
+                assert_eq!(backing[2 * i].to_bits(), expected[i].to_bits());
+                assert_eq!(backing[2 * i + 1], 7.0);
+            }
+        }
+    }
 }

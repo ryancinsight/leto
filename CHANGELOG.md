@@ -18,6 +18,10 @@
 - [patch] The sparse LU symbolic phase prunes its reach where the pattern is
   symmetric. The pattern is unchanged and a 40 × 40 grid takes 63 % fewer
   instructions in natural order.
+- [patch] `factor_numeric` reads each column's fill from the symbolic pattern
+  instead of finding it again. Factors are unchanged and take 53 to 59 % fewer
+  instructions on grids. A matrix entry outside the symbolic pattern used to
+  be dropped from the factor. It now returns `LetoError::InvalidInput`.
 
 ## [leto 0.55.2] - 2026-12-22
 
