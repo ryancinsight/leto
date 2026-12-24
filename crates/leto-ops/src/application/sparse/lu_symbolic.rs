@@ -159,7 +159,8 @@ pub fn factor_symbolic<T: Scalar>(csc: &CscMatrix<T>) -> SymbolicLu {
     // Per-column scratch arrays for the symbolic reachability walk.
     let mut marked: Vec<bool> = vec![false; n]; // tracks membership in reach[j]
     let mut reach: Vec<usize> = Vec::with_capacity(n); // worklist + final reach
-    let mut sweep: Vec<usize> = Vec::with_capacity(n); // sorted iteration set
+                                                       // End of the leading part of L column k that the walk still has to read.
+    let mut walk_end: Vec<usize> = Vec::with_capacity(n);
 
     let mut u_col_ptr = Vec::with_capacity(n + 1);
     let mut u_row_indices: Vec<usize> = Vec::new();
@@ -173,7 +174,6 @@ pub fn factor_symbolic<T: Scalar>(csc: &CscMatrix<T>) -> SymbolicLu {
 
     for j in 0..n {
         reach.clear();
-        sweep.clear();
 
         // 1. Seed reach with column j of A's direct row indices: every
         //    `A[i, j]` is structurally nonzero, so row `i` is in the column-j
@@ -206,11 +206,7 @@ pub fn factor_symbolic<T: Scalar>(csc: &CscMatrix<T>) -> SymbolicLu {
                 continue; // leaf — no L column k yet (computed only for k < j)
             }
             // Merge L column k's structurally-nonzero rows into the pattern.
-            for &r in l_row_indices
-                .iter()
-                .take(l_col_ptr[k + 1])
-                .skip(l_col_ptr[k])
-            {
+            for &r in &l_row_indices[l_col_ptr[k]..walk_end[k]] {
                 if !marked[r] {
                     marked[r] = true;
                     reach.push(r);
@@ -220,17 +216,26 @@ pub fn factor_symbolic<T: Scalar>(csc: &CscMatrix<T>) -> SymbolicLu {
 
         // 3. Sort reach by row index and split into U-column-j (rows ≤ j)
         //    and L-column-j (rows strictly > j) per the storage convention.
-        sweep.extend_from_slice(&reach);
-        sweep.sort_unstable();
-        for &r in &sweep {
-            if r <= j {
-                u_row_indices.push(r);
-            } else {
-                l_row_indices.push(r);
+        reach.sort_unstable();
+        let (upper, lower) = reach.split_at(reach.partition_point(|&r| r <= j));
+        u_row_indices.extend_from_slice(upper);
+        l_row_indices.extend_from_slice(lower);
+
+        // 4. Symmetric pruning (Eisenstat & Liu 1993, SIAM J. Sci. Comput.
+        //    14(1)): with both U[k, j] and L[j, k] present, the rows of L
+        //    column k past j are in L column j. A later walk through k meets
+        //    j and finds them there, so it can stop at j.
+        for &k in &upper[..upper.len() - 1] {
+            let rows = &l_row_indices[l_col_ptr[k]..walk_end[k]];
+            if rows.last().is_some_and(|&last| last > j) {
+                if let Ok(at) = rows.binary_search(&j) {
+                    walk_end[k] = l_col_ptr[k] + at + 1;
+                }
             }
         }
         u_col_ptr.push(u_row_indices.len());
         l_col_ptr.push(l_row_indices.len());
+        walk_end.push(l_row_indices.len());
 
         // Clear marks for the next column.
         for &r in &reach {
@@ -416,6 +421,57 @@ mod tests {
         assert_eq!(sym.l_nnz(), 0);
         // U row indices per column: [0], [1], [2].
         assert_eq!(sym.u_row_indices, vec![0, 1, 2]);
+    }
+
+    /// The pruned walk finds the fill of boolean elimination on patterns with
+    /// and without structural symmetry.
+    #[test]
+    fn pattern_matches_boolean_elimination() {
+        let n = 40;
+        let mut state = 0x9e37_79b9_7f4a_7c15_u64;
+        for case in 0..60 {
+            let mut filled = vec![false; n * n];
+            let mut coo = CooMatrix::new(n, n);
+            for _ in 0..n + 3 * case {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                let (i, j) = (state as usize % n, (state >> 32) as usize % n);
+                filled[i * n + j] = true;
+                if case % 2 == 0 {
+                    filled[j * n + i] = true;
+                }
+            }
+            for i in 0..n {
+                for j in 0..n {
+                    if filled[i * n + j] {
+                        coo.push(i, j, 1.0);
+                    }
+                }
+                filled[i * n + i] = true;
+            }
+            for k in 0..n {
+                for i in k + 1..n {
+                    if filled[i * n + k] {
+                        for j in k + 1..n {
+                            filled[i * n + j] |= filled[k * n + j];
+                        }
+                    }
+                }
+            }
+            let symbolic = factor_symbolic(&coo.to_csc());
+            for j in 0..n {
+                let upper = symbolic.u_col_ptr[j]..symbolic.u_col_ptr[j + 1];
+                let lower = symbolic.l_col_ptr[j]..symbolic.l_col_ptr[j + 1];
+                let rows: Vec<usize> = symbolic.u_row_indices[upper]
+                    .iter()
+                    .chain(&symbolic.l_row_indices[lower])
+                    .copied()
+                    .collect();
+                let expected: Vec<usize> = (0..n).filter(|i| filled[i * n + j]).collect();
+                assert_eq!(rows, expected, "case {case}, column {j}");
+            }
+        }
     }
 
     /// Structural fill is an upper bound: a 2×2 with A[0,1] and A[1,0]
