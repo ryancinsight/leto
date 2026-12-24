@@ -573,10 +573,11 @@ fn dilated_kernel_past_the_signed_range_is_rejected() {
     assert_eq!(grad_input.storage().as_slice(), &[17.0; 4]);
 }
 
-/// Partial sums carry on from row to row, so how the positions fold into rows
-/// does not change a bias gradient.
+/// Partial sums carry on across rows shorter than sixteen, and longer rows
+/// start again at the first one. Rows of these lengths therefore put every
+/// term in the partial sum that one long row would.
 #[test]
-fn bias_gradient_does_not_depend_on_row_length() {
+fn short_rows_share_the_partial_sums_of_one_long_row() {
     let sum = |rows: usize, columns: usize| {
         let input = array([1, 1, rows, columns], vec![0.0_f32; rows * columns]);
         let weight = array([1, 1, 1, 1], vec![1.0_f32]);

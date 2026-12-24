@@ -99,6 +99,13 @@ class RustReleaseWorkflowTests(unittest.TestCase):
             provider = root / "provider.git"
             initialized = run(["git", "init", "--bare", str(provider)], cwd=root)
             self.assertEqual(initialized.returncode, 0, initialized.stderr)
+            # A fetch can start maintenance in the background, which then
+            # writes to the repository while the test removes it.
+            for setting, value in (("maintenance.auto", "false"), ("gc.auto", "0")):
+                configured = run(
+                    ["git", "-C", str(provider), "config", setting, value], cwd=root
+                )
+                self.assertEqual(configured.returncode, 0, configured.stderr)
 
             fetched = run(
                 [
