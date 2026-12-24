@@ -13,8 +13,8 @@
 //!
 //! # Memory
 //!
-//! The bridge allocates the `n × n` dense buffer — `O(n²)` storage — and
-//! the dense LU factorisation on top of it. That is the price of the
+//! The bridge allocates one `n × n` dense buffer — `O(n²)` storage — and
+//! factorises it in place. That is the price of the
 //! small-`n` regime it exists for; a caller holding a large sparse system
 //! should stay on the sparse kernels
 //! ([`SparseLuSolver`](super::SparseLuSolver)) instead.
@@ -23,7 +23,7 @@ use crate::domain::real::RealScalar;
 use leto::{Array1, LetoError, Result};
 
 use super::CsrMatrix;
-use crate::application::linalg::solve;
+use crate::application::linalg::lu_decompose_owned;
 
 /// Solve `A·x = b` for a square CSR matrix by dense LU.
 ///
@@ -54,8 +54,7 @@ pub fn solve_csr_via_dense_lu<T: RealScalar>(
         )));
     }
 
-    let dense = matrix.to_dense();
-    solve(&dense.view(), &rhs.view())
+    lu_decompose_owned(matrix.to_dense())?.solve(&rhs.view())
 }
 
 #[cfg(test)]

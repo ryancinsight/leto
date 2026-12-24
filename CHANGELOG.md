@@ -2,6 +2,12 @@
 
 ## [leto-ops Unreleased]
 
+### Added
+
+- [minor] `lu_decompose_owned` factors an owned matrix in its own storage, so
+  one `n × n` buffer is live and not two. The sparse solver's dense route and
+  `solve_csr_via_dense_lu` use it.
+
 ### Changed
 
 - [patch] Dense LU applies eliminations in groups of eight and skips trailing

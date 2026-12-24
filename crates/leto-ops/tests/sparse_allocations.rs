@@ -5,8 +5,8 @@ use core::cell::Cell;
 use eunomia::F64;
 use leto::{Array1, Array2, Result, SliceArg};
 use leto_ops::{
-    factor_symbolic_with_ordering, spgemm, spmm_into, spmm_view_into, spmv_into, spmv_view_into,
-    CscMatrix, OrderingStrategy, SparseLuSolver,
+    factor_symbolic_with_ordering, lu_decompose, lu_decompose_owned, spgemm, spmm_into,
+    spmm_view_into, spmv_into, spmv_view_into, CscMatrix, OrderingStrategy, SparseLuSolver,
 };
 use std::alloc::System;
 
@@ -231,6 +231,27 @@ fn sparse_lu_tracks_natural_and_amd_fill_and_allocations() -> Result<()> {
     assert!(
         results[1] < results[0],
         "AMD should reduce peak bytes for the arrowhead"
+    );
+    Ok(())
+}
+
+#[test]
+fn owned_dense_lu_factors_in_the_matrix_storage() -> Result<()> {
+    let (a, _) = arrowhead_system();
+    let dense = a.to_dense();
+    let matrix_bytes = LU_ORDER * LU_ORDER * size_of::<f64>();
+    // The first factorization also reads the host cache geometry.
+    lu_decompose(&dense.view())?;
+    let (expected, copied) = measure("lu_decompose", || lu_decompose(&dense.view()));
+    let (actual, reused) = measure("lu_decompose_owned", || lu_decompose_owned(dense));
+    let (expected, actual) = (expected?, actual?);
+    assert_eq!(actual.factors(), expected.factors());
+    assert_eq!(actual.pivots(), expected.pivots());
+    // The pivots and the group buffer remain. The matrix copy does not.
+    assert_eq!(copied.calls, reused.calls + 1);
+    assert_eq!(
+        copied.peak.cast_unsigned(),
+        reused.peak.cast_unsigned() + matrix_bytes
     );
     Ok(())
 }

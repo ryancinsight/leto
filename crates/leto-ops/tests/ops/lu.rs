@@ -3,9 +3,10 @@
     reason = "test scope: failed precondition = test failure"
 )]
 
-use leto::{Array, Storage};
+use leto::{Array, Layout, Storage, VecStorage};
 use leto_ops::{
-    det, infrastructure::cache::cached_cache_geometry, inv, lu_decompose, matmul, solve,
+    det, infrastructure::cache::cached_cache_geometry, inv, lu_decompose, lu_decompose_owned,
+    matmul, solve,
 };
 
 const EPS: f64 = 1e-10;
@@ -55,6 +56,39 @@ fn lu_exposes_pivot_permutation_without_copying() {
     let lu = lu_decompose(&a.view()).unwrap();
 
     assert_eq!(lu.pivots(), &[2, 1, 0]);
+}
+
+#[test]
+fn owned_lu_matches_borrowed_for_every_storage_layout() {
+    let values = vec![0.0f64, 2.0, 1.0, 3.0, 0.0, 4.0, 5.0, 6.0, 0.0];
+    let padded = [values.clone(), vec![7.0; 4]].concat();
+    for (layout, storage) in [
+        (Layout::c_contiguous([3, 3]).unwrap(), values.clone()),
+        // Row-major in a longer buffer, then column-major.
+        (Layout::c_contiguous([3, 3]).unwrap(), padded),
+        (Layout::try_new([3, 3], [1, 3], 0).unwrap(), values),
+    ] {
+        let a = Array::new(layout, VecStorage::new(storage)).unwrap();
+        let expected = lu_decompose(&a.view()).unwrap();
+        let actual = lu_decompose_owned(a).unwrap();
+        assert_eq!(actual.factors(), expected.factors());
+        assert_eq!(actual.pivots(), expected.pivots());
+        assert_eq!(actual.det().to_bits(), expected.det().to_bits());
+    }
+}
+
+#[test]
+fn owned_lu_rejects_what_borrowed_lu_rejects() {
+    for (shape, values) in [
+        ([2, 3], vec![1.0f64; 6]),
+        ([2, 2], vec![1.0, f64::NAN, 0.0, 1.0]),
+        ([2, 2], vec![1.0, 2.0, 2.0, 4.0]),
+    ] {
+        let a = Array::from_shape_vec(shape, values).unwrap();
+        let expected = lu_decompose(&a.view()).unwrap_err();
+        let actual = lu_decompose_owned(a).unwrap_err();
+        assert_eq!(format!("{actual:?}"), format!("{expected:?}"));
+    }
 }
 
 #[test]

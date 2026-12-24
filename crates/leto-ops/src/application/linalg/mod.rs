@@ -76,7 +76,7 @@ pub use eigen::{
 pub use eigenvalues::eigenvalues;
 pub use full_piv_lu::{full_piv_lu, FullPivLuDecomposition};
 pub use hessenberg::{hessenberg, HessenbergDecomposition};
-pub use lu::{det, inv, lu_decompose, solve, LuDecomposition};
+pub use lu::{det, inv, lu_decompose, lu_decompose_owned, solve, LuDecomposition};
 pub use lu_batch::lu_batch;
 pub use matrix::{
     AsMatrixView, MatrixDecompose, MatrixFunction, MatrixNorm, MatrixProduct, MatrixProperties,
