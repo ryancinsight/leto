@@ -490,3 +490,116 @@ fn padding_past_the_signed_range_is_rejected() {
     .expect_err("the padded extent exceeds isize::MAX");
     assert_eq!(output.storage().as_slice(), &[0.0]);
 }
+
+/// A stride or dilation with nothing to step between describes the same
+/// convolution whatever its value, up to the largest one.
+#[test]
+fn steps_between_fewer_than_two_positions_do_not_matter() {
+    let input = array([1, 1, 4, 4], values::<f32>(16, 3));
+    let forward = |kernel: [usize; 2], dilation: [usize; 2]| {
+        let weight = array(
+            [1, 1, kernel[0], kernel[1]],
+            values::<f32>(kernel[0] * kernel[1], 5),
+        );
+        let mut output = array([1, 1, 4, 2], vec![0.0_f32; 8]);
+        convolution_forward_into(
+            &input.view(),
+            &weight.view(),
+            None,
+            ConvolutionParameters::new([1, 1], [0, 0], dilation).unwrap(),
+            &mut output.view_mut(),
+        )
+        .unwrap();
+        output.storage().as_slice().to_vec()
+    };
+    assert_eq!(forward([1, 3], [usize::MAX, 1]), forward([1, 3], [1, 1]));
+
+    let gradients = |stride: [usize; 2]| {
+        let weight = array([1, 1, 4, 4], values::<f32>(16, 7));
+        let grad_output = array([1, 1, 1, 1], vec![0.75_f32]);
+        let mut grad_input = array([1, 1, 4, 4], vec![0.0_f32; 16]);
+        let mut grad_weight = array([1, 1, 4, 4], vec![0.0_f32; 16]);
+        convolution_backward_accumulate(
+            &input.view(),
+            &weight.view(),
+            &grad_output.view(),
+            ConvolutionParameters::new(stride, [0, 0], [1, 1]).unwrap(),
+            Some(&mut grad_input.view_mut()),
+            Some(&mut grad_weight.view_mut()),
+            None,
+        )
+        .unwrap();
+        (
+            grad_input.storage().as_slice().to_vec(),
+            grad_weight.storage().as_slice().to_vec(),
+        )
+    };
+    assert_eq!(gradients([usize::MAX; 2]), gradients([1; 2]));
+
+    let transposed = |stride: [usize; 2]| {
+        let point = array([1, 1, 1, 1], vec![1.5_f32]);
+        let mut output = array([1, 1, 4, 4], vec![0.0_f32; 16]);
+        convolution_transposed_forward_into(
+            &point.view(),
+            &input.view(),
+            None,
+            TransposedConvolutionParameters::new(stride, [0, 0], [0, 0], [1, 1]).unwrap(),
+            &mut output.view_mut(),
+        )
+        .unwrap();
+        output.storage().as_slice().to_vec()
+    };
+    assert_eq!(transposed([usize::MAX; 2]), transposed([1; 2]));
+}
+
+/// A dilated kernel past the signed range is refused even when an empty
+/// output would leave it unused.
+#[test]
+fn dilated_kernel_past_the_signed_range_is_rejected() {
+    let input = array([1, 1, 4], vec![1.0_f32; 4]);
+    let weight = array([1, 1, 3], vec![1.0_f32; 3]);
+    let grad_output = array([1, 1, 0], Vec::<f32>::new());
+    let mut grad_input = array([1, 1, 4], vec![17.0_f32; 4]);
+    convolution_backward_accumulate(
+        &input.view(),
+        &weight.view(),
+        &grad_output.view(),
+        ConvolutionParameters::new([1], [0], [1 << 62]).unwrap(),
+        Some(&mut grad_input.view_mut()),
+        None,
+        None,
+    )
+    .expect_err("the dilated kernel exceeds isize::MAX");
+    assert_eq!(grad_input.storage().as_slice(), &[17.0; 4]);
+}
+
+/// Partial sums carry on from row to row, so how the positions fold into rows
+/// does not change a bias gradient.
+#[test]
+fn bias_gradient_does_not_depend_on_row_length() {
+    let sum = |rows: usize, columns: usize| {
+        let input = array([1, 1, rows, columns], vec![0.0_f32; rows * columns]);
+        let weight = array([1, 1, 1, 1], vec![1.0_f32]);
+        let grad_output = array([1, 1, rows, columns], vec![0.1_f32; rows * columns]);
+        let mut grad_bias = array([1], vec![0.0_f32]);
+        convolution_backward_accumulate(
+            &input.view(),
+            &weight.view(),
+            &grad_output.view(),
+            ConvolutionParameters::new([1, 1], [0, 0], [1, 1]).unwrap(),
+            None,
+            None,
+            Some(&mut grad_bias.view_mut()),
+        )
+        .unwrap();
+        grad_bias.storage().as_slice()[0]
+    };
+    let wide = sum(1, 65_536);
+    assert!((wide - 6_553.6).abs() < 0.5, "{wide}");
+    for columns in [1, 2, 7, 64] {
+        assert_eq!(
+            sum(65_536 / columns, columns) - sum(1, 65_536 / columns * columns),
+            0.0
+        );
+    }
+}

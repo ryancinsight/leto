@@ -8,9 +8,11 @@
 /// its input (small) to its output (large). Each forward pass and each
 /// gradient is one traversal of this relation, so the kernels share it.
 ///
-/// Every product below fits `isize`: the plans reject padded extents past
-/// `isize::MAX`, and [`Geometry::new`] clamps the strides and dilations that
-/// only ever multiply zero.
+/// Positions are signed offsets. The plans reject padded extents and kernels
+/// past `isize::MAX`, [`Geometry::new`] replaces a stride or dilation that
+/// only ever multiplies zero by one, and an empty run is all zeros. A step is
+/// therefore nonzero only between two positions that both exist, so every
+/// product with a view stride is an offset the layout already validated.
 #[derive(Clone, Copy)]
 pub(super) struct Geometry<const D: usize> {
     pub(super) small: [usize; D],
@@ -34,9 +36,9 @@ impl<const D: usize> Geometry<D> {
             small,
             large,
             kernel,
-            stride: stride.map(signed),
+            stride: core::array::from_fn(|axis| step(stride[axis], small[axis])),
             padding: padding.map(signed),
-            dilation: dilation.map(signed),
+            dilation: core::array::from_fn(|axis| step(dilation[axis], kernel[axis])),
         }
     }
 
@@ -49,18 +51,22 @@ impl<const D: usize> Geometry<D> {
             signed(self.small[axis]),
             signed(self.large[axis]),
         );
+        let count = length(first, end);
+        if count == 0 {
+            return Overlap::default();
+        }
         Overlap {
             small: first,
             large: shift + first * self.stride[axis],
-            large_step: self.stride[axis],
-            count: length(first, end),
+            large_step: if count == 1 { 0 } else { self.stride[axis] },
+            count,
         }
     }
 }
 
 /// A run of small-side positions and the large-side positions one tap pairs
 /// them with.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 pub(super) struct Overlap {
     pub(super) small: isize,
     pub(super) large: isize,
@@ -70,7 +76,7 @@ pub(super) struct Overlap {
 
 /// The taps that reach one output coordinate on one axis: tap
 /// `tap + i * tap_step` reads position `read + i * read_step`.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 pub(super) struct Taps {
     pub(super) read: isize,
     pub(super) read_step: isize,
@@ -98,11 +104,21 @@ impl Taps {
                 signed(extent),
             )
         };
+        let count = length(first, end);
+        if count == 0 {
+            return Self::default();
+        }
+        let (read_step, tap_step) = if count == 1 {
+            (0, 0)
+        } else {
+            (self.read_step, self.tap_step)
+        };
         Self {
             read: self.read + first * self.read_step,
+            read_step,
             tap: self.tap + first * self.tap_step,
-            count: length(first, end),
-            ..self
+            tap_step,
+            count,
         }
     }
 
@@ -218,13 +234,7 @@ impl<const D: usize, const DESCENDING: bool> Direction<D> for ToLarge<DESCENDING
         let period = stride / shared;
         let first = (0..kernel.min(period)).find(|&tap| (padded - tap * dilation) % stride == 0);
         let Some(first) = first else {
-            return Taps {
-                read: 0,
-                read_step: 0,
-                tap: 0,
-                tap_step: 0,
-                count: 0,
-            };
+            return Taps::default();
         };
         let count = (kernel - 1 - first) / period + 1;
         let ascending = Taps {
@@ -291,8 +301,18 @@ fn greatest_common_divisor(mut a: isize, mut b: isize) -> isize {
     a
 }
 
-/// Clamping conversion. A value past `isize::MAX` is a stride or dilation
-/// that multiplies only zero, or that no in-range position can satisfy.
+/// A stride or dilation between `positions` positions. With fewer than two
+/// there is nothing to step between, and any value describes the same
+/// relation.
+fn step(value: usize, positions: usize) -> isize {
+    if positions < 2 {
+        1
+    } else {
+        signed(value)
+    }
+}
+
+/// Convert an extent, a position or a step that the plan bounded.
 pub(super) fn signed(value: usize) -> isize {
     isize::try_from(value).unwrap_or(isize::MAX)
 }

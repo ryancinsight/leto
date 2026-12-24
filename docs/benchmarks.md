@@ -619,22 +619,25 @@ behavior and steady-state allocation verification is Apollo's.
 
 `leto-ops` 0.57.3 against the published 0.57.2, in one release binary that
 links both, on two Xeon cores at 2.1 GHz with baseline x86-64 code (`f32`,
-batch 1, cubic extents, stride 1, padding 1 unless noted). Old figures are one
-run and new ones the best of five, so read the ratio as an order of magnitude.
-Both kernels got the same operands. Forward and input-gradient outputs were
-compared by bits and had no difference. Weight gradients differed by at most
-6.2e-6 of the largest entry.
+batch 1, stride 1, same padding unless noted). Times are the best of three old
+and 40 new runs for the 1-D and 2-D rows and of one and five for the others,
+so read the ratios as orders of magnitude. Forward and input-gradient outputs
+had no bit difference. Weight gradients differed by at most 6.2e-6 of the
+largest entry.
 
 | Case | Pass | 0.57.2 | 0.57.3 | Rate now |
 | --- | --- | ---: | ---: | ---: |
-| 16→16, 32³, kernel 3 | forward | 5,777 ms | 46.0 ms | 4.9 GMAC/s |
-| 16→16, 32³, kernel 3 | input gradient | 9,521 ms | 47.7 ms | 4.7 GMAC/s |
-| 16→16, 32³, kernel 3 | weight and bias gradient | 6,364 ms | 58.5 ms | 3.9 GMAC/s |
-| 8→16, 24³, kernel 3, stride 2 | forward | 128 ms | 3.0 ms | 2.0 GMAC/s |
-| 16→16, 24³, kernel 1, padding 0 | forward | 83 ms | 1.4 ms | 2.5 GMAC/s |
-| 16→8, 12³, kernel 4, stride 2, transposed | forward | 700 ms | 6.6 ms | 2.2 GMAC/s |
-| 16→8, 12³, kernel 4, stride 2, transposed | input gradient | 496 ms | 6.5 ms | 2.2 GMAC/s |
-| 1→1, 4³, kernel 3 | forward | 0.05 ms | 0.01 ms | 0.3 GMAC/s |
+| 32→32, length 4096, kernel 3 | forward | 177 ms | 1.08 ms | 11.7 GMAC/s |
+| 32→32, length 4096, kernel 9 | forward | 520 ms | 2.52 ms | 15.0 GMAC/s |
+| 1→1, 32², kernel 3 | forward | 0.15 ms | 0.005 ms | 1.8 GMAC/s |
+| 16→16, 256², kernel 3 | forward | 2,604 ms | 12.6 ms | 12.0 GMAC/s |
+| 16→16, 256², kernel 3 | input gradient | 2,816 ms | 14.4 ms | 10.5 GMAC/s |
+| 16→16, 32³, kernel 3 | forward | 4,440 ms | 38.1 ms | 5.9 GMAC/s |
+| 16→16, 32³, kernel 3 | input gradient | 5,101 ms | 42.7 ms | 5.3 GMAC/s |
+| 16→16, 32³, kernel 3 | weight and bias gradient | 4,318 ms | 43.8 ms | 5.2 GMAC/s |
+| 8→16, 24³, kernel 3, stride 2 | weight and bias gradient | 110 ms | 4.9 ms | 1.2 GMAC/s |
+| 16→8, 12³, kernel 4, stride 2, transposed | forward | 366 ms | 7.2 ms | 2.0 GMAC/s |
+| 16→8, 12³, kernel 4, stride 2, transposed | weight gradient | 256 ms | 10.1 ms | 1.4 GMAC/s |
 
 `tests/ops/convolution/relation.rs` checks every kernel against the plain
 definition, including overhanging taps, shared factors of stride and dilation,

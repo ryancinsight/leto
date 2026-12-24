@@ -55,8 +55,8 @@ pub(super) struct Gather<'a, T, const D: usize> {
     pub(super) read_channels: usize,
 }
 
-/// Lanes a tile holds: 128 bytes, half of the baseline x86-64 or `AArch64`
-/// vector file, which leaves registers for the reads.
+/// Lanes a tile holds: 128 bytes, half of the baseline x86-64 vector file and
+/// a quarter of the `AArch64` one, which leaves registers for the reads.
 const fn tile_lanes<T>() -> usize {
     match size_of::<T>() {
         0..=4 => 32,
@@ -99,11 +99,12 @@ impl<T: Scalar, const D: usize> Gather<'_, T, D> {
 
         if let Some(values) = output.as_mut_slice() {
             let taps: usize = self.geometry.kernel.iter().product();
-            let row_bytes = row_len
-                .saturating_mul(self.read_channels)
+            // Bytes one output element reads.
+            let element_bytes = self
+                .read_channels
                 .saturating_mul(taps)
                 .saturating_mul(size_of::<T>());
-            for_each_row(values, row_len, row_bytes, |row, values| {
+            for_each_row(values, row_len, element_bytes, |row, values| {
                 let mut index = [0; R];
                 decode_index(row, &rows_shape, &mut index);
                 self.row::<G, R>(&index, initial(index[1]), |position, sum| {
@@ -164,45 +165,48 @@ impl<T: Scalar, const D: usize> Gather<'_, T, D> {
 
             for output in (0..interior.start).chain(interior.end..outputs) {
                 let taps = taps.advanced(output, advance).clip(read[last]);
-                let [sum] = self.tile::<1>(&outer, taps, advance, initial);
+                let [sum] = self.tile::<1, false>(&outer, taps, 0, initial);
                 emit(position(output), sum);
             }
 
-            let mut next = interior.start;
-            let mut tiles = Tiles {
+            let tiles = Tiles {
                 pass: self,
                 outer: &outer,
                 taps,
                 advance,
+                // Two interior outputs both read inside the layout, so the
+                // step between their reads is an offset it validated.
+                lane_step: if interior.len() < 2 {
+                    0
+                } else {
+                    advance * self.read.spatial[last]
+                },
                 initial,
-                end: interior.end,
             };
             let mut sink = |output: usize, sum: T| emit(position(output), sum);
-            if tile_lanes::<T>() == 32 {
-                next = tiles.fill::<32>(next, &mut sink);
+            if tiles.lane_step == 1 {
+                tiles.cover::<true>(interior, &mut sink);
+            } else {
+                tiles.cover::<false>(interior, &mut sink);
             }
-            if tile_lanes::<T>() >= 16 {
-                next = tiles.fill::<16>(next, &mut sink);
-            }
-            next = tiles.fill::<8>(next, &mut sink);
-            next = tiles.fill::<4>(next, &mut sink);
-            tiles.fill::<1>(next, &mut sink);
         }
     }
 
     /// Sums for `N` neighbouring outputs that every tap in `taps` reaches.
+    ///
+    /// `UNIT` states that neighbours read neighbouring elements. It is a
+    /// constant so that the tap loop carries no test and vectorizes whole.
     #[inline]
-    fn tile<const N: usize>(
+    fn tile<const N: usize, const UNIT: bool>(
         &self,
         outer: &Outer<D>,
         taps: Taps,
-        advance: isize,
+        lane_step: isize,
         initial: T,
     ) -> [T; N] {
         let last = D - 1;
         let read_stride = self.read.spatial[last];
         let weight_stride = self.weight.spatial[last];
-        let lane_step = advance * read_stride;
         let mut sums = [initial; N];
         for channel in 0..self.read_channels {
             outer.for_each(
@@ -214,7 +218,7 @@ impl<T: Scalar, const D: usize> Gather<'_, T, D> {
                         let factor =
                             self.weight.data[offset(weight + tap * taps.tap_step * weight_stride)];
                         let start = read + tap * taps.read_step * read_stride;
-                        if lane_step == 1 {
+                        if UNIT {
                             let start = offset(start);
                             let source = &self.read.data[start..start + N];
                             for (lane, &value) in lanes.iter_mut().zip(source) {
@@ -236,23 +240,46 @@ impl<T: Scalar, const D: usize> Gather<'_, T, D> {
     }
 }
 
-/// The interior of one output row, consumed by tiles of falling width.
+/// The interior of one output row, covered by tiles of falling width.
 struct Tiles<'a, 'data, T, const D: usize> {
     pass: &'a Gather<'data, T, D>,
     outer: &'a Outer<D>,
     taps: Taps,
     advance: isize,
+    lane_step: isize,
     initial: T,
-    end: usize,
 }
 
 impl<T: Scalar, const D: usize> Tiles<'_, '_, T, D> {
-    fn fill<const N: usize>(&mut self, mut next: usize, emit: &mut impl FnMut(usize, T)) -> usize {
-        while next + N <= self.end {
+    fn cover<const UNIT: bool>(
+        &self,
+        outputs: core::ops::Range<usize>,
+        emit: &mut impl FnMut(usize, T),
+    ) {
+        let end = outputs.end;
+        let mut next = outputs.start;
+        if tile_lanes::<T>() == 32 {
+            next = self.fill::<32, UNIT>(next, end, emit);
+        }
+        if tile_lanes::<T>() >= 16 {
+            next = self.fill::<16, UNIT>(next, end, emit);
+        }
+        next = self.fill::<8, UNIT>(next, end, emit);
+        next = self.fill::<4, UNIT>(next, end, emit);
+        self.fill::<1, UNIT>(next, end, emit);
+    }
+
+    fn fill<const N: usize, const UNIT: bool>(
+        &self,
+        mut next: usize,
+        end: usize,
+        emit: &mut impl FnMut(usize, T),
+    ) -> usize {
+        while next + N <= end {
             let taps = self.taps.advanced(next, self.advance);
             let sums = self
                 .pass
-                .tile::<N>(self.outer, taps, self.advance, self.initial);
+                .tile::<N, UNIT>(self.outer, taps, self.lane_step, self.initial);
             for (lane, sum) in sums.into_iter().enumerate() {
                 emit(next + lane, sum);
             }
@@ -323,10 +350,114 @@ pub(super) struct TapGradient<'a, T, const D: usize> {
     pub(super) batch: usize,
 }
 
-/// Partial sums a reduction keeps. Each lane adds every `REDUCTION_LANES`-th
-/// term and the lanes are then added pairwise, so the rounding error grows
-/// with a sixteenth of the terms that one running sum would chain.
+/// Partial sums a reduction keeps.
 const REDUCTION_LANES: usize = 16;
+
+/// A sum kept in sixteen lanes, which are added pairwise at the end. Terms
+/// take the lanes in turn. Short rows carry the turn on, and a row of sixteen
+/// or more starts at lane zero so that it vectorizes whole. No lane chains
+/// more than an eighth of the terms that one running sum would.
+struct Reduction<T> {
+    lanes: [T; REDUCTION_LANES],
+    /// Lane of the next term.
+    next: usize,
+}
+
+impl<T: Scalar> Reduction<T> {
+    fn new() -> Self {
+        Self {
+            lanes: [T::ZERO; REDUCTION_LANES],
+            next: 0,
+        }
+    }
+
+    /// Add a strided row's terms. They take the same lanes as a slice's.
+    fn extend(&mut self, terms: impl ExactSizeIterator<Item = T>) {
+        let mut lanes = self.lanes;
+        let mut next = if terms.len() < REDUCTION_LANES {
+            self.next
+        } else {
+            0
+        };
+        for term in terms {
+            lanes[next] += term;
+            next = (next + 1) % REDUCTION_LANES;
+        }
+        self.lanes = lanes;
+        self.next = next;
+    }
+
+    fn add_slice(&mut self, values: &[T]) {
+        let mut chunks = values.chunks_exact(REDUCTION_LANES);
+        if chunks.len() > 0 {
+            let mut lanes = self.lanes;
+            for chunk in &mut chunks {
+                for (lane, &value) in lanes.iter_mut().zip(chunk) {
+                    *lane += value;
+                }
+            }
+            self.lanes = lanes;
+            self.next = 0;
+        }
+        let rest = chunks.remainder();
+        let (tail, head) = self.turn(rest.len());
+        let (rest, wrapped) = rest.split_at(tail.len());
+        for (lane, &value) in tail.iter_mut().zip(rest) {
+            *lane += value;
+        }
+        for (lane, &value) in head.iter_mut().zip(wrapped) {
+            *lane += value;
+        }
+    }
+
+    fn add_products(&mut self, left: &[T], right: &[T]) {
+        let mut left = left.chunks_exact(REDUCTION_LANES);
+        let mut right = right.chunks_exact(REDUCTION_LANES);
+        if left.len() > 0 {
+            let mut lanes = self.lanes;
+            for (left, right) in (&mut left).zip(&mut right) {
+                for ((lane, &left), &right) in lanes.iter_mut().zip(left).zip(right) {
+                    *lane += left * right;
+                }
+            }
+            self.lanes = lanes;
+            self.next = 0;
+        }
+        let (left, right) = (left.remainder(), right.remainder());
+        let (tail, head) = self.turn(left.len());
+        let (left, wrapped_left) = left.split_at(tail.len());
+        let (right, wrapped_right) = right.split_at(tail.len());
+        for ((lane, &left), &right) in tail.iter_mut().zip(left).zip(right) {
+            *lane += left * right;
+        }
+        for ((lane, &left), &right) in head.iter_mut().zip(wrapped_left).zip(wrapped_right) {
+            *lane += left * right;
+        }
+    }
+
+    /// The lanes that the next `count` terms take, fewer than sixteen: those
+    /// up to the last lane, then those from lane zero.
+    fn turn(&mut self, count: usize) -> (&mut [T], &mut [T]) {
+        let start = self.next;
+        let end = start + count;
+        self.next = end % REDUCTION_LANES;
+        let (before, after) = self.lanes.split_at_mut(start);
+        let tail = count.min(after.len());
+        (&mut after[..tail], &mut before[..count - tail])
+    }
+
+    fn total(self) -> T {
+        let mut lanes = self.lanes;
+        let mut width = REDUCTION_LANES;
+        while width > 1 {
+            width /= 2;
+            for lane in 0..width {
+                lanes[lane] += lanes[lane + width];
+            }
+        }
+        lanes[0]
+    }
+}
 
 impl<T: Scalar, const D: usize> TapGradient<'_, T, D> {
     /// Add the gradient to `target`, shaped
@@ -377,7 +508,7 @@ impl<T: Scalar, const D: usize> TapGradient<'_, T, D> {
         let run = self.geometry.overlap(last, index[last + 2]);
         let small_step = self.small.spatial[last];
         let large_step = run.large_step * self.large.spatial[last];
-        let mut lanes = [T::ZERO; REDUCTION_LANES];
+        let mut sum = Reduction::new();
         for batch in 0..self.batch {
             rows.for_each(
                 self.small.channel(batch, index[0]) + run.small * small_step,
@@ -389,20 +520,17 @@ impl<T: Scalar, const D: usize> TapGradient<'_, T, D> {
                     if small_step == 1 && large_step == 1 {
                         let small = &self.small.data[offset(small)..][..run.count];
                         let large = &self.large.data[offset(large)..][..run.count];
-                        add_products(&mut lanes, small, large);
+                        sum.add_products(small, large);
                     } else {
-                        let (mut small, mut large) = (small, large);
-                        for term in 0..run.count {
-                            lanes[term % REDUCTION_LANES] +=
-                                self.small.data[offset(small)] * self.large.data[offset(large)];
-                            small += small_step;
-                            large += large_step;
-                        }
+                        sum.extend((0..run.count).map(signed).map(|term| {
+                            self.small.data[offset(small + term * small_step)]
+                                * self.large.data[offset(large + term * large_step)]
+                        }));
                     }
                 },
             );
         }
-        pairwise(lanes)
+        sum.total()
     }
 }
 
@@ -422,7 +550,7 @@ pub(super) fn accumulate_channel_sums<T: Scalar, const R: usize>(
     rows_shape[R - 1] = 1;
     let rows: usize = rows_shape.iter().product();
     for channel in 0..shape[1] {
-        let mut lanes = [T::ZERO; REDUCTION_LANES];
+        let mut sum = Reduction::new();
         for row in 0..rows {
             let mut index = [0; R];
             decode_index(row, &rows_shape, &mut index);
@@ -432,53 +560,17 @@ pub(super) fn accumulate_channel_sums<T: Scalar, const R: usize>(
                 at += signed(*position) * stride;
             }
             if strides[R - 1] == 1 {
-                let values = &data[offset(at)..][..shape[R - 1]];
-                let mut chunks = values.chunks_exact(REDUCTION_LANES);
-                for chunk in &mut chunks {
-                    for (lane, &value) in lanes.iter_mut().zip(chunk) {
-                        *lane += value;
-                    }
-                }
-                for (lane, &value) in lanes.iter_mut().zip(chunks.remainder()) {
-                    *lane += value;
-                }
+                sum.add_slice(&data[offset(at)..][..shape[R - 1]]);
             } else {
-                for term in 0..shape[R - 1] {
-                    lanes[term % REDUCTION_LANES] += data[offset(at)];
-                    at += strides[R - 1];
-                }
+                sum.extend(
+                    (0..shape[R - 1])
+                        .map(signed)
+                        .map(|term| data[offset(at + term * strides[R - 1])]),
+                );
             }
         }
-        target[channel] += pairwise(lanes);
+        target[channel] += sum.total();
     }
-}
-
-#[inline]
-fn add_products<T: Scalar>(lanes: &mut [T; REDUCTION_LANES], left: &[T], right: &[T]) {
-    let mut sums = *lanes;
-    let mut left = left.chunks_exact(REDUCTION_LANES);
-    let mut right = right.chunks_exact(REDUCTION_LANES);
-    for (left, right) in (&mut left).zip(&mut right) {
-        for ((sum, &left), &right) in sums.iter_mut().zip(left).zip(right) {
-            *sum += left * right;
-        }
-    }
-    let tail = left.remainder().iter().zip(right.remainder());
-    for (sum, (&left, &right)) in sums.iter_mut().zip(tail) {
-        *sum += left * right;
-    }
-    *lanes = sums;
-}
-
-fn pairwise<T: Scalar>(mut lanes: [T; REDUCTION_LANES]) -> T {
-    let mut width = REDUCTION_LANES;
-    while width > 1 {
-        width /= 2;
-        for lane in 0..width {
-            lanes[lane] += lanes[lane + width];
-        }
-    }
-    lanes[0]
 }
 
 /// Convert an in-bounds offset. A negative one would come from a broken
@@ -489,12 +581,13 @@ fn offset(value: isize) -> usize {
 }
 
 /// Run `row(index, values)` over consecutive rows of a dense output, on the
-/// runtime's workers once the pass moves enough bytes.
+/// runtime's workers once the pass moves a mebibyte at `element_bytes` per
+/// output element.
 fn for_each_row<T: Scalar>(
     output: &mut [T],
     row_len: usize,
-    row_bytes: usize,
+    element_bytes: usize,
     row: impl Fn(usize, &mut [T]) + Send + Sync,
 ) {
-    crate::infrastructure::parallel::for_each_plane_mut(output, row_len, row_bytes, row);
+    crate::infrastructure::parallel::for_each_plane_mut(output, row_len, element_bytes, row);
 }

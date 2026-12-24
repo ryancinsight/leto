@@ -119,13 +119,14 @@ impl<const D: usize> ConvolutionPlan<D> {
             let effective_kernel = parameters.dilation()[axis]
                 .checked_mul(kernel_extent - 1)
                 .and_then(|extent| extent.checked_add(1))
+                // The kernels address positions with signed offsets.
+                .filter(|&extent| isize::try_from(extent).is_ok())
                 .ok_or(LetoError::Overflow {
                     reason: "convolution effective kernel extent",
                 })?;
             let padded_input = parameters.padding()[axis]
                 .checked_mul(2)
                 .and_then(|padding| input_extent.checked_add(padding))
-                // The kernels address positions with signed offsets.
                 .filter(|&extent| isize::try_from(extent).is_ok())
                 .ok_or(LetoError::Overflow {
                     reason: "convolution padded input extent",
