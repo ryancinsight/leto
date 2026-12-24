@@ -48,12 +48,11 @@ fn test_sinc_op_f32_and_nan() {
 #[test]
 fn test_bessel_ops_match_core_oracle() {
     // Elementwise J0/J1 evaluate the eunomia RealField core (libm-routed),
-    // while the f64 scalars keep the Numerical-Recipes rational/Hankel
-    // program as the device-shader oracle — so the oracle here is the core
-    // itself (delegation wiring, exact), anchored to the classic J(1)
-    // constants (independent accuracy): libm's fdlibm error is ulp-scale
-    // (<< 1e-12), while the retired program differed systematically (~2e-9
-    // per its documented bound), so 1e-12 separates the two routings.
+    // while the f64 scalars run the SSOT series/Chebyshev/Hankel program
+    // (leto #595) — so the oracle here is the core itself (delegation
+    // wiring, exact), anchored to the classic J(1) constants (independent
+    // accuracy): libm's fdlibm error is ulp-scale (<< 1e-12), so 1e-12
+    // separates the two routings.
     // Values still span magnitudes, the former crossover, and negative
     // arguments (J0 even, J1 odd).
     let values = vec![0.0f64, 0.5, 1.0, 2.0, 5.0, 7.999, 8.0, 9.0, 12.0, -3.0];
