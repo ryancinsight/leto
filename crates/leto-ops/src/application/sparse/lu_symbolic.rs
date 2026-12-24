@@ -157,7 +157,8 @@ pub fn factor_symbolic<T: Scalar>(csc: &CscMatrix<T>) -> SymbolicLu {
     let row_indices = csc.row_indices();
 
     // Per-column scratch arrays for the symbolic reachability walk.
-    let mut marked: Vec<bool> = vec![false; n]; // tracks membership in reach[j]
+    // `marked` tracks membership in reach[j].
+    let mut marked: Vec<bool> = vec![false; n];
     // Worklist, then the final reach.
     let mut reach: Vec<usize> = Vec::with_capacity(n);
     // End of the leading part of L column k that the walk still has to read.
