@@ -42,10 +42,12 @@ impl<T: RealScalar + RealField> UnaryOp<T> for J1Op {
 }
 /// Modified Bessel function of the second kind K0 operation marker.
 ///
-/// Zero-sized: evaluates [`RealField::bessel_k0`] in lane precision. This is
-/// the elementwise counterpart of
-/// [`bessel_k0`](crate::application::special::bessel_k0), evaluating the
-/// same nested formulation in the lane precision.
+/// Zero-sized: evaluates [`RealField::bessel_k0`] in lane precision
+/// (the A&S 9.8 program). This is not the same program as the scalar
+/// [`bessel_k0`](crate::application::special::bessel_k0)
+/// (series/Chebyshev/Hankel-asymptotic, machine precision since
+/// leto #596); the two agree only to the A&S bound (~1.5e-7) — see
+/// the lanewise oracle note in `tests/ops/unary_math/special.rs`.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct K0Op;
 impl crate::private::Sealed for K0Op {}
