@@ -7,70 +7,47 @@ use leto::{Array1, Array2, ArrayView1, ArrayView2, ArrayViewMut1, LetoError, Res
 
 impl<T: RealScalar> LuDecomposition<T> {
     /// Solve `A · x = rhs` directly into a caller-owned view `out`.
-    #[allow(clippy::needless_range_loop)]
+    ///
+    /// A contiguous `out` is solved in place. A strided one is filled from a
+    /// contiguous scratch vector.
     pub fn solve_into(
         &self,
         rhs: &ArrayView1<'_, T>,
         out: &mut ArrayViewMut1<'_, T>,
     ) -> Result<()> {
         let n = self.dim();
-        if rhs.shape() != [n] {
-            return Err(LetoError::ShapeMismatch {
-                lhs: rhs.shape().to_vec(),
-                rhs: vec![n],
-            });
-        }
-        if out.shape() != [n] {
-            return Err(LetoError::ShapeMismatch {
-                lhs: out.shape().to_vec(),
-                rhs: vec![n],
-            });
+        for shape in [rhs.shape(), out.shape()] {
+            if shape != [n] {
+                return Err(LetoError::ShapeMismatch {
+                    lhs: shape.to_vec(),
+                    rhs: vec![n],
+                });
+            }
         }
 
-        if let Some(out_slice) = out.as_mut_slice() {
-            if let Some(rhs_slice) = rhs.as_slice() {
-                for k in 0..n {
-                    out_slice[k] = rhs_slice[self.pivots[k]];
-                }
-            } else {
-                for k in 0..n {
-                    out_slice[k] = *rhs.get([self.pivots[k]])?;
-                }
-            }
-            self.solve_in_place(out_slice);
+        if let Some(x) = out.as_mut_slice() {
+            self.permute(rhs, x)?;
+            self.solve_in_place(x);
         } else {
-            if let Some(rhs_slice) = rhs.as_slice() {
-                for k in 0..n {
-                    *out.get_mut([k])? = rhs_slice[self.pivots[k]];
-                }
-            } else {
-                for k in 0..n {
-                    *out.get_mut([k])? = *rhs.get([self.pivots[k]])?;
-                }
+            let mut x = vec![T::ZERO; n];
+            self.permute(rhs, &mut x)?;
+            self.solve_in_place(&mut x);
+            for (k, value) in x.into_iter().enumerate() {
+                *out.get_mut([k])? = value;
             }
-            let f = self.factors.storage().as_slice();
+        }
+        Ok(())
+    }
 
-            // Forward: L · y = P · rhs (unit diagonal). yᵣ = xᵣ − Σ_{c<r} L[r,c]·y_c.
-            for r in 1..n {
-                let mut dot = T::ZERO;
-                for c in 0..r {
-                    let f_rc = f[r * n + c];
-                    let x_c = *out.get([c])?;
-                    dot = dot.add(f_rc.mul(x_c));
-                }
-                let out_r = out.get_mut([r])?;
-                *out_r = out_r.sub(dot);
+    /// Copy `P · rhs` into `x`.
+    fn permute(&self, rhs: &ArrayView1<'_, T>, x: &mut [T]) -> Result<()> {
+        if let Some(rhs) = rhs.as_slice() {
+            for (value, &row) in x.iter_mut().zip(&self.pivots) {
+                *value = rhs[row];
             }
-            // Backward: U · x = y. xᵣ = (yᵣ − Σ_{c>r} U[r,c]·x_c) / U[r,r].
-            for r in (0..n).rev() {
-                let mut dot = T::ZERO;
-                for c in (r + 1)..n {
-                    let f_rc = f[r * n + c];
-                    let x_c = *out.get([c])?;
-                    dot = dot.add(f_rc.mul(x_c));
-                }
-                let out_r = out.get_mut([r])?;
-                *out_r = out_r.sub(dot).div(f[r * n + r]);
+        } else {
+            for (value, &row) in x.iter_mut().zip(&self.pivots) {
+                *value = *rhs.get([row])?;
             }
         }
         Ok(())
@@ -120,28 +97,63 @@ impl<T: RealScalar> LuDecomposition<T> {
     /// Forward- then back-substitution over the packed factors. `x` arrives
     /// already permuted and leaves holding the solution.
     ///
-    /// The packed `L`/`U` is row-major, so each substitution row is a contiguous
-    /// slice and the row·partial-solution reduction is a contiguous dot product
-    /// dispatched through the SIMD [`Scalar::dot_slice`] (SSOT with the other
-    /// contraction paths) — replacing the per-element bounds-checked logical
-    /// `Array2::get`, whose `O(n³)` invocation by [`inv`](Self::inv) dominated the
-    /// triangular solve. Inverse/solve are correspondingly faster (e.g. they back
-    /// the matrix exponential's Padé denominator inverse).
+    /// Rows are taken in groups of [`GROUP_ROWS`]. One GEMV over the row-major
+    /// factors subtracts everything solved so far from a whole group, and plain
+    /// substitution finishes the small triangle on the diagonal. A dot product
+    /// per row would dispatch to the SIMD kernel twice per unknown.
     fn solve_in_place(&self, x: &mut [T]) {
         let n = self.dim();
         let f = self.factors.storage().as_slice(); // row-major packed L (below) / U (on+above)
 
         // Forward: L · y = P · rhs (unit diagonal). yᵣ = xᵣ − Σ_{c<r} L[r,c]·y_c.
-        for r in 1..n {
-            let dot = T::dot_slice(&f[r * n..r * n + r], &x[..r]);
-            x[r] = x[r].sub(dot);
+        for start in (0..n).step_by(GROUP_ROWS) {
+            let end = n.min(start + GROUP_ROWS);
+            let (solved, rest) = x.split_at_mut(start);
+            let group = &mut rest[..end - start];
+            subtract_product(&f[start * n..], solved, group, n);
+            for r in 1..group.len() {
+                let factors = &f[(start + r) * n + start..][..r];
+                let (above, row) = group.split_at_mut(r);
+                row[0] = subtract_dot(row[0], factors, above);
+            }
         }
         // Backward: U · x = y. xᵣ = (yᵣ − Σ_{c>r} U[r,c]·x_c) / U[r,r].
-        for r in (0..n).rev() {
-            let dot = T::dot_slice(&f[r * n + r + 1..r * n + n], &x[r + 1..n]);
-            x[r] = x[r].sub(dot).div(f[r * n + r]);
+        for start in (0..n).step_by(GROUP_ROWS).rev() {
+            let end = n.min(start + GROUP_ROWS);
+            let (rest, solved) = x.split_at_mut(end);
+            let group = &mut rest[start..];
+            subtract_product(&f[start * n + end..], solved, group, n);
+            for r in (0..group.len()).rev() {
+                let factors = &f[(start + r) * n + start + r..(start + r) * n + end];
+                let (row, below) = group[r..].split_at_mut(1);
+                row[0] = subtract_dot(row[0], &factors[1..], below).div(factors[0]);
+            }
         }
     }
+}
+
+/// Unknowns solved per matrix-vector product in the LU substitutions.
+const GROUP_ROWS: usize = 8;
+
+/// `group -= a · solved`, for the rows of `a` that start `lda` apart.
+fn subtract_product<T: RealScalar>(a: &[T], solved: &[T], group: &mut [T], lda: usize) {
+    if solved.is_empty() {
+        return;
+    }
+    let mut products = [T::ZERO; GROUP_ROWS];
+    let rows = group.len();
+    T::gemv_strided(a, solved, &mut products[..rows], rows, solved.len(), lda);
+    for (value, &product) in group.iter_mut().zip(&products) {
+        *value = value.sub(product);
+    }
+}
+
+/// `value − Σ factors[i]·x[i]` for the few terms of a diagonal triangle.
+fn subtract_dot<T: RealScalar>(value: T, factors: &[T], x: &[T]) -> T {
+    factors
+        .iter()
+        .zip(x)
+        .fold(value, |rest, (&factor, &x)| rest.sub(factor.mul(x)))
 }
 
 /// Convenience: decompose and solve `A · x = rhs` in one call.

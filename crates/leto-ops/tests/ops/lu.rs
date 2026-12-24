@@ -3,7 +3,7 @@
     reason = "test scope: failed precondition = test failure"
 )]
 
-use leto::{Array, Layout, Storage, VecStorage};
+use leto::{Array, Layout, SliceArg, Storage, VecStorage};
 use leto_ops::{
     det, infrastructure::cache::cached_cache_geometry, inv, lu_decompose, lu_decompose_owned,
     matmul, solve,
@@ -56,6 +56,42 @@ fn lu_exposes_pivot_permutation_without_copying() {
     let lu = lu_decompose(&a.view()).unwrap();
 
     assert_eq!(lu.pivots(), &[2, 1, 0]);
+}
+
+#[test]
+fn solve_into_handles_partial_groups_and_strided_vectors() {
+    // Orders around the substitution's group of eight rows.
+    let every_other = [SliceArg::range(None, None, 2)];
+    for n in [1usize, 7, 8, 9, 16, 21] {
+        let mut data: Vec<f64> = (0..n * n)
+            .map(|k| ((k * 37 + 11) % 23) as f64 / 23.0 - 0.5)
+            .collect();
+        for i in 0..n {
+            data[i * n + (i + 1) % n] += n as f64; // largest off the diagonal
+        }
+        let expected: Vec<f64> = (0..n).map(|i| i as f64 - 2.5).collect();
+        let b: Vec<f64> = data
+            .chunks_exact(n)
+            .map(|row| row.iter().zip(&expected).map(|(a, x)| a * x).sum())
+            .collect();
+        let spread = b.iter().flat_map(|&v| [v, f64::NAN]).collect();
+        let spread = Array::from_shape_vec([2 * n], spread).unwrap();
+        let b = Array::from_shape_vec([n], b).unwrap();
+        let a = Array::from_shape_vec([n, n], data).unwrap();
+        let lu = lu_decompose(&a.view()).unwrap();
+
+        let x = lu.solve(&b.view()).unwrap();
+        assert_close_slice(x.storage().as_slice(), &expected);
+        for rhs in [b.view(), spread.slice_with(&every_other).unwrap()] {
+            let mut backing = Array::from_shape_vec([2 * n], vec![7.0; 2 * n]).unwrap();
+            let mut out = backing.slice_with_mut(&every_other).unwrap();
+            lu.solve_into(&rhs, &mut out).unwrap();
+            for i in 0..n {
+                assert_eq!(backing[2 * i].to_bits(), x[i].to_bits());
+                assert_eq!(backing[2 * i + 1], 7.0);
+            }
+        }
+    }
 }
 
 #[test]

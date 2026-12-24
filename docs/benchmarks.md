@@ -553,6 +553,24 @@ Hermes's `axpy_rows_batch` was tried for the same update and cost 17.8 M
 instructions on the dense matrix of order 256, because it reloads every
 multiplier for every vector.
 
+### Grouped substitution
+
+`solve_in_place` made one SIMD dot call per row per triangle. It now calls
+`gemv_strided` for eight rows at a time and finishes each diagonal triangle in
+scalar code. Counts are per solve, measured as above.
+
+| n | Instructions before | After | Mean backward error before | After |
+| ---: | ---: | ---: | ---: | ---: |
+| 8 | 2,761 | 1,291 | 1.28e-16 | 1.33e-16 |
+| 32 | 11,697 | 6,691 | 2.38e-16 | 2.48e-16 |
+| 256 | 134,849 | 79,659 | 6.95e-16 | 7.63e-16 |
+
+The error is the largest `|b - Ax| / (|A||x| + |b|)` over the rows, with the
+residual evaluated in doubled precision, averaged over 400 random dense
+systems. The worst system at n = 256 went from 1.04e-15 to 1.27e-15. The GEMV
+keeps one accumulator per row where the dot product kept four. Both stay far
+inside the `n·ε` bound of 5.7e-14.
+
 ## Layout-copy / assign kernel (Apollo FFT gather/scatter, 2026-08-26)
 
 Apollo's non-contiguous 2-D/3-D FFT axis passes use caller-owned scratch and

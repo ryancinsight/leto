@@ -25,6 +25,10 @@
 - [patch] Repeated solves with a sparse LU factor allocate nothing in natural
   order (two vectors before) and one vector in AMD order. They take 61 to 63 %
   fewer instructions on grids. Solutions are unchanged.
+- [patch] Dense LU substitution takes eight rows per matrix-vector product
+  instead of one dot product per row: 41 % fewer instructions per solve at order
+  256, and 42 % fewer for `inv` at order 128. Results differ in rounding.
+  Strided outputs are solved in a scratch vector.
 
 ## [leto 0.55.2] - 2026-12-22
 
