@@ -29,6 +29,9 @@
   instead of one dot product per row: 41 % fewer instructions per solve at order
   256, and 42 % fewer for `inv` at order 128. Results differ in rounding.
   Strided outputs are solved in a scratch vector.
+- [patch] `LuDecomposition::inv` solves both triangles by whole rows of the
+  result: 82 % fewer instructions at order 128 and 78 % at 256 than before the
+  two substitution changes.
 
 ## [leto 0.55.2] - 2026-12-22
 

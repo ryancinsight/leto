@@ -95,6 +95,32 @@ fn solve_into_handles_partial_groups_and_strided_vectors() {
 }
 
 #[test]
+fn inverse_undoes_row_exchanges_at_every_group_size() {
+    for n in [0usize, 1, 2, 9, 33] {
+        let mut data: Vec<f64> = (0..n * n)
+            .map(|k| ((k * 37 + 11) % 23) as f64 / 23.0 - 0.5)
+            .collect();
+        for i in 0..n {
+            data[i * n + (i * 5 + 1) % n] += 2.0 * n as f64; // a scattered permutation
+        }
+        let a = Array::from_shape_vec([n, n], data).unwrap();
+        let inverse = inv(&a.view()).unwrap();
+        assert_eq!(inverse.shape(), [n, n]);
+        let mut product = Array::from_shape_vec([n, n], vec![0.0; n * n]).unwrap();
+        matmul(&a.view(), &inverse.view(), &mut product.view_mut()).unwrap();
+        for i in 0..n {
+            for j in 0..n {
+                let expected = if i == j { 1.0 } else { 0.0 };
+                assert!(
+                    (product[[i, j]] - expected).abs() < 1e-14,
+                    "n = {n} ({i}, {j})"
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn owned_lu_matches_borrowed_for_every_storage_layout() {
     let values = vec![0.0f64, 2.0, 1.0, 3.0, 0.0, 4.0, 5.0, 6.0, 0.0];
     let padded = [values.clone(), vec![7.0; 4]].concat();

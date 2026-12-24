@@ -61,19 +61,41 @@ impl<T: RealScalar> LuDecomposition<T> {
         Ok(out)
     }
 
-    /// Inverse of the original matrix, solving against the identity columns.
+    /// Inverse of the original matrix, from `U · X = L⁻¹` and `A⁻¹ = X · P`.
+    ///
+    /// Both triangular solves combine whole rows of the result. A row of `L⁻¹`
+    /// ends at its diagonal, so the forward solve skips the zeros past it.
     pub fn inv(&self) -> Result<Array2<T>> {
         let n = self.dim();
+        let f = self.factors.storage().as_slice();
         let mut out = vec![T::ZERO; n * n];
-        let mut column = vec![T::ZERO; n];
-        for j in 0..n {
-            // Permuted j-th identity column.
-            for (k, slot) in column.iter_mut().enumerate() {
-                *slot = if self.pivots[k] == j { T::ONE } else { T::ZERO };
+        let mut scratch = vec![T::ZERO; n];
+        // Row r of L⁻¹: eᵣ − Σ_{c<r} L[r,c]·row c.
+        for r in 0..n {
+            let (above, row) = out.split_at_mut(r * n);
+            if r > 0 {
+                negate_into(&f[r * n..r * n + r], &mut scratch);
+                T::gemv_transpose_strided(above, &scratch, &mut row[..r], r, r, n);
             }
-            self.solve_in_place(&mut column);
-            for r in 0..n {
-                out[r * n + j] = column[r];
+            row[r] = T::ONE;
+        }
+        // Row r of X: (row r of L⁻¹ − Σ_{c>r} U[r,c]·row c) / U[r,r].
+        for r in (0..n).rev() {
+            let (row, below) = out[r * n..].split_at_mut(n);
+            let factors = &f[r * n + r..r * n + n];
+            if r + 1 < n {
+                negate_into(&factors[1..], &mut scratch);
+                T::gemv_transpose_strided(below, &scratch, row, n - r - 1, n, n);
+            }
+            for value in &mut *row {
+                *value = value.div(factors[0]);
+            }
+        }
+        // Column k of X belongs to original row pivots[k].
+        for row in out.chunks_exact_mut(n.max(1)) {
+            scratch.copy_from_slice(row);
+            for (&column, &value) in self.pivots.iter().zip(&scratch) {
+                row[column] = value;
             }
         }
         Array2::from_shape_vec([n, n], out)
@@ -145,6 +167,13 @@ fn subtract_product<T: RealScalar>(a: &[T], solved: &[T], group: &mut [T], lda: 
     T::gemv_strided(a, solved, &mut products[..rows], rows, solved.len(), lda);
     for (value, &product) in group.iter_mut().zip(&products) {
         *value = value.sub(product);
+    }
+}
+
+/// Write `−source` over the start of `target`.
+fn negate_into<T: RealScalar>(source: &[T], target: &mut [T]) {
+    for (target, &value) in target.iter_mut().zip(source) {
+        *target = T::ZERO.sub(value);
     }
 }
 
