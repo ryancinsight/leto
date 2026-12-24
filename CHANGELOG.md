@@ -11,7 +11,9 @@
 ### Changed
 
 - [patch] Dense LU applies eliminations in groups of eight and skips trailing
-  rows with no nonzero multiplier. The factors are unchanged. A circuit matrix
+  rows with no nonzero multiplier. Factors are unchanged below the blocked
+  path; there they differ in rounding, so a matrix that is singular within
+  rounding can now be reported as singular, or the reverse. A circuit matrix
   of order 256 takes 64 % fewer instructions and a dense one 31 % fewer. The
   blocked path's block-row solve now runs along rows, which takes 27 % off a
   dense matrix of order 1,100.
