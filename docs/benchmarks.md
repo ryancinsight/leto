@@ -615,6 +615,31 @@ Post-change (same binary, no unsafe code, no transient allocation):
 regression). This establishes layout-copy throughput only; full FFT
 behavior and steady-state allocation verification is Apollo's.
 
+## Direct convolution engine
+
+`leto-ops` 0.57.3 against the published 0.57.2, in one release binary that
+links both, on two Xeon cores at 2.1 GHz with baseline x86-64 code (`f32`,
+batch 1, cubic extents, stride 1, padding 1 unless noted). Old figures are one
+run and new ones the best of five, so read the ratio as an order of magnitude.
+Both kernels got the same operands. Forward and input-gradient outputs were
+compared by bits and had no difference. Weight gradients differed by at most
+6.2e-6 of the largest entry.
+
+| Case | Pass | 0.57.2 | 0.57.3 | Rate now |
+| --- | --- | ---: | ---: | ---: |
+| 16→16, 32³, kernel 3 | forward | 5,777 ms | 46.0 ms | 4.9 GMAC/s |
+| 16→16, 32³, kernel 3 | input gradient | 9,521 ms | 47.7 ms | 4.7 GMAC/s |
+| 16→16, 32³, kernel 3 | weight and bias gradient | 6,364 ms | 58.5 ms | 3.9 GMAC/s |
+| 8→16, 24³, kernel 3, stride 2 | forward | 128 ms | 3.0 ms | 2.0 GMAC/s |
+| 16→16, 24³, kernel 1, padding 0 | forward | 83 ms | 1.4 ms | 2.5 GMAC/s |
+| 16→8, 12³, kernel 4, stride 2, transposed | forward | 700 ms | 6.6 ms | 2.2 GMAC/s |
+| 16→8, 12³, kernel 4, stride 2, transposed | input gradient | 496 ms | 6.5 ms | 2.2 GMAC/s |
+| 1→1, 4³, kernel 3 | forward | 0.05 ms | 0.01 ms | 0.3 GMAC/s |
+
+`tests/ops/convolution/relation.rs` checks every kernel against the plain
+definition, including overhanging taps, shared factors of stride and dilation,
+and strided, reversed and permuted views.
+
 ## Sparse conversion and edit allocation baselines
 
 Figures carried from the retired `checklist.md` ladder

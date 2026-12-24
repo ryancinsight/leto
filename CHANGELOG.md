@@ -1,6 +1,19 @@
 # Changelog
 
-## [leto-ops 0.57.2] - Unreleased
+## [leto-ops 0.57.3] - Unreleased
+
+### Changed
+
+- [patch] All six convolution kernels run on one direct engine (#550). It
+  decodes each output row once, keeps a tile of neighbouring outputs in
+  registers while every tap runs over them, and spreads rows over Moirai's
+  workers past one mebibyte of reads. A 16 to 16 channel 32³ kernel-3
+  convolution takes 46 ms instead of 5.8 s on two cores. Forward passes and
+  input gradients are unchanged bit for bit. Weight and bias gradients keep
+  sixteen partial sums, so they differ in rounding and lose less to it.
+- [patch] Padded extents past `isize::MAX` return `LetoError::Overflow`.
+
+## [leto-ops 0.57.2] - 2026-12-24
 
 ### Added
 

@@ -1,3 +1,4 @@
+use super::geometry::Geometry;
 use crate::application::index::validate_mutable_output;
 use leto::{ArrayView, ArrayViewMut, ConvolutionParameters, LetoError, Result};
 
@@ -5,15 +6,7 @@ pub(super) struct ConvolutionPlan<const D: usize> {
     pub(super) batch: usize,
     pub(super) input_channels: usize,
     pub(super) output_channels: usize,
-    pub(super) input_spatial: [usize; D],
-    pub(super) kernel_spatial: [usize; D],
-    pub(super) output_spatial: [usize; D],
-    pub(super) parameters: ConvolutionParameters<D>,
-    pub(super) input_elements: usize,
-    pub(super) weight_elements: usize,
-    pub(super) output_elements: usize,
-    pub(super) output_spatial_elements: usize,
-    pub(super) kernel_elements: usize,
+    pub(super) geometry: Geometry<D>,
 }
 
 impl<const D: usize> ConvolutionPlan<D> {
@@ -132,6 +125,8 @@ impl<const D: usize> ConvolutionPlan<D> {
             let padded_input = parameters.padding()[axis]
                 .checked_mul(2)
                 .and_then(|padding| input_extent.checked_add(padding))
+                // The kernels address positions with signed offsets.
+                .filter(|&extent| isize::try_from(extent).is_ok())
                 .ok_or(LetoError::Overflow {
                     reason: "convolution padded input extent",
                 })?;
@@ -154,27 +149,24 @@ impl<const D: usize> ConvolutionPlan<D> {
             });
         }
 
-        let input_elements = checked_elements(&input_shape, "convolution input element count")?;
-        let weight_elements = checked_elements(&weight_shape, "convolution weight element count")?;
-        let output_elements = checked_elements(&output_shape, "convolution output element count")?;
-        let output_spatial_elements =
-            checked_elements(&output_spatial, "convolution output spatial element count")?;
-        let kernel_elements =
-            checked_elements(&kernel_spatial, "convolution kernel element count")?;
+        validate_elements(&input_shape, "convolution input element count")?;
+        validate_elements(&weight_shape, "convolution weight element count")?;
+        validate_elements(&output_shape, "convolution output element count")?;
+        validate_elements(&output_spatial, "convolution output spatial element count")?;
+        validate_elements(&kernel_spatial, "convolution kernel element count")?;
 
         Ok(Self {
             batch,
             input_channels,
             output_channels,
-            input_spatial,
-            kernel_spatial,
-            output_spatial,
-            parameters,
-            input_elements,
-            weight_elements,
-            output_elements,
-            output_spatial_elements,
-            kernel_elements,
+            geometry: Geometry::new(
+                output_spatial,
+                input_spatial,
+                kernel_spatial,
+                *parameters.stride(),
+                *parameters.padding(),
+                *parameters.dilation(),
+            ),
         })
     }
 }
@@ -194,10 +186,10 @@ fn validate_gradient_target<T, const R: usize>(
     Ok(())
 }
 
-fn checked_elements(shape: &[usize], reason: &'static str) -> Result<usize> {
-    shape.iter().try_fold(1usize, |count, &extent| {
-        count
-            .checked_mul(extent)
-            .ok_or(LetoError::Overflow { reason })
-    })
+pub(super) fn validate_elements(shape: &[usize], reason: &'static str) -> Result<()> {
+    shape
+        .iter()
+        .try_fold(1usize, |count, &extent| count.checked_mul(extent))
+        .map(|_| ())
+        .ok_or(LetoError::Overflow { reason })
 }

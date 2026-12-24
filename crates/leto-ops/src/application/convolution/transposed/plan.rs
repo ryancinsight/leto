@@ -1,18 +1,12 @@
+use crate::application::convolution::geometry::Geometry;
+use crate::application::convolution::plan::validate_elements;
 use leto::{ArrayView, ArrayViewMut, LetoError, Result, TransposedConvolutionParameters};
 
 pub(super) struct TransposedConvolutionPlan<const D: usize> {
     pub(super) batch: usize,
+    pub(super) input_channels: usize,
     pub(super) output_channels: usize,
-    pub(super) input_spatial: [usize; D],
-    pub(super) kernel_spatial: [usize; D],
-    pub(super) output_spatial: [usize; D],
-    pub(super) parameters: TransposedConvolutionParameters<D>,
-    pub(super) input_elements: usize,
-    pub(super) input_spatial_elements: usize,
-    pub(super) weight_elements: usize,
-    pub(super) output_elements: usize,
-    pub(super) output_spatial_elements: usize,
-    pub(super) kernel_elements: usize,
+    pub(super) geometry: Geometry<D>,
 }
 
 impl<const D: usize> TransposedConvolutionPlan<D> {
@@ -142,6 +136,8 @@ impl<const D: usize> TransposedConvolutionPlan<D> {
             let unpadded_output = expanded_input
                 .checked_add(effective_kernel)
                 .and_then(|extent| extent.checked_add(parameters.output_padding()[axis]))
+                // The kernels address positions with signed offsets.
+                .filter(|&extent| isize::try_from(extent).is_ok())
                 .ok_or(LetoError::Overflow {
                     reason: "transposed convolution unpadded output extent",
                 })?;
@@ -172,37 +168,34 @@ impl<const D: usize> TransposedConvolutionPlan<D> {
             });
         }
 
+        validate_elements(&input_shape, "transposed convolution input element count")?;
+        validate_elements(&weight_shape, "transposed convolution weight element count")?;
+        validate_elements(&output_shape, "transposed convolution output element count")?;
+        validate_elements(
+            &input_spatial,
+            "transposed convolution input spatial element count",
+        )?;
+        validate_elements(
+            &output_spatial,
+            "transposed convolution output spatial element count",
+        )?;
+        validate_elements(
+            &kernel_spatial,
+            "transposed convolution kernel element count",
+        )?;
+
         Ok(Self {
             batch,
+            input_channels,
             output_channels,
-            input_spatial,
-            kernel_spatial,
-            output_spatial,
-            parameters,
-            input_elements: checked_elements(
-                &input_shape,
-                "transposed convolution input element count",
-            )?,
-            input_spatial_elements: checked_elements(
-                &input_spatial,
-                "transposed convolution input spatial element count",
-            )?,
-            weight_elements: checked_elements(
-                &weight_shape,
-                "transposed convolution weight element count",
-            )?,
-            output_elements: checked_elements(
-                &output_shape,
-                "transposed convolution output element count",
-            )?,
-            output_spatial_elements: checked_elements(
-                &output_spatial,
-                "transposed convolution output spatial element count",
-            )?,
-            kernel_elements: checked_elements(
-                &kernel_spatial,
-                "transposed convolution kernel element count",
-            )?,
+            geometry: Geometry::new(
+                input_spatial,
+                output_spatial,
+                kernel_spatial,
+                *parameters.stride(),
+                *parameters.padding(),
+                *parameters.dilation(),
+            ),
         })
     }
 }
@@ -227,12 +220,4 @@ fn validate_gradient_target<T, const R: usize>(
         });
     }
     Ok(())
-}
-
-fn checked_elements(shape: &[usize], reason: &'static str) -> Result<usize> {
-    shape.iter().try_fold(1usize, |count, &extent| {
-        count
-            .checked_mul(extent)
-            .ok_or(LetoError::Overflow { reason })
-    })
 }
