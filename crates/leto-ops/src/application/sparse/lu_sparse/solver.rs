@@ -2,7 +2,7 @@
 
 use super::owned::{OwnedLuRepr, OwnedNumericLu};
 use super::types::{OrderingStrategy, SparseLuSolver};
-use crate::application::linalg::lu::lu_decompose;
+use crate::application::linalg::lu::lu_decompose_owned;
 use crate::application::sparse::csc::CscMatrix;
 use crate::application::sparse::csr::CsrMatrix;
 use crate::application::sparse::lu_numeric::factor_numeric;
@@ -72,9 +72,7 @@ impl SparseLuSolver {
         matrix: &CsrMatrix<T>,
         rhs: &ArrayView1<'_, T>,
     ) -> Result<Array1<T>> {
-        let dense = super::csr_to_dense(matrix);
-        let lu = lu_decompose(&dense.view())?;
-        lu.solve(rhs)
+        lu_decompose_owned(super::csr_to_dense(matrix))?.solve(rhs)
     }
 
     /// Real sparse LU path: CSR → CSC → symbolic → numeric → solve.
@@ -232,13 +230,12 @@ impl SparseLuSolver {
         };
         match factor_numeric(&factor_input, symbolic, self.pivot_tolerance) {
             Ok(lu) => {
-                let (l_values, u_values, row_perm) = lu.into_parts();
+                let (l_values, u_values) = lu.into_parts();
                 Ok(OwnedNumericLu {
                     repr: OwnedLuRepr::Sparse {
                         symbolic: symbolic.clone(),
                         l_values,
                         u_values,
-                        row_perm,
                     },
                 })
             }
@@ -251,7 +248,7 @@ impl SparseLuSolver {
 
     fn factor_dense<T: RealScalar>(matrix: &CsrMatrix<T>) -> Result<OwnedNumericLu<T>> {
         Ok(OwnedNumericLu {
-            repr: OwnedLuRepr::Dense(lu_decompose(&super::csr_to_dense(matrix).view())?),
+            repr: OwnedLuRepr::Dense(lu_decompose_owned(super::csr_to_dense(matrix))?),
         })
     }
 }

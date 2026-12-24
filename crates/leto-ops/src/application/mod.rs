@@ -65,7 +65,7 @@ pub mod zip;
 
 pub use linalg::{
     cholesky_decompose, cholesky_det, cholesky_inv, cholesky_solve, det, inv, kron, l2_normalize,
-    l2_normalize_into, lu_decompose, matrix_rank, matrix_rank_diagnostics,
+    l2_normalize_into, lu_decompose, lu_decompose_owned, matrix_rank, matrix_rank_diagnostics,
     matrix_rank_with_tolerance, norm, norm_l1, norm_l2, norm_max, qr_decompose, solve,
     solve_least_squares, symmetric_eigen_jacobi, symmetric_eigen_jacobi_with_tolerance,
     symmetric_eigenvalues_jacobi, symmetric_eigenvalues_jacobi_with_tolerance, trace,

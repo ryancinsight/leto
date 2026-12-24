@@ -11,7 +11,7 @@ pub mod decompose;
 pub mod eliminate;
 pub mod solvers;
 
-pub use decompose::lu_decompose;
+pub use decompose::{lu_decompose, lu_decompose_owned};
 pub use solvers::{det, inv, solve};
 
 #[cfg(test)]

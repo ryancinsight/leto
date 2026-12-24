@@ -117,6 +117,25 @@ computed residual. The counts include the same symbolic and numeric
 phases as the timing cases. The symbolic entry count includes U's
 diagonal and excludes L's implicit unit diagonal.
 
+### Pattern reuse in the sparse LU phases (2026-12-24)
+
+The symbolic phase now prunes its reach, the numeric phase reads its fill from
+the symbolic pattern, and the solve substitutes in the output vector. Factors
+and solutions are unchanged. Counts are callgrind instructions for the 5-point
+grid operator in `f64`, default features off, before and after the three
+changes. The dense dispatch is disabled.
+
+| Grid and ordering | L + U entries | Symbolic | Numeric | Solve |
+| --- | ---: | ---: | ---: | ---: |
+| 24×24 natural | 27,118 | 6.310 M → 3.157 M | 12.621 M → 5.350 M | 849,040 → 316,344 |
+| 40×40 natural | 126,478 | 41.097 M → 15.083 M | 88.660 M → 36.795 M | 3,710,814 → 1,440,792 |
+| 24×24 AMD | 12,050 | 16.514 M → 15.454 M | 5.368 M → 2.745 M | 454,033 → 167,275 |
+| 40×40 AMD | 44,546 | 82.889 M → 75.939 M | 27.280 M → 12.686 M | 1,551,751 → 584,650 |
+
+A solve with a kept factor allocated two order-length vectors. It now
+allocates none in natural order and one in AMD order. AMD's symbolic column
+includes the ordering, which is most of it and was not changed.
+
 ## Current state (fused multi-row AXPY, 0.19.7, 2026-06-13)
 
 0.19.7 keeps the row-blocked matmul contraction and replaces repeated per-row
@@ -505,6 +524,52 @@ regress, (b) trailing-update copies eliminated via matmul into strided
 views, (c) the win verified past the LLC using a valid isolated wall-clock run
 or deterministic counters. `lu_scaling` and a large-n `P·A=L·U`
 reconstruction test are retained as coverage.
+
+## Grouped LU elimination (2026-12-24)
+
+Unblocked elimination made one SIMD axpy call per row per step, including
+rows whose multiplier was zero, and searched each pivot down a strided column.
+It now factors eight columns at a time in a contiguous copy and applies the
+group to each trailing row through one `gemv_transpose_strided` call. The
+factors equal those of single steps (`grouped_steps_equal_single_steps`).
+Orders up to 32 still take single steps, where a dense matrix breaks even.
+
+Counts are callgrind instructions for `lu_decompose::<f64>` with its simulated
+48 KiB L1 cache, on the AVX2 path (Valgrind has no AVX-512), default features
+off. "Circuit" is a nodal matrix of a resistor mesh with `n / 8` ideal sources.
+
+| Matrix | n | Instructions before | After | L1 misses before | After |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Circuit | 32 | 84,599 | 47,760 | 155 | 160 |
+| Circuit | 64 | 400,343 | 250,874 | 1,117 | 1,206 |
+| Circuit | 256 | 10,270,809 | 3,695,139 | 782,655 | 62,841 |
+| Dense | 32 | 89,199 | 93,908 | 157 | 162 |
+| Dense | 64 | 417,503 | 334,580 | 1,153 | 1,241 |
+| Dense | 256 | 10,509,921 | 7,217,235 | 792,181 | 144,347 |
+
+The packing 64-column path rejected above does not apply here: the update
+reads the pivot rows in place, and the group copy is `8n` elements.
+Hermes's `axpy_rows_batch` was tried for the same update and cost 17.8 M
+instructions on the dense matrix of order 256, because it reloads every
+multiplier for every vector.
+
+### Grouped substitution
+
+`solve_in_place` made one SIMD dot call per row per triangle. It now calls
+`gemv_strided` for eight rows at a time and finishes each diagonal triangle in
+scalar code. Counts are per solve, measured as above.
+
+| n | Instructions before | After | Mean backward error before | After |
+| ---: | ---: | ---: | ---: | ---: |
+| 8 | 2,761 | 1,291 | 1.28e-16 | 1.33e-16 |
+| 32 | 11,697 | 6,691 | 2.38e-16 | 2.48e-16 |
+| 256 | 134,849 | 79,659 | 6.95e-16 | 7.63e-16 |
+
+The error is the largest `|b - Ax| / (|A||x| + |b|)` over the rows, with the
+residual evaluated in doubled precision, averaged over 400 random dense
+systems. The worst system at n = 256 went from 1.04e-15 to 1.27e-15. The GEMV
+keeps one accumulator per row where the dot product kept four. Both stay far
+inside the `n·ε` bound of 5.7e-14.
 
 ## Layout-copy / assign kernel (Apollo FFT gather/scatter, 2026-08-26)
 

@@ -15,10 +15,15 @@ use leto::{LetoError, Result};
 /// original matrix back to the dispatcher for pivoted dense factorization.
 /// A successful sparse factor therefore has the identity row permutation.
 ///
+/// The fill of each column is read from `symbolic`, which must come from a
+/// matrix whose stored entries include those of `csc`.
+///
 /// # Errors
 ///
 /// - [`LetoError::ShapeMismatch`] if `csc` is not square, or if
 ///   `symbolic.n() != csc.nrows()`.
+/// - [`LetoError::InvalidInput`] if `csc` stores an entry outside the pattern
+///   of `symbolic`.
 /// - [`LetoError::StorageError`] with reason "matrix singular to working
 ///   precision at column `j`" if the pivot for column `j` falls below
 ///   `pivot_tolerance · max(|reduced_column|)`.
@@ -71,79 +76,68 @@ pub fn factor_numeric<'a, T: RealScalar>(
     let row_indices = csc.row_indices();
     let values = csc.values();
 
-    // Symbolic L/U column pointers and row indices.
-    let l_col_ptr: &Vec<usize> = &symbolic.l_col_ptr;
-    let l_row_indices: &Vec<usize> = &symbolic.l_row_indices;
-    let u_col_ptr: &Vec<usize> = &symbolic.u_col_ptr;
-    let u_row_indices: &Vec<usize> = &symbolic.u_row_indices;
+    let l_col_ptr = &symbolic.l_col_ptr;
+    let l_row_indices = &symbolic.l_row_indices;
+    let u_col_ptr = &symbolic.u_col_ptr;
+    let u_row_indices = &symbolic.u_row_indices;
 
-    // Allocate numeric value buffers matching the symbolic patterns.
-    let mut l_values: Vec<T> = vec![T::ZERO; symbolic.l_row_indices.len()];
-    let mut u_values: Vec<T> = vec![T::ZERO; symbolic.u_row_indices.len()];
+    // Numeric value buffers matching the symbolic patterns.
+    let mut l_values: Vec<T> = vec![T::ZERO; l_row_indices.len()];
+    let mut u_values: Vec<T> = vec![T::ZERO; u_row_indices.len()];
 
-    // Dense workspace for one natural-order column.
+    // Dense workspace for one column, zero between columns, and the column
+    // whose pattern last held each row.
     let mut work: Vec<T> = vec![T::ZERO; n];
-    // Sparse row-index tracker for the work column's nonzero positions
-    // (avoids a full O(n) clear per step).
-    let mut work_mark: Vec<usize> = vec![usize::MAX; n];
-    let mut work_pattern: Vec<usize> = Vec::with_capacity(n);
+    let mut in_pattern: Vec<usize> = vec![usize::MAX; n];
 
-    // Column j: gather A[:, j], eliminate prior U-column rows, pivot, store.
+    // Column j: scatter A[:, j], eliminate with prior columns, pivot, store.
     for j in 0..n {
-        work_pattern.clear();
-        for p in col_ptr[j]..col_ptr[j + 1] {
-            let slot = row_indices[p];
-            work[slot] = values[p];
-            if work_mark[slot] != j {
-                work_mark[slot] = j;
-                work_pattern.push(slot);
+        let u_range = u_col_ptr[j]..u_col_ptr[j + 1];
+        let l_range = l_col_ptr[j]..l_col_ptr[j + 1];
+        let u_rows = &u_row_indices[u_range.clone()];
+        let l_rows = &l_row_indices[l_range.clone()];
+        for &row in u_rows.iter().chain(l_rows) {
+            in_pattern[row] = j;
+        }
+        let entries = col_ptr[j]..col_ptr[j + 1];
+        for (&row, &value) in row_indices[entries.clone()].iter().zip(&values[entries]) {
+            if in_pattern[row] != j {
+                return Err(LetoError::InvalidInput(format!(
+                    "SparseLu: entry ({row}, {j}) is outside the symbolic pattern"
+                )));
             }
+            work[row] = value;
         }
 
-        // Discover all fill through previously factored columns before
-        // elimination so every predecessor is visited in dependency order.
-        {
-            let mut fp_idx = 0;
-            while fp_idx < work_pattern.len() {
-                let k = work_pattern[fp_idx];
-                fp_idx += 1;
-                if k >= j {
-                    continue; // only fan out from prior columns
-                }
-                for &slot in l_row_indices
-                    .iter()
-                    .take(l_col_ptr[k + 1])
-                    .skip(l_col_ptr[k])
-                {
-                    if work_mark[slot] != j {
-                        work_mark[slot] = j;
-                        work_pattern.push(slot);
-                    }
-                }
+        // The pattern holds every predecessor in ascending order, which is a
+        // dependency order, and ends with the diagonal.
+        let above_diagonal = match u_rows.split_last() {
+            Some((&last, above)) if last == j => above.len(),
+            _ => {
+                return Err(LetoError::InvalidInput(format!(
+                    "SparseLu: symbolic column {j} of U does not end with its diagonal"
+                )))
             }
-        }
-
-        // Pass 2: sort the full reach and eliminate in order.
-        work_pattern.sort_unstable();
-        for &k in &work_pattern {
-            if k >= j {
+        };
+        let u_column = &mut u_values[u_range];
+        for (&k, u_kj) in u_rows[..above_diagonal].iter().zip(&mut *u_column) {
+            let scale = core::mem::replace(&mut work[k], T::ZERO);
+            *u_kj = scale;
+            if scale == T::ZERO {
                 continue;
             }
-            let u_kj = work[k];
-            for (lp, &slot) in l_row_indices
-                .iter()
-                .enumerate()
-                .take(l_col_ptr[k + 1])
-                .skip(l_col_ptr[k])
-            {
-                work[slot] -= l_values[lp] * u_kj;
+            let fan_out = l_col_ptr[k]..l_col_ptr[k + 1];
+            let rows = &l_row_indices[fan_out.clone()];
+            for (&row, &l_ik) in rows.iter().zip(&l_values[fan_out]) {
+                work[row] -= l_ik * scale;
             }
         }
 
         // Unvisited entries are zero. Keep the diagonal on magnitude ties.
+        let pivot = core::mem::replace(&mut work[j], T::ZERO);
         let mut pivot_slot = j;
-        let mut pivot_mag = work[j].abs();
-        for &slot in &work_pattern[work_pattern.partition_point(|&slot| slot <= j)..] {
+        let mut pivot_mag = pivot.abs();
+        for &slot in l_rows {
             let mag = work[slot].abs();
             if mag > pivot_mag {
                 pivot_mag = mag;
@@ -174,17 +168,14 @@ pub fn factor_numeric<'a, T: RealScalar>(
             ));
         }
 
-        for p in u_col_ptr[j]..u_col_ptr[j + 1] {
-            u_values[p] = work[u_row_indices[p]];
+        u_column[above_diagonal] = pivot;
+        for (&row, l_ij) in l_rows.iter().zip(&mut l_values[l_range]) {
+            *l_ij = core::mem::replace(&mut work[row], T::ZERO) / pivot;
         }
-        for p in l_col_ptr[j]..l_col_ptr[j + 1] {
-            l_values[p] = work[l_row_indices[p]] / work[j];
-        }
-
-        // Clear work for next iteration (sparse reset via work_pattern).
-        for &slot in &work_pattern {
-            work[slot] = T::ZERO;
-        }
+        debug_assert!(
+            work.iter().all(|&value| value == T::ZERO),
+            "the symbolic pattern holds all fill of column {j}"
+        );
     }
 
     Ok(NumericLu {

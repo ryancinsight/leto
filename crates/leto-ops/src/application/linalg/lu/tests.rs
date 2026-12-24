@@ -1,8 +1,10 @@
 //! LU unit tests: blocked-vs-unblocked agreement and the spill gate.
 
 use super::decompose::lu_uses_blocked_path;
-use super::eliminate::{lu_eliminate_blocked, lu_eliminate_step};
+use super::eliminate::{lu_eliminate_blocked, lu_eliminate_range, lu_eliminate_step};
+use crate::domain::real::RealScalar;
 use crate::infrastructure::cache::CacheGeometry;
+use eunomia::{Bf16, F16};
 
 fn diagonally_dominant(n: usize) -> Vec<f64> {
     let mut data = vec![0.0f64; n * n];
@@ -97,6 +99,70 @@ fn sub_panel_orders_are_bitwise_identical_to_unblocked() {
         assert_eq!(blocked_pivots, plain_pivots, "pivots differ at n = {n}");
         assert_eq!(blocked_sign, plain_sign, "sign differs at n = {n}");
     }
+}
+
+/// Pseudorandom entries of magnitude up to one, of which `zeros` in 8 are zero.
+/// No diagonal is favored, so most columns exchange rows.
+fn scattered(n: usize, zeros: u64) -> Vec<f64> {
+    let mut state = 0x9e37_79b9_7f4a_7c15_u64;
+    (0..n * n)
+        .map(|_| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            if state % 8 < zeros {
+                0.0
+            } else {
+                (state >> 12) as f64 / (1_u64 << 51) as f64 - 1.0
+            }
+        })
+        .collect()
+}
+
+/// Grouped elimination against the one-step reference: equal factors, pivots
+/// and sign, or the same singular column.
+fn assert_grouped_equals_single<T: RealScalar + core::fmt::Debug>() {
+    // Orders around the single-step limit and around whole and partial groups.
+    for n in [1usize, 32, 33, 40, 47, 65] {
+        for zeros in [0, 6] {
+            let data: Vec<T> = scattered(n, zeros).into_iter().map(T::from_f64).collect();
+            let mut grouped = data.clone();
+            let mut grouped_pivots: Vec<usize> = (0..n).collect();
+            let mut grouped_sign = 1i8;
+            let grouped_result = lu_eliminate_range(
+                &mut grouped,
+                n,
+                0..n,
+                n,
+                &mut grouped_pivots,
+                &mut grouped_sign,
+            );
+            let mut single = data;
+            let mut single_pivots: Vec<usize> = (0..n).collect();
+            let mut single_sign = 1i8;
+            let single_result = (0..n).try_for_each(|k| {
+                lu_eliminate_step(&mut single, n, k, n, &mut single_pivots, &mut single_sign)
+            });
+            assert_eq!(
+                format!("{grouped_result:?}"),
+                format!("{single_result:?}"),
+                "n = {n}, zeros = {zeros}"
+            );
+            assert_eq!(grouped_pivots, single_pivots, "n = {n}, zeros = {zeros}");
+            assert_eq!(grouped_sign, single_sign, "n = {n}, zeros = {zeros}");
+            if grouped_result.is_ok() {
+                assert_eq!(grouped, single, "n = {n}, zeros = {zeros}");
+            }
+        }
+    }
+}
+
+#[test]
+fn grouped_steps_equal_single_steps() {
+    assert_grouped_equals_single::<f64>();
+    assert_grouped_equals_single::<f32>();
+    assert_grouped_equals_single::<F16>();
+    assert_grouped_equals_single::<Bf16>();
 }
 
 #[test]

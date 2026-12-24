@@ -1,5 +1,40 @@
 # Changelog
 
+## [leto-ops 0.57.2] - Unreleased
+
+### Added
+
+- [minor] `lu_decompose_owned` factors an owned matrix in its own storage, so
+  one `n × n` buffer is live and not two. The sparse solver's dense route and
+  `solve_csr_via_dense_lu` use it.
+
+### Changed
+
+- [patch] Dense LU applies eliminations in groups of eight and skips trailing
+  rows with no nonzero multiplier. Factors are unchanged below the blocked
+  path; there they differ in rounding, so a matrix that is singular within
+  rounding can now be reported as singular, or the reverse. A circuit matrix
+  of order 256 takes 64 % fewer instructions and a dense one 31 % fewer. The
+  blocked path's block-row solve now runs along rows, which takes 27 % off a
+  dense matrix of order 1,100.
+- [patch] The sparse LU symbolic phase prunes its reach where the pattern is
+  symmetric. The pattern is unchanged and a 40 × 40 grid takes 63 % fewer
+  instructions in natural order.
+- [patch] `factor_numeric` reads each column's fill from the symbolic pattern
+  instead of finding it again. Factors are unchanged and take 53 to 59 % fewer
+  instructions on grids. A matrix entry outside the symbolic pattern used to
+  be dropped from the factor. It now returns `LetoError::InvalidInput`.
+- [patch] Repeated solves with a sparse LU factor allocate nothing in natural
+  order (two vectors before) and one vector in AMD order. They take 61 to 63 %
+  fewer instructions on grids. Solutions are unchanged.
+- [patch] Dense LU substitution takes eight rows per matrix-vector product
+  instead of one dot product per row: 41 % fewer instructions per solve at order
+  256, and 42 % fewer for `inv` at order 128. Results differ in rounding.
+  Strided outputs are solved in a scratch vector.
+- [patch] `LuDecomposition::inv` solves both triangles by whole rows of the
+  result: 82 % fewer instructions at order 128 and 78 % at 256 than before the
+  two substitution changes.
+
 ## [leto 0.55.2] - 2026-12-22
 
 ### Fixed

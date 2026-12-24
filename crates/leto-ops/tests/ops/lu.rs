@@ -3,9 +3,10 @@
     reason = "test scope: failed precondition = test failure"
 )]
 
-use leto::{Array, Storage};
+use leto::{Array, Layout, SliceArg, Storage, VecStorage};
 use leto_ops::{
-    det, infrastructure::cache::cached_cache_geometry, inv, lu_decompose, matmul, solve,
+    det, infrastructure::cache::cached_cache_geometry, inv, lu_decompose, lu_decompose_owned,
+    matmul, solve,
 };
 
 const EPS: f64 = 1e-10;
@@ -55,6 +56,101 @@ fn lu_exposes_pivot_permutation_without_copying() {
     let lu = lu_decompose(&a.view()).unwrap();
 
     assert_eq!(lu.pivots(), &[2, 1, 0]);
+}
+
+#[test]
+fn solve_into_handles_partial_groups_and_strided_vectors() {
+    // Orders around the substitution's group of eight rows.
+    let every_other = [SliceArg::range(None, None, 2)];
+    for n in [1usize, 7, 8, 9, 16, 21] {
+        let mut data: Vec<f64> = (0..n * n)
+            .map(|k| ((k * 37 + 11) % 23) as f64 / 23.0 - 0.5)
+            .collect();
+        for i in 0..n {
+            data[i * n + (i + 1) % n] += n as f64; // largest off the diagonal
+        }
+        let expected: Vec<f64> = (0..n).map(|i| i as f64 - 2.5).collect();
+        let b: Vec<f64> = data
+            .chunks_exact(n)
+            .map(|row| row.iter().zip(&expected).map(|(a, x)| a * x).sum())
+            .collect();
+        let spread = b.iter().flat_map(|&v| [v, f64::NAN]).collect();
+        let spread = Array::from_shape_vec([2 * n], spread).unwrap();
+        let b = Array::from_shape_vec([n], b).unwrap();
+        let a = Array::from_shape_vec([n, n], data).unwrap();
+        let lu = lu_decompose(&a.view()).unwrap();
+
+        let x = lu.solve(&b.view()).unwrap();
+        assert_close_slice(x.storage().as_slice(), &expected);
+        for rhs in [b.view(), spread.slice_with(&every_other).unwrap()] {
+            let mut backing = Array::from_shape_vec([2 * n], vec![7.0; 2 * n]).unwrap();
+            let mut out = backing.slice_with_mut(&every_other).unwrap();
+            lu.solve_into(&rhs, &mut out).unwrap();
+            for i in 0..n {
+                assert_eq!(backing[2 * i].to_bits(), x[i].to_bits());
+                assert_eq!(backing[2 * i + 1], 7.0);
+            }
+        }
+    }
+}
+
+#[test]
+fn inverse_undoes_row_exchanges_at_every_group_size() {
+    for n in [0usize, 1, 2, 9, 33] {
+        let mut data: Vec<f64> = (0..n * n)
+            .map(|k| ((k * 37 + 11) % 23) as f64 / 23.0 - 0.5)
+            .collect();
+        for i in 0..n {
+            data[i * n + (i * 5 + 1) % n] += 2.0 * n as f64; // a scattered permutation
+        }
+        let a = Array::from_shape_vec([n, n], data).unwrap();
+        let inverse = inv(&a.view()).unwrap();
+        assert_eq!(inverse.shape(), [n, n]);
+        let mut product = Array::from_shape_vec([n, n], vec![0.0; n * n]).unwrap();
+        matmul(&a.view(), &inverse.view(), &mut product.view_mut()).unwrap();
+        for i in 0..n {
+            for j in 0..n {
+                let expected = if i == j { 1.0 } else { 0.0 };
+                assert!(
+                    (product[[i, j]] - expected).abs() < 1e-14,
+                    "n = {n} ({i}, {j})"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn owned_lu_matches_borrowed_for_every_storage_layout() {
+    let values = vec![0.0f64, 2.0, 1.0, 3.0, 0.0, 4.0, 5.0, 6.0, 0.0];
+    let padded = [values.clone(), vec![7.0; 4]].concat();
+    for (layout, storage) in [
+        (Layout::c_contiguous([3, 3]).unwrap(), values.clone()),
+        // Row-major in a longer buffer, then column-major.
+        (Layout::c_contiguous([3, 3]).unwrap(), padded),
+        (Layout::try_new([3, 3], [1, 3], 0).unwrap(), values),
+    ] {
+        let a = Array::new(layout, VecStorage::new(storage)).unwrap();
+        let expected = lu_decompose(&a.view()).unwrap();
+        let actual = lu_decompose_owned(a).unwrap();
+        assert_eq!(actual.factors(), expected.factors());
+        assert_eq!(actual.pivots(), expected.pivots());
+        assert_eq!(actual.det().to_bits(), expected.det().to_bits());
+    }
+}
+
+#[test]
+fn owned_lu_rejects_what_borrowed_lu_rejects() {
+    for (shape, values) in [
+        ([2, 3], vec![1.0f64; 6]),
+        ([2, 2], vec![1.0, f64::NAN, 0.0, 1.0]),
+        ([2, 2], vec![1.0, 2.0, 2.0, 4.0]),
+    ] {
+        let a = Array::from_shape_vec(shape, values).unwrap();
+        let expected = lu_decompose(&a.view()).unwrap_err();
+        let actual = lu_decompose_owned(a).unwrap_err();
+        assert_eq!(format!("{actual:?}"), format!("{expected:?}"));
+    }
 }
 
 #[test]

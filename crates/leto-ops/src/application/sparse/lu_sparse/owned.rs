@@ -33,7 +33,6 @@ pub(super) enum OwnedLuRepr<T: RealScalar> {
         symbolic: SymbolicLu,
         l_values: Vec<T>,
         u_values: Vec<T>,
-        row_perm: Vec<usize>,
     },
     Dense(LuDecomposition<T>),
 }
@@ -65,8 +64,7 @@ impl<T: RealScalar> OwnedNumericLu<T> {
                 symbolic,
                 l_values,
                 u_values,
-                row_perm,
-            } => triangular_solve_into(symbolic, l_values, u_values, row_perm, rhs, out),
+            } => triangular_solve_into(symbolic, l_values, u_values, rhs, out),
             OwnedLuRepr::Dense(lu) => lu.solve_into(rhs, out),
         }
     }

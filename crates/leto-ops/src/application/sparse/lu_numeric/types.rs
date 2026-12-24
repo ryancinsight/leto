@@ -37,18 +37,17 @@ impl<'a, T: RealScalar> NumericLu<'a, T> {
     }
 
     /// Row permutation: `row_perm[i]` is the original row index that ends
-    /// up in slot `i` after pivoting. Used by `solve`/`solve_into` to
-    /// permute the RHS.
+    /// up in slot `i` after pivoting.
     #[must_use]
     #[inline]
     pub fn row_perm(&self) -> &[usize] {
         &self.row_perm
     }
 
-    /// Decompose into the owned value/permutation buffers, releasing the
+    /// Decompose into the owned value buffers of `L` and `U`, releasing the
     /// symbolic borrow. The caller pairs them with a clone of the pattern
     /// (see `lu_sparse::OwnedNumericLu`).
-    pub(in crate::application::sparse) fn into_parts(self) -> (Vec<T>, Vec<T>, Vec<usize>) {
-        (self.l_values, self.u_values, self.row_perm)
+    pub(in crate::application::sparse) fn into_parts(self) -> (Vec<T>, Vec<T>) {
+        (self.l_values, self.u_values)
     }
 }
