@@ -325,11 +325,122 @@ pub fn j1(x: f64) -> f64 {
     }
 }
 
+/// Power series for `Jₙ(x)`, `n ≥ 2`, `0 < x ≤ 2`:
+/// `Jₙ(x) = Σₖ (-1)ᵏ (x/2)²ᵏ⁺ⁿ / (k! (n+k)!)`, summed from the leading
+/// term `(x/2)ⁿ/n!` — formed as a product of factors `≤ 1`, so it
+/// underflows gracefully to the true (subnormal-scale) value's rounding.
+fn jn_series(n: usize, x: f64) -> f64 {
+    let h = x / 2.0;
+    let mut term = 1.0_f64;
+    for i in 1..=n {
+        term *= h / i as f64;
+    }
+    let mut sum = term;
+    for k in 1..=200usize {
+        term *= -h * h / (k as f64 * (n + k) as f64);
+        sum += term;
+        if term.abs() <= 1e-17 * sum.abs() || term == 0.0 {
+            break;
+        }
+    }
+    sum
+}
+
+/// Upward recurrence for `Jₙ(x)`, `2 ≤ n ≤ x`, from the [`j0`]/[`j1`]
+/// anchors. Upward recurrence for `J` is stable in this regime (the
+/// dominant-solution contamination stays at anchor scale while
+/// `n ≤ x`); it is the `n > x` regime where it fails, which is what
+/// [`jn_miller`] covers.
+fn jn_upward(n: usize, x: f64) -> f64 {
+    let mut b_prev = j0(x);
+    let mut b_cur = j1(x);
+    if n == 2 {
+        return 2.0 / x * b_cur - b_prev;
+    }
+    for k in 1..n {
+        let b_next = (2.0 * k as f64 / x) * b_cur - b_prev;
+        b_prev = b_cur;
+        b_cur = b_next;
+    }
+    b_cur
+}
+
+/// Miller downward recurrence for `Jₙ(x)`, `n ≥ 2`, `n > x > 2`.
+///
+/// The starting order `M` sits above `n` (hence above `x`) by a
+/// margin growing like `x^{1/3}` (the retired implementation started
+/// at `n + max(n, 30)`, which `x` alone can exceed — the sequence then
+/// has the wrong order profile and no normalisation can repair it;
+/// leto #593). Normalisation uses the exact identity
+/// `J₀ + 2·Σₖ J₂ₖ = 1`, accumulated with Kahan compensation during the
+/// downward pass, so it does not depend on any anchor value and is
+/// insensitive to zeros of `J₀`/`J₁`. The pass rescales by `1e-100`
+/// chunks whenever the unnormalised sequence overflows its range
+/// (the `n ≫ x` regime), rescaling the captured value and the sum
+/// identically.
+fn jn_miller(n: usize, x: f64) -> f64 {
+    let margin = 30 + (2.5 * x.cbrt()).ceil() as usize;
+    let mut m = n + margin;
+    if m % 2 == 1 {
+        m += 1; // even start: the identity sum closes on an even order
+    }
+    let two_over_x = 2.0 / x;
+    let mut b_next = 0.0_f64; // b_{k+1}
+    let mut b_cur = 1.0_f64; // b_k, initially k = m
+    let mut ans = 0.0_f64; // b_n, captured on the way down
+    let mut sum = 0.0_f64; // b_0 + 2·Σ b_{2k}
+    let mut comp = 0.0_f64; // Kahan compensation for `sum`
+    let add_sum = |sum: &mut f64, comp: &mut f64, v: f64| {
+        let y = v - *comp;
+        let t = *sum + y;
+        *comp = (t - *sum) - y;
+        *sum = t;
+    };
+    if m == n {
+        ans = b_cur;
+    }
+    add_sum(&mut sum, &mut comp, 2.0 * b_cur); // k = m (even, ≥ 2)
+    for k in (1..=m).rev() {
+        // step down: b_{k-1} = (2k/x)·b_k − b_{k+1}
+        let b_prev = k as f64 * two_over_x * b_cur - b_next;
+        b_next = b_cur;
+        b_cur = b_prev;
+        if b_cur.abs() > 1.0e100 {
+            let s = 1.0e-100;
+            b_cur *= s;
+            b_next *= s;
+            ans *= s;
+            sum *= s;
+            comp *= s;
+        }
+        let order = k - 1;
+        if order == n {
+            ans = b_cur;
+        }
+        if order % 2 == 0 {
+            add_sum(
+                &mut sum,
+                &mut comp,
+                if order == 0 { b_cur } else { 2.0 * b_cur },
+            );
+        }
+    }
+    ans / sum
+}
+
 /// Bessel function of the first kind Jₙ(x) for integer order n ≥ 0.
 ///
-/// Delegates to [`j0`]/[`j1`] for n ∈ {0, 1}; uses Miller downward recurrence
-/// with two-buffer normalisation for n ≥ 2 (accurate to ≲1e-9 for |x| ≤ 50,
-/// n ≤ 20). Returns exact 0 for n ≥ 1 at x = 0.
+/// Delegates to [`j0`]/[`j1`] for n ∈ {0, 1}. For n ≥ 2: power series
+/// for `|x| ≤ 2`, upward recurrence from the anchors for
+/// `2 < |x|` with `n ≤ |x|`, Miller downward recurrence for `n > |x|`
+/// (see [`jn_miller`]). Returns exact 0 for n ≥ 1 at x = 0; negative
+/// arguments follow the parity `Jₙ(−x) = (−1)ⁿ Jₙ(x)`.
+///
+/// Measured against a 60-digit mpmath oracle on the 12,024-point
+/// check grid (leto #593): max amplitude-scaled error 9.2e-15 over
+/// all regimes, including `x > 2n` — where the retired implementation
+/// returned values with the wrong sign (at (2, 55.08): −0.0870 for the
+/// true +0.0646).
 ///
 /// Miller's loop has a runtime trip count, so `jn` has no straight-line
 /// device expression and no GPU counterpart (principled asymmetry shared with
@@ -341,51 +452,22 @@ pub fn jn(n: usize, x: f64) -> f64 {
         0 => j0(x),
         1 => j1(x),
         _ => {
-            if x.abs() < 1e-15 {
+            if x == 0.0 {
                 return 0.0;
             }
-            let m_start = n + n.max(30);
-            let mut bjp = 0.0_f64;
-            let mut bj = 1.0_f64;
-            let mut bj0 = 0.0_f64;
-            let mut bj1 = 0.0_f64;
-            let mut ans = 0.0_f64;
-            let two_over_x = 2.0 / x;
-            for k in (0..m_start).rev() {
-                let bjm = (k as f64 + 1.0) * two_over_x * bj - bjp;
-                bjp = bj;
-                bj = bjm;
-                if bj.abs() > 1.0e100 {
-                    bj *= 1.0e-100;
-                    bjp *= 1.0e-100;
-                    ans *= 1.0e-100;
-                    bj0 *= 1.0e-100;
-                    bj1 *= 1.0e-100;
-                }
-                if k == n {
-                    ans = bj;
-                }
-                if k == 1 {
-                    bj1 = bj;
-                }
-                if k == 0 {
-                    bj0 = bj;
-                }
-            }
-            let j0_true = j0(x);
-            let j1_true = j1(x);
-            let scale = if bj0.abs() >= bj1.abs() {
-                if bj0.abs() < 1e-300 {
-                    return 0.0;
-                }
-                j0_true / bj0
+            let ax = x.abs();
+            let v = if ax <= 2.0 {
+                jn_series(n, ax)
+            } else if (n as f64) <= ax {
+                jn_upward(n, ax)
             } else {
-                if bj1.abs() < 1e-300 {
-                    return 0.0;
-                }
-                j1_true / bj1
+                jn_miller(n, ax)
             };
-            ans * scale
+            if x < 0.0 && n % 2 == 1 {
+                -v
+            } else {
+                v
+            }
         }
     }
 }
@@ -505,22 +587,18 @@ mod tests {
     }
 
     #[test]
-    fn jn_two_buffer_normalization() {
-        // Reference values from kwavers tests (validated against A&S).
+    fn jn_reference_values() {
+        // Reference values: 60-digit mpmath oracle (the legacy kwavers
+        // spot constants these replace were themselves off by up to
+        // 4e-10 — inside their old 1e-8/1e-5 test tolerances, but not
+        // at this one). The full oracle grid lives in
+        // tests/special_oracle.rs.
         let v21 = jn(2, 1.0);
         let v32 = jn(3, 2.0);
         let v53 = jn(5, 3.0);
-        eprintln!("jn(2, 1.0) = {v21:.12}");
-        eprintln!("jn(3, 2.0) = {v32:.12}");
-        eprintln!("jn(5, 3.0) = {v53:.12}");
-        assert!((v21 - 0.114_903_484_9).abs() < 1e-8, "jn(2,1) off");
-        assert!((v32 - 0.128_943_249_8).abs() < 1e-8, "jn(3,2) off");
-        // The two-buffer normalization algorithm has bounded error for moderate n/x.
-        assert!(
-            (v53 - 0.043_028_434_7).abs() < 1e-5,
-            "jn(5,3) off by {}",
-            (v53 - 0.043_028_434_7).abs()
-        );
+        assert!((v21 - 0.11490348493190048).abs() < 1e-12, "jn(2,1) off");
+        assert!((v32 - 0.12894324947440205).abs() < 1e-12, "jn(3,2) off");
+        assert!((v53 - 0.043028434877047584).abs() < 1e-12, "jn(5,3) off");
         assert_eq!(jn(0, 0.0), 1.0);
         assert_eq!(jn(5, 0.0), 0.0);
     }
