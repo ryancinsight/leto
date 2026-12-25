@@ -1,7 +1,8 @@
 //! LU factorization driver: input validation, working copy, and path dispatch.
 
-use super::eliminate::{lu_eliminate_blocked, lu_eliminate_range};
+use super::eliminate::{lu_eliminate_blocked, lu_eliminate_complete, lu_eliminate_range};
 use super::LuDecomposition;
+use crate::application::linalg::thresholds::machine_epsilon;
 use crate::domain::real::RealScalar;
 use crate::infrastructure::cache::{
     cached_cache_geometry, working_set_spills_llc_for_geometry, CacheGeometry,
@@ -22,29 +23,51 @@ pub(crate) fn lu_uses_blocked_path(
     working_set_spills_llc_for_geometry(geometry, working_set)
 }
 
-/// Compute the partially pivoted LU decomposition of a square matrix.
+/// Compute the LU decomposition of a square matrix.
 ///
 /// The input may be strided/transposed; it is copied once into row-major
-/// working storage. [`lu_decompose_owned`] factors a matrix that is no longer
-/// needed without that copy. Elimination dispatches on the factor working set
-/// (the crate-private `lu_uses_blocked_path` gate): past the shared LLC it
-/// runs right-looking blocked LU with BLAS-3 trailing updates, while
-/// cache-resident sizes keep
-/// the unblocked SIMD-axpy path, which runs at cache bandwidth there
-/// (benchmarks.md "Blocked LU cache-resident regression"). Returns
-/// [`LetoError::ShapeMismatch`] for non-square input and
+/// working storage, and kept intact alongside the working copy so the
+/// growth safeguard below can re-factor it. [`lu_decompose_owned`] factors
+/// a matrix that is no longer needed. Elimination dispatches on the factor
+/// working set (the crate-private `lu_uses_blocked_path` gate): past the
+/// shared LLC it runs right-looking blocked LU with BLAS-3 trailing
+/// updates, while cache-resident sizes keep the unblocked SIMD-axpy path,
+/// which runs at cache bandwidth there (benchmarks.md "Blocked LU
+/// cache-resident regression").
+///
+/// Growth safeguard: partial pivoting's growth factor is measured on every
+/// factorization (`max|U| / max|A|`, reported by
+/// [`LuDecomposition::growth_factor`]). Growth is bounded by `2^(n−1)` and
+/// the bound is attained — Wilkinson's matrix family reaches it while
+/// staying well conditioned (`cond∞ ≈ n`), so an unguarded solve reports
+/// success with a solution that is not backward stable at all (componentwise
+/// backward error 0.34 at `n = 64`, measured pre-safeguard). When the
+/// measured growth makes the classical backward-error bound `n·ε·growth`
+/// exceed `1e-6` ([`growth_limit`]), the pristine input is re-factored with
+/// complete pivoting — growth `O(n)` on the adversarial family — and the
+/// returned decomposition carries the column permutation
+/// ([`LuDecomposition::col_pivots`]). Ordinary inputs sit orders of
+/// magnitude below the limit (growth ≤ 38 across the crate's fixtures and
+/// random batteries at every size probed), so their factorizations are the
+/// partial-pivoting ones, bit for bit.
+///
+/// Returns [`LetoError::ShapeMismatch`] for non-square input and
 /// [`LetoError::StorageError`] when a pivot column is exactly zero (the
 /// matrix is singular to working precision).
 pub fn lu_decompose<T: RealScalar>(matrix: &ArrayView2<'_, T>) -> Result<LuDecomposition<T>> {
     let n = square_order(matrix.shape())?;
-    factor_in_place(matrix.to_contiguous().into_vec(), n)
+    let source = matrix.to_contiguous().into_vec();
+    factor_in_place(source.clone(), n, &source[..n * n])
 }
 
-/// Compute the partially pivoted LU decomposition, reusing the matrix storage.
+/// Compute the LU decomposition of a square matrix, consuming it.
 ///
-/// The factors equal those of [`lu_decompose`] on the same matrix. A
-/// C-contiguous matrix is factored in its own buffer, so one `n × n` buffer is
-/// live and not two. Any other layout is copied once into row-major order.
+/// The factors equal those of [`lu_decompose`] on the same matrix. The
+/// elements are snapshotted once into row-major order and the snapshot is
+/// kept next to the working copy for the duration of the call, so the
+/// growth safeguard can re-factor the pristine input if partial pivoting's
+/// growth runs away; the snapshot is dropped when the call returns, leaving
+/// the one factor buffer in the decomposition.
 ///
 /// # Errors
 ///
@@ -63,10 +86,10 @@ pub fn lu_decompose<T: RealScalar>(matrix: &ArrayView2<'_, T>) -> Result<LuDecom
 /// ```
 pub fn lu_decompose_owned<T: RealScalar>(matrix: Array2<T>) -> Result<LuDecomposition<T>> {
     let n = square_order(matrix.shape())?;
-    let mut values = matrix.into_vec();
+    let mut source = matrix.into_vec();
     // Storage may be longer than the layout that views it.
-    values.truncate(n * n);
-    factor_in_place(values, n)
+    source.truncate(n * n);
+    factor_in_place(source.clone(), n, &source)
 }
 
 fn square_order([rows, cols]: [usize; 2]) -> Result<usize> {
@@ -80,13 +103,57 @@ fn square_order([rows, cols]: [usize; 2]) -> Result<usize> {
     }
 }
 
-/// Factor `a`, the row-major elements of an `n × n` matrix, in its own buffer.
-fn factor_in_place<T: RealScalar>(mut a: Vec<T>, n: usize) -> Result<LuDecomposition<T>> {
+/// The growth factor at which the default path stops trusting a
+/// partial-pivoting factorization: the classical componentwise
+/// backward-error bound of an LU solve is `~n·ε·growth` (`ε` the scalar's
+/// machine epsilon), and the safeguard re-factors with complete pivoting
+/// once that bound passes `1e-6` — long before the error can approach the
+/// `3e-1` measured on Wilkinson's family at `n = 64`, and orders of
+/// magnitude above the growth of ordinary inputs. The `2^10` floor keeps
+/// the trigger out of reach of ordinary inputs for reduced-precision
+/// scalars, whose `ε` alone brings the bound near `1e-6` at moderate `n`.
+fn growth_limit<T: RealScalar>(n: usize) -> T {
+    let floor = T::from_f64(1024.0);
+    let bound = T::from_f64(1.0e-6).div(T::from_count(n.max(1)).mul(machine_epsilon::<T>()));
+    if bound > floor {
+        bound
+    } else {
+        floor
+    }
+}
+
+/// Growth factor of a packed factorization: `max|U| / max|A|`, with
+/// `max|A|` the factored matrix's largest entry magnitude. `1` for a zero
+/// or empty input, whose elimination has nothing to grow.
+fn growth_factor<T: RealScalar>(factors: &[T], n: usize, input_max: T) -> T {
+    if input_max == T::ZERO {
+        return T::ONE;
+    }
+    let mut max_u = T::ZERO;
+    for i in 0..n {
+        let row_max = T::abs_max_slice(&factors[i * n + i..i * n + n]);
+        if row_max > max_u {
+            max_u = row_max;
+        }
+    }
+    max_u.div(input_max)
+}
+
+/// Factor `a`, the row-major elements of an `n × n` matrix, in its own
+/// buffer. `source` holds the same elements, pristine: the growth
+/// safeguard re-factors from it when partial pivoting's growth factor
+/// exceeds [`growth_limit`].
+fn factor_in_place<T: RealScalar>(
+    mut a: Vec<T>,
+    n: usize,
+    source: &[T],
+) -> Result<LuDecomposition<T>> {
     if !a.iter().all(|value| value.is_finite()) {
         return Err(LetoError::StorageError {
             reason: "LU input contains a non-finite value".to_string(),
         });
     }
+    let input_max = T::abs_max_slice(source);
 
     let mut pivots: Vec<usize> = (0..n).collect();
     let mut sign = 1i8;
@@ -97,9 +164,38 @@ fn factor_in_place<T: RealScalar>(mut a: Vec<T>, n: usize) -> Result<LuDecomposi
         lu_eliminate_range(&mut a, n, 0..n, n, &mut pivots, &mut sign)?;
     }
 
+    let growth = growth_factor(&a, n, input_max);
+    if growth <= growth_limit::<T>(n) {
+        return Ok(LuDecomposition {
+            factors: Array2::from_shape_vec([n, n], a).expect("square factor storage"),
+            pivots,
+            sign,
+            col_pivots: None,
+            growth,
+        });
+    }
+
+    // Growth safeguard (leto #592): the partial-pivoting factors are
+    // numerically worthless on this input — re-factor the pristine matrix
+    // with complete pivoting, whose growth on the adversarial family is
+    // O(n), and carry the column permutation in the decomposition.
+    let mut factored = source.to_vec();
+    let mut row_pivots: Vec<usize> = (0..n).collect();
+    let mut col_pivots: Vec<usize> = (0..n).collect();
+    let mut complete_sign = 1i8;
+    lu_eliminate_complete(
+        &mut factored,
+        n,
+        &mut row_pivots,
+        &mut col_pivots,
+        &mut complete_sign,
+    )?;
+    let growth = growth_factor(&factored, n, input_max);
     Ok(LuDecomposition {
-        factors: Array2::from_shape_vec([n, n], a).expect("square factor storage"),
-        pivots,
-        sign,
+        factors: Array2::from_shape_vec([n, n], factored).expect("square factor storage"),
+        pivots: row_pivots,
+        sign: complete_sign,
+        col_pivots: Some(col_pivots),
+        growth,
     })
 }
