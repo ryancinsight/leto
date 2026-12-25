@@ -322,3 +322,40 @@ jobs:
           cargo +nightly miri nextest run -p leto-ops --locked --profile miri
           --test ops_tests
           -E 'test(/reduction/) & !test(parallel_axis_reduction_matches_the_serial_result)'
+
+  special-cost:
+    name: Special function allocations and runtime
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: baseline
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - name: Compare the base and candidate on one runner
+        run: |
+          dir=crates/leto-ops/examples
+          src=scripts/bench/special_cost.rs
+          if cmp -s crates/leto-ops/src/application/special.rs baseline/crates/leto-ops/src/application/special.rs && cmp -s "$src" "baseline/$src"; then
+            exit 0
+          fi
+          mkdir -p "$dir" "baseline/$dir"
+          cp "$src" "$dir/special_cost.rs"
+          if grep -q 'pub fn spherical_bessel_j' baseline/crates/leto-ops/src/application/special.rs; then
+            cp "$src" "baseline/$dir/special_cost.rs"
+          else
+            sed '/CANDIDATE/,$d' "$src" > "baseline/$dir/special_cost.rs"
+            echo '}' >> "baseline/$dir/special_cost.rs"
+          fi
+          for tree in baseline .; do
+            echo "Measuring $tree"
+            (cd "$tree" && cargo run --locked --release -p leto-ops --example special_cost)
+          done

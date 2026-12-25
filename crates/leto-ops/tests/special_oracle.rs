@@ -596,24 +596,11 @@ pub(crate) const SPHY: &[(usize, f64, f64)] = &[
     (40, 2.8706237239975677e-05, -1.3330786389381223e+245),
 ];
 
-/// Spherical envelope: `j_n` is bounded by 1 for `|x| < 1` and by
-/// `1/|x|` above.
-fn sph_envelope(x: f64) -> f64 {
-    if x.abs() < 1.0 {
-        1.0
-    } else {
-        1.0 / x.abs()
-    }
-}
-
 #[test]
 fn spherical_j_matches_oracle() {
     for &(n, x, expected) in SPHJ {
-        let err = (spherical_bessel_j(n, x) - expected).abs() / sph_envelope(x);
-        assert!(
-            err <= 1e-12,
-            "spherical_j({n}, {x}) amp-scaled error {err:e}"
-        );
+        let err = (spherical_bessel_j(n, x) - expected).abs() / expected.abs();
+        assert!(err <= 1e-12, "spherical_j({n}, {x}) relative error {err:e}");
     }
 }
 

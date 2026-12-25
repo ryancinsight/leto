@@ -1,0 +1,61 @@
+//! Run as a single-threaded release example, outside the test harness.
+use std::alloc::{GlobalAlloc, Layout, System};
+use std::hint::black_box;
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+use std::time::Instant;
+struct Counter;
+static CALLS: AtomicUsize = AtomicUsize::new(0);
+static BYTES: AtomicUsize = AtomicUsize::new(0);
+#[global_allocator]
+static HEAP: Counter = Counter;
+// SAFETY: each operation forwards its original pointer and layout to System.
+unsafe impl GlobalAlloc for Counter {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        CALLS.fetch_add(1, Relaxed);
+        BYTES.fetch_add(layout.size(), Relaxed);
+        // SAFETY: the caller supplies a valid layout.
+        unsafe { System.alloc(layout) }
+    }
+    unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+        // SAFETY: System allocated this pointer with the given layout.
+        unsafe { System.dealloc(ptr, layout) }
+    }
+}
+fn measure(name: &str, f: impl Fn(f64) -> f64) {
+    let mut samples = [0.0; 11];
+    let inputs = [
+        0.125, 1.0, 2.0, 3.5, 7.999, 8.0, 8.001, 12.0, 20.0, 55.08, 256.0, 600.0,
+    ];
+    for x in inputs {
+        black_box(f(black_box(x)));
+    }
+    let calls = CALLS.load(Relaxed);
+    let bytes = BYTES.load(Relaxed);
+    for sample in &mut samples {
+        let start = Instant::now();
+        for _ in 0..10000 {
+            for x in inputs {
+                black_box(f(black_box(x)));
+            }
+        }
+        *sample = start.elapsed().as_secs_f64() * 1e9 / 120000.0;
+    }
+    let delta = (CALLS.load(Relaxed) - calls, BYTES.load(Relaxed) - bytes);
+    assert_eq!(delta, (0, 0), "{name}");
+    samples.sort_unstable_by(f64::total_cmp);
+    println!(
+        "{name} median_ns={} allocations={} bytes={}",
+        samples[5], delta.0, delta.1
+    );
+}
+fn main() {
+    measure("j0", leto_ops::j0);
+    measure("j1", leto_ops::j1);
+    measure("erf", leto_ops::erf);
+    measure("jn26", |x| leto_ops::jn(26, x));
+    measure("k0", leto_ops::bessel_k0);
+    // CANDIDATE
+    measure("k1", leto_ops::bessel_k1);
+    measure("spherical_j26", |x| leto_ops::spherical_bessel_j(26, x));
+    measure("spherical_y26", |x| leto_ops::spherical_bessel_y(26, x));
+}

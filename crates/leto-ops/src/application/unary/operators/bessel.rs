@@ -14,10 +14,7 @@ use eunomia::RealField;
 /// Bessel function of the first kind J0 operation marker.
 ///
 /// Zero-sized: evaluates [`RealField::bessel_j0`] in lane precision
-/// (libm-routed). This is not the same program as the scalar
-/// [`j0`](crate::application::special::j0) (series/Chebyshev/Hankel,
-/// machine precision since leto #595); the two agree to libm's ulp-scale
-/// error (see the lanewise oracle note in `tests/ops/unary_math/special.rs`).
+/// through the same provider as the scalar function for finite arguments.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct J0Op;
 impl crate::private::Sealed for J0Op {}
