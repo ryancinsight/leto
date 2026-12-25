@@ -48,17 +48,16 @@ fn test_sinc_op_f32_and_nan() {
 #[test]
 fn test_bessel_ops_match_core_oracle() {
     // Verify lane delegation. Independent accuracy checks live in special_oracle.rs.
-    let values = vec![0.0f64, 0.5, 1.0, 2.0, 5.0, 7.999, 8.0, 9.0, 12.0, -3.0];
+    let values = vec![
+        0.0f64, 0.5, 1.0, 2.0, 5.0, 7.999, 8.0, 9.0, 12.0, -3.0, -0.0, 31.5, 32.0,
+    ];
     let layout = Layout::c_contiguous([values.len()]).unwrap();
     let array = Array::new(layout, VecStorage::new(values.clone())).unwrap();
 
     let j0_out = unary_map(J0Op, &array.view()).unwrap();
     for (got, &x) in j0_out.storage().as_slice().iter().zip(&values) {
         let expected = RealField::bessel_j0(x);
-        assert!(
-            (got - expected).abs() <= EPS,
-            "j0({x}): got {got} expected {expected}"
-        );
+        assert_eq!(got.to_bits(), expected.to_bits(), "j0({x})");
     }
     assert!(
         (j0_out.storage().as_slice()[2] - 0.7651976865579666).abs() < 1e-12,
@@ -69,10 +68,7 @@ fn test_bessel_ops_match_core_oracle() {
     unary_map_into(J1Op, &array.view(), &mut j1_out.view_mut()).unwrap();
     for (got, &x) in j1_out.storage().as_slice().iter().zip(&values) {
         let expected = RealField::bessel_j1(x);
-        assert!(
-            (got - expected).abs() <= EPS,
-            "j1({x}): got {got} expected {expected}"
-        );
+        assert_eq!(got.to_bits(), expected.to_bits(), "j1({x})");
     }
     assert!(
         (j1_out.storage().as_slice()[2] - 0.4400505857449335).abs() < 1e-12,
@@ -105,27 +101,32 @@ fn test_bessel_ops_f32_within_lane_precision() {
 }
 
 #[test]
-fn test_k0_op_matches_scalar_oracle_both_branches() {
-    // K0Op evaluates the eunomia RealField core (the A&S 9.8 program in
-    // lane precision), while the f64 scalar `bessel_k0` runs the SSOT
-    // series/Chebyshev/asymptotic program (leto #596) — so the oracle
-    // here is the core itself (delegation wiring, exact), the same
-    // pattern as the J0/J1 test above. The scalar's accuracy is
-    // anchored independently in tests/special_oracle.rs; the two
-    // programs agree only to the A&S bound (~1.5e-7), which the f32
-    // lane test below reflects.
-    // Values span the 9.8.5 branch, the x = 2 crossover, and the 9.8.6
-    // branch.
-    let values = vec![0.1f64, 0.5, 1.0, 2.0, 3.0, 5.0, 8.0];
+fn test_k0_op_matches_scalar_and_provider_across_regimes() {
+    // Check wiring exactly. High-precision reference values live in special_oracle.rs.
+    let values = vec![
+        f64::from_bits(1),
+        0.1,
+        0.5,
+        1.0,
+        2.0,
+        3.0,
+        5.0,
+        6.0,
+        8.0,
+        10.0,
+        14.0,
+        18.0,
+        59.0,
+        710.0,
+    ];
     let layout = Layout::c_contiguous([values.len()]).unwrap();
     let array = Array::new(layout, VecStorage::new(values.clone())).unwrap();
 
     let out = unary_map(K0Op, &array.view()).unwrap();
-    let expected: Vec<f64> = values
-        .iter()
-        .map(|&x| <f64 as RealField>::bessel_k0(x))
-        .collect();
-    assert_close_slice(out.storage().as_slice(), &expected);
+    for (&got, &x) in out.storage().as_slice().iter().zip(&values) {
+        assert_eq!(got.to_bits(), RealField::bessel_k0(x).to_bits());
+        assert_eq!(got.to_bits(), bessel_k0(x).to_bits());
+    }
 }
 
 #[test]

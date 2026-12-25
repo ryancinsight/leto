@@ -1,11 +1,9 @@
-//! The Bessel-function operations.
-//!
-//! The J0/J1/K0 markers evaluate the one generic core on
-//! [`eunomia::RealField`]: `j0`/`j1` route through `libm` (native precision
-//! at `f64`), `k0` evaluates the Abramowitz & Stegun 9.8.5/9.8.6 program in
-//! lane precision. The GPU dialect macros keep their own coefficients —
-//! shader code cannot call Rust — and the lanewise tests check them against
-//! the eunomia core.
+//! Unary Bessel operations evaluate Eunomia's [`RealField`] methods.
+//! J₀ and J₁ lanes retain the libm route. The scalar binary64 functions
+//! use Eunomia's local expansions away from roots on 2 ≤ |x| < 32,
+//! so their last bits can differ. Binary64 K₀ uses the same kernel for
+//! lanes and scalars. The f32 lane retains the A&S approximation.
+//! GPU dialects evaluate separate shader implementations.
 
 use super::contract::UnaryOp;
 use crate::domain::RealScalar;
@@ -14,7 +12,7 @@ use eunomia::RealField;
 /// Bessel function of the first kind J0 operation marker.
 ///
 /// Zero-sized: evaluates [`RealField::bessel_j0`] in lane precision
-/// through the same provider as the scalar function for finite arguments.
+/// with libm semantics, including near the zeros.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct J0Op;
 impl crate::private::Sealed for J0Op {}
@@ -27,7 +25,7 @@ impl<T: RealScalar + RealField> UnaryOp<T> for J0Op {
 /// Bessel function of the first kind J1 operation marker.
 ///
 /// Zero-sized: evaluates [`RealField::bessel_j1`] in lane precision
-/// (libm-routed). Same scalar-oracle relationship as [`J0Op`].
+/// with the same libm routing as [`J0Op`].
 #[derive(Clone, Copy, Debug, Default)]
 pub struct J1Op;
 impl crate::private::Sealed for J1Op {}
@@ -40,11 +38,8 @@ impl<T: RealScalar + RealField> UnaryOp<T> for J1Op {
 /// Modified Bessel function of the second kind K0 operation marker.
 ///
 /// Zero-sized: evaluates [`RealField::bessel_k0`] in lane precision
-/// (the A&S 9.8 program). This is not the same program as the scalar
-/// [`bessel_k0`](crate::application::special::bessel_k0)
-/// (series/Chebyshev/Hankel-asymptotic, machine precision since
-/// leto #596); the two agree only to the A&S bound (~1.5e-7) — see
-/// the lanewise oracle note in `tests/ops/unary_math/special.rs`.
+/// and shares the scalar [`bessel_k0`](crate::application::special::bessel_k0)
+/// implementation for binary64.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct K0Op;
 impl crate::private::Sealed for K0Op {}

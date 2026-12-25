@@ -76,6 +76,25 @@ mod tests {
     use leto_ops::Scalar;
 
     #[test]
+    fn packaged_scalar_functions_use_native_eunomia() {
+        use eunomia::RealField;
+        use leto_ops::{bessel_k0, bessel_k1, j0, j1, spherical_bessel_j_sequence};
+        // Independently rounded values at the reported crossover and at K's series boundary.
+        for (actual, provider, reference) in [
+            (j0(8.0), eunomia::cylindrical_j0(8.0), 0.1716508071375539_f64),
+            (j1(8.0), eunomia::cylindrical_j1(8.0), 0.23463634685391463),
+            (bessel_k0(2.0), 2.0_f64.bessel_k0(), 0.11389387274953344),
+            (bessel_k1(2.0), 2.0_f64.bessel_k1(), 0.13986588181652243),
+        ] {
+            assert_eq!(actual.to_bits(), provider.to_bits());
+            assert!((actual / reference - 1.0).abs() <= 1e-13);
+        }
+        let mut orders = [0.0; 27];
+        spherical_bessel_j_sequence(1e-6, &mut orders);
+        assert!((orders[26] / 6.331034093497455e-192 - 1.0).abs() <= 1e-12);
+    }
+
+    #[test]
     fn provider_and_ops_share_one_complex_type() {
         let a = [Complex::new(4.0_f64, -3.0)];
         let b = [Complex::new(-2.0_f64, 5.0)];

@@ -37,6 +37,32 @@ fn high_orders_preserve_small_nonzero_values_and_overflow_signs() {
 }
 
 #[test]
+fn scalar_routes_use_eunomia_and_preserve_domain() {
+    use eunomia::RealField;
+    use leto_ops::{bessel_k0, bessel_k1};
+    for x in [
+        f64::from_bits(1),
+        2.0,
+        2.5,
+        5.0,
+        8.0,
+        15.75,
+        31.5,
+        32.0,
+        710.0,
+    ] {
+        assert_eq!(j0(x).to_bits(), eunomia::cylindrical_j0(x).to_bits());
+        assert_eq!(j1(x).to_bits(), eunomia::cylindrical_j1(x).to_bits());
+        assert_eq!(bessel_k0(x).to_bits(), x.bessel_k0().to_bits());
+        assert_eq!(bessel_k1(x).to_bits(), x.bessel_k1().to_bits());
+    }
+    for x in [f64::INFINITY, f64::NEG_INFINITY, f64::NAN] {
+        assert!(j0(x).is_nan() && j1(x).is_nan());
+    }
+    assert_eq!(j1(-0.0).to_bits(), (-0.0_f64).to_bits());
+}
+
+#[test]
 fn spherical_cancellation_near_oscillatory_zeros() {
     // 65-digit half-integer Bessel references rounded to binary64.
     for sign in [-1.0_f64, 1.0] {
