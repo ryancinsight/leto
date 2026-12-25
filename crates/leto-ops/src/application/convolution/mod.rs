@@ -2,7 +2,9 @@
 
 mod backward;
 mod coordinates;
+mod engine;
 mod forward;
+mod geometry;
 mod plan;
 mod transposed;
 

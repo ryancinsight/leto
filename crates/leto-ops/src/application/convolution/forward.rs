@@ -1,4 +1,5 @@
-use super::coordinates::decode_index;
+use super::engine::{Gather, Operand};
+use super::geometry::ToSmall;
 use super::plan::ConvolutionPlan;
 use crate::domain::scalar::Scalar;
 use leto::{ArrayView, ArrayViewMut, ConvolutionParameters, Result};
@@ -10,6 +11,10 @@ use leto::{ArrayView, ArrayViewMut, ConvolutionParameters, Result};
 /// `[batch, output_channels, spatial...]`. The implementation is generic over
 /// scalar type, tensor rank, and spatial rank; rank-specific call sites
 /// monomorphize this single kernel.
+///
+/// Each output adds the bias first and then its terms by input channel and
+/// row-major kernel position. A dense `output` is written on Moirai's workers
+/// once the pass moves about one mebibyte, with the same result.
 ///
 /// Validation completes before the first output write. Invalid shape, layout,
 /// storage, stride, padding, dilation, or element-count contracts therefore
@@ -27,54 +32,12 @@ pub fn convolution_forward_into<T: Scalar, const R: usize, const D: usize>(
     output: &mut ArrayViewMut<'_, T, R>,
 ) -> Result<()> {
     let plan = ConvolutionPlan::validate(input, weight, bias, parameters, output)?;
-    if plan.output_elements == 0 {
-        return Ok(());
+    Gather {
+        geometry: plan.geometry,
+        read: Operand::new(input),
+        weight: Operand::new(weight),
+        read_channels: plan.input_channels,
     }
-
-    let mut output_index = [0; R];
-    let mut input_index = [0; R];
-    let mut weight_index = [0; R];
-    let mut output_spatial = [0; D];
-    let mut kernel_spatial = [0; D];
-
-    for flat_output in 0..plan.output_elements {
-        decode_index(flat_output, &output.shape(), &mut output_index);
-        output_spatial.copy_from_slice(&output_index[2..]);
-        let batch = output_index[0];
-        let output_channel = output_index[1];
-        let mut sum = bias.map_or(T::ZERO, |bias| bias[output_channel]);
-
-        for input_channel in 0..plan.input_channels {
-            for flat_kernel in 0..plan.kernel_elements {
-                decode_index(flat_kernel, &plan.kernel_spatial, &mut kernel_spatial);
-                let mut inside = true;
-                for axis in 0..D {
-                    // Validation proves the largest padded position is at most
-                    // the checked padded input extent minus one.
-                    let padded_position = output_spatial[axis] * plan.parameters.stride()[axis]
-                        + kernel_spatial[axis] * plan.parameters.dilation()[axis];
-                    if padded_position < plan.parameters.padding()[axis] {
-                        inside = false;
-                        break;
-                    }
-                    let input_position = padded_position - plan.parameters.padding()[axis];
-                    if input_position >= plan.input_spatial[axis] {
-                        inside = false;
-                        break;
-                    }
-                    input_index[axis + 2] = input_position;
-                    weight_index[axis + 2] = kernel_spatial[axis];
-                }
-                if inside {
-                    input_index[0] = batch;
-                    input_index[1] = input_channel;
-                    weight_index[0] = output_channel;
-                    weight_index[1] = input_channel;
-                    sum += input[input_index] * weight[weight_index];
-                }
-            }
-        }
-        output[output_index] = sum;
-    }
+    .assign::<ToSmall, R>(output, |channel| bias.map_or(T::ZERO, |bias| bias[channel]));
     Ok(())
 }
