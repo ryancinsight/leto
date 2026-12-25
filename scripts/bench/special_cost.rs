@@ -55,7 +55,16 @@ fn main() {
     measure("jn26", |x| leto_ops::jn(26, x));
     measure("k0", leto_ops::bessel_k0);
     // CANDIDATE
+    // Same release binary and mixed inputs as the optimized scalar paths.
+    measure("realfield_j0", <f64 as eunomia::RealField>::bessel_j0);
+    measure("realfield_j1", <f64 as eunomia::RealField>::bessel_j1);
     measure("k1", leto_ops::bessel_k1);
     measure("spherical_j26", |x| leto_ops::spherical_bessel_j(26, x));
     measure("spherical_y26", |x| leto_ops::spherical_bessel_y(26, x));
+    measure("spherical_j_0_to_26", |x| {
+        let mut orders = [0.0; 27];
+        leto_ops::spherical_bessel_j_sequence(x, &mut orders);
+        black_box(&orders);
+        orders[26]
+    });
 }

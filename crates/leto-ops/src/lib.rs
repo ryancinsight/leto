@@ -88,9 +88,10 @@ pub use application::sparse::{
     CscView, CsrMatrix, CsrRow, CsrView, NumericLu, OrderingStrategy, OwnedNumericLu,
     SparseLuSolver, SymbolicLu, DENSE_LIMIT_DEFAULT,
 };
-/// Special mathematical functions (sinc, erf, Bessel J₀/J₁/Jₙ, Legendre polynomials).
+/// Scalar sinc, erf, cylindrical and spherical Bessel functions and consecutive orders.
 pub use application::special::{
-    bessel_k0, bessel_k1, erf, j0, j1, jn, sinc, spherical_bessel_j, spherical_bessel_y,
+    bessel_k0, bessel_k1, erf, j0, j1, jn, sinc, spherical_bessel_j, spherical_bessel_j_sequence,
+    spherical_bessel_y,
 };
 pub use application::special_legendre::{legendre_poly, legendre_poly_and_deriv};
 pub use application::stateful_update::{

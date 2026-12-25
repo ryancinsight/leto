@@ -235,6 +235,29 @@ fn spherical_j_series(n: usize, x: f64) -> f64 {
     sum
 }
 
+/// Recompute only near a zero, where rounding in the upstream orders can
+/// dominate the result. Recur on x times the function from orders −1 and
+/// 0. Carry the division, product and subtraction residuals one order ahead.
+/// The trigonometric seeds still limit relative accuracy at a root.
+#[cold]
+fn spherical_near_zero(n: usize, x: f64, mut prev: f64, mut cur: f64) -> f64 {
+    let (mut prev_err, mut cur_err) = (0.0, 0.0);
+    for k in 0..n {
+        let odd = 2.0 * k as f64 + 1.0;
+        let factor = odd / x;
+        let factor_err = (-factor).mul_add(x, odd) / x;
+        let product = factor * cur;
+        let product_err = factor.mul_add(cur, -product);
+        let next = product - prev;
+        let shift = next - product;
+        let diff_err = (product - (next - shift)) - (prev + shift);
+        let next_err = (factor * cur_err - prev_err) + (factor_err * cur + product_err + diff_err);
+        (prev, cur) = (cur, next);
+        (prev_err, cur_err) = (cur_err, next_err);
+    }
+    (cur + cur_err) / x
+}
+
 /// Upward recurrence for `jₙ(x)`, `2 ≤ n ≤ x`, from the anchors
 /// `j₀ = sin x / x`, `j₁ = sin x / x² − cos x / x`. Stable in this
 /// regime only; `n > x` is [`spherical_j_miller`]'s.
@@ -243,13 +266,13 @@ fn spherical_j_upward(n: usize, x: f64) -> f64 {
     let cx = x.cos();
     let mut b_prev = sx / x;
     let mut b_cur = sx / (x * x) - cx / x;
-    if n == 2 {
-        return 3.0 / x * b_cur - b_prev;
-    }
     for k in 1..n {
         let b_next = (2.0 * k as f64 + 1.0) / x * b_cur - b_prev;
         b_prev = b_cur;
         b_cur = b_next;
+    }
+    if b_cur.abs() < 0.01 * b_prev.abs() {
+        return spherical_near_zero(n, x, cx, sx);
     }
     b_cur
 }
@@ -344,6 +367,60 @@ pub fn spherical_bessel_j(n: usize, x: f64) -> f64 {
     }
 }
 
+/// Fill `out[n]` with the spherical Bessel function `jₙ(x)` for consecutive
+/// orders starting at zero, without allocating. An empty slice is a no-op.
+/// Nonfinite inputs produce NaNs. Negative arguments use the scalar parity.
+///
+/// Recur upwards only as far as the argument. Above the turning point
+/// propagate down from two scalar seeds. If the upper seed is subnormal
+/// or close to underflow, use scalar evaluation for the tail instead of
+/// propagating lost bits to the lower orders.
+pub fn spherical_bessel_j_sequence(x: f64, out: &mut [f64]) {
+    if out.is_empty() {
+        return;
+    }
+    let ax = x.abs();
+    if !ax.is_finite() || ax == 0.0 {
+        out.fill(if ax == 0.0 { 0.0 } else { f64::NAN });
+        if ax == 0.0 {
+            out[0] = 1.0;
+        }
+        return;
+    }
+    let top = out.len() - 1;
+    let split = top.min(ax as usize);
+    out[0] = spherical_bessel_j(0, ax);
+    if split >= 1 {
+        out[1] = spherical_bessel_j(1, ax);
+    }
+    for k in 1..split {
+        let value = (2.0 * k as f64 + 1.0) / ax * out[k] - out[k - 1];
+        out[k + 1] = if value.abs() < 0.01 * out[k].abs() {
+            spherical_near_zero(k + 1, ax, ax.cos(), ax.sin())
+        } else {
+            value
+        };
+    }
+    if top > split {
+        out[top] = spherical_bessel_j(top, ax);
+        if out[top].abs() < 1e-250 {
+            for (n, value) in out.iter_mut().enumerate().take(top).skip(split + 1) {
+                *value = spherical_bessel_j(n, ax);
+            }
+        } else if top > split + 1 {
+            out[top - 1] = spherical_bessel_j(top - 1, ax);
+            for k in (split + 2..top).rev() {
+                out[k - 1] = (2.0 * k as f64 + 1.0) / ax * out[k] - out[k + 1];
+            }
+        }
+    }
+    if x < 0.0 {
+        for value in out.iter_mut().skip(1).step_by(2) {
+            *value = -*value;
+        }
+    }
+}
+
 /// Spherical Bessel function of the second kind `yₙ(x)`, `n ≥ 0`,
 /// `x ≠ 0`.
 ///
@@ -382,7 +459,11 @@ pub fn spherical_bessel_y(n: usize, x: f64) -> f64 {
                 b_prev = b_cur;
                 b_cur = b_next;
             }
-            b_cur
+            if ax >= n as f64 && b_cur.abs() < 0.01 * b_prev.abs() {
+                spherical_near_zero(n, ax, sx, -cx)
+            } else {
+                b_cur
+            }
         }
     };
     if x < 0.0 && n.is_multiple_of(2) {

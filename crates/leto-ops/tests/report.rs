@@ -11,7 +11,7 @@ fn external_report_600() {
         (10.0, -0.24593576445134835, 0.04347274616886144),
         (1e16, 8.661427680921677e-10, 7.931694266803265e-9),
     ] {
-        let tol = 1e-13 * (core::f64::consts::FRAC_2_PI / x).sqrt();
+        let tol = 1e-15 * (core::f64::consts::FRAC_2_PI / x).sqrt();
         for sign in [-1.0, 1.0] {
             assert!((j0(sign * x) - a).abs() <= tol, "J0({x})");
             assert!((j1(sign * x) - sign * b).abs() <= tol, "J1({x})");
@@ -34,4 +34,15 @@ fn high_orders_preserve_small_nonzero_values_and_overflow_signs() {
     assert_eq!(spherical_bessel_y(5, -1e-200), f64::NEG_INFINITY);
     assert_eq!(spherical_bessel_j(usize::MAX, 1.0), 0.0);
     assert_eq!(jn(usize::MAX, 1.0), 0.0);
+}
+
+#[test]
+fn spherical_cancellation_near_oscillatory_zeros() {
+    // 65-digit half-integer Bessel references rounded to binary64.
+    for sign in [-1.0_f64, 1.0] {
+        let j = spherical_bessel_j(26, sign * 56.5);
+        let y = spherical_bessel_y(39, sign * 42.75);
+        assert!((j / -2.554_500_582_432_994e-5 - 1.0).abs() <= 1e-12);
+        assert!((y / 9.578_290_462_436_227e-6 - 1.0).abs() <= 1e-12);
+    }
 }

@@ -611,3 +611,31 @@ fn spherical_y_matches_oracle() {
         assert!(err <= 1e-12, "spherical_y({n}, {x}) relative error {err:e}");
     }
 }
+
+#[test]
+fn spherical_orders_follow_the_independent_grid() {
+    use leto_ops::spherical_bessel_j_sequence;
+    let mut orders = [0.0; 128];
+    for &(n, x, expected) in SPHJ {
+        for len in [n + 1, 41, 128] {
+            for sign in [-1.0, 1.0] {
+                spherical_bessel_j_sequence(sign * x, &mut orders[..len]);
+                let target = if n % 2 == 0 {
+                    expected
+                } else {
+                    sign * expected
+                };
+                let err = ((orders[n] - target) / target).abs();
+                assert!(err <= 1e-12, "order {n} of {len} at {x}, error {err:e}");
+            }
+        }
+    }
+    spherical_bessel_j_sequence(1e-6, &mut orders[..27]);
+    assert!((orders[26] / 6.331034093497455e-192 - 1.0).abs() <= 1e-12);
+    spherical_bessel_j_sequence(0.0, &mut orders);
+    assert_eq!(orders[0], 1.0);
+    assert!(orders[1..].iter().all(|&v| v == 0.0));
+    spherical_bessel_j_sequence(f64::INFINITY, &mut orders);
+    assert!(orders.iter().all(|v| v.is_nan()));
+    spherical_bessel_j_sequence(1.0, &mut []);
+}
