@@ -89,7 +89,7 @@ pub use application::sparse::{
     SparseLuSolver, SymbolicLu, DENSE_LIMIT_DEFAULT,
 };
 /// Special mathematical functions (sinc, erf, Bessel J₀/J₁/Jₙ, Legendre polynomials).
-pub use application::special::{bessel_k0, erf, j0, j1, jn, sinc};
+pub use application::special::{bessel_k0, bessel_k1, erf, j0, j1, jn, sinc};
 pub use application::special_legendre::{legendre_poly, legendre_poly_and_deriv};
 pub use application::stateful_update::{
     stateful_update, AdaGrad, AdaGradParameters, Adam, AdamParameters, AdamW, AdamWParameters,
