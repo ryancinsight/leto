@@ -23,6 +23,82 @@ const FUSED_STEPS: usize = 8;
 /// step nothing, above 64.
 const SINGLE_STEP_ROWS: usize = 32;
 
+/// Complete-pivoting elimination over row-major `a` (`n × n`): at each step
+/// the largest-magnitude entry of the trailing submatrix is brought to the
+/// pivot by a row and a column exchange, then the rank-1 update runs through
+/// the same SIMD `axpy_slice` as [`lu_eliminate_step`]. Row exchanges are
+/// recorded in `pivots`, column exchanges in `col_pivots` (both start as the
+/// identity: `pivots[k]` is the original row now at position `k`), and every
+/// exchange flips `sign`, so `sign · ∏ Uₖₖ` stays the determinant.
+///
+/// This backs the growth safeguard in `decompose`: it only runs on a matrix
+/// partial pivoting already factored, i.e. one nonsingular to working
+/// precision, and it carries the default path's singularity contract — the
+/// error fires on an exactly zero trailing submatrix, with no relative rank
+/// cutoff. (`full_piv_lu` runs the same elimination shape with a
+/// rank-revealing cutoff for its rank-reporting contract; the two stopping
+/// rules are deliberately separate.)
+pub(crate) fn lu_eliminate_complete<T: RealScalar>(
+    a: &mut [T],
+    n: usize,
+    pivots: &mut [usize],
+    col_pivots: &mut [usize],
+    sign: &mut i8,
+) -> Result<()> {
+    for k in 0..n {
+        // Complete pivot: largest |a[i][j]| over the trailing submatrix.
+        let mut pivot_row = k;
+        let mut pivot_col = k;
+        let mut pivot_mag = T::ZERO;
+        for i in k..n {
+            for j in k..n {
+                let mag = a[i * n + j].abs();
+                if mag > pivot_mag {
+                    pivot_mag = mag;
+                    pivot_row = i;
+                    pivot_col = j;
+                }
+            }
+        }
+        if pivot_mag == T::ZERO {
+            return Err(LetoError::StorageError {
+                reason: format!("LU pivot column {k} is exactly zero: matrix is singular"),
+            });
+        }
+        if pivot_row != k {
+            // `k < pivot_row`, so the two rows sit on either side of the split.
+            let (upper, lower) = a.split_at_mut(pivot_row * n);
+            upper[k * n..(k + 1) * n].swap_with_slice(&mut lower[..n]);
+            pivots.swap(k, pivot_row);
+            *sign = -*sign;
+        }
+        if pivot_col != k {
+            for i in 0..n {
+                a.swap(i * n + k, i * n + pivot_col);
+            }
+            col_pivots.swap(k, pivot_col);
+            *sign = -*sign;
+        }
+
+        let pivot = a[k * n + k];
+        // Rank-1 elimination of the trailing submatrix, as in
+        // `lu_eliminate_step` but over the full row width.
+        let (head, tail) = a.split_at_mut((k + 1) * n);
+        let pivot_entries = &head[k * n + (k + 1)..k * n + n];
+        for r in (k + 1)..n {
+            let base = (r - (k + 1)) * n;
+            let factor = tail[base + k].div(pivot);
+            tail[base + k] = factor;
+            if factor == T::ZERO {
+                continue;
+            }
+            let target = &mut tail[base + (k + 1)..base + n];
+            T::axpy_slice(T::ZERO.sub(factor), pivot_entries, target);
+        }
+    }
+    Ok(())
+}
+
 /// One partial-pivot elimination step over row-major `a` (`n × n`): pivot
 /// search in column `k`, full-row swap, column scale, and the rank-1 update
 /// of row segments `k + 1..update_end` through the SIMD `axpy_slice`.
