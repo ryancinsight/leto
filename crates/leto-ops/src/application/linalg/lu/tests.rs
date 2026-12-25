@@ -5,6 +5,7 @@ use super::eliminate::{lu_eliminate_blocked, lu_eliminate_range, lu_eliminate_st
 use crate::domain::real::RealScalar;
 use crate::infrastructure::cache::CacheGeometry;
 use eunomia::{Bf16, F16};
+use leto::{Array1, Array2, Storage};
 
 fn diagonally_dominant(n: usize) -> Vec<f64> {
     let mut data = vec![0.0f64; n * n];
@@ -222,4 +223,201 @@ fn gate_pins_the_spill_boundary() {
     assert!(!lu_uses_blocked_path(fallback, 0, 8));
     // Saturating arithmetic: absurd sizes route blocked, never wrap.
     assert!(lu_uses_blocked_path(fallback, usize::MAX, 8));
+}
+
+// ---------------------------------------------------------------------------
+// leto #592: the growth-factor safeguard. Wilkinson's matrix is partial
+// pivoting's growth adversary — growth factor 2^(n−1) — while staying well
+// conditioned (cond∞ ≈ n), so the default solve used to report success
+// with componentwise backward error 0.34 at n = 64 and 0.86 at n = 100
+// (fail-first run of the backward-error test below against the pre-fix
+// code, 2026-12-25: "n = 64: backward error 3.35e-1"). The safeguard
+// re-factors such inputs with complete pivoting inside the factorization;
+// these tests pin the safeguarded behavior and the no-op behavior on
+// ordinary inputs.
+// ---------------------------------------------------------------------------
+
+/// Wilkinson's growth matrix (the gemmstone battery's `wilkinson_growth`):
+/// ones on the diagonal, −1 below it, ones in the last column.
+fn wilkinson_growth(n: usize) -> Vec<f64> {
+    let mut a = vec![0.0f64; n * n];
+    for i in 0..n {
+        a[i * n + i] = 1.0;
+        for j in 0..i {
+            a[i * n + j] = -1.0;
+        }
+        a[i * n + (n - 1)] = 1.0;
+    }
+    a
+}
+
+/// The battery's known solution: `x = linspace(−1, 1, n)`.
+fn linspace_pm1(n: usize) -> Vec<f64> {
+    (0..n)
+        .map(|k| -1.0 + 2.0 * k as f64 / (n - 1) as f64)
+        .collect()
+}
+
+fn matvec(a: &[f64], x: &[f64]) -> Vec<f64> {
+    let n = x.len();
+    (0..n)
+        .map(|i| (0..n).map(|j| a[i * n + j] * x[j]).sum())
+        .collect()
+}
+
+/// Skeel's componentwise backward error of `x` for `A · x = b`:
+/// `max_i |b − A·x|_i / (|A|·|x| + |b|)_i`.
+fn componentwise_backward_error(a: &[f64], x: &[f64], b: &[f64]) -> f64 {
+    let n = x.len();
+    let ax = matvec(a, x);
+    let mut eta = 0.0f64;
+    for i in 0..n {
+        let denom: f64 = (0..n).map(|j| a[i * n + j].abs() * x[j].abs()).sum::<f64>() + b[i].abs();
+        if denom > 0.0 {
+            eta = eta.max((b[i] - ax[i]).abs() / denom);
+        }
+    }
+    eta
+}
+
+#[test]
+fn wilkinson_growth_solve_is_backward_stable_at_64_and_100() {
+    // Regression (leto #592): pre-fix, both entry points reported success
+    // with backward error 0.34 (n = 64) / 0.86 (n = 100) on this
+    // well-conditioned family. The complete-pivoting route measures
+    // ≤ 2e-16 on the same systems, so 1e-12 leaves ample headroom.
+    for n in [64usize, 100] {
+        let a = wilkinson_growth(n);
+        let b = matvec(&a, &linspace_pm1(n));
+        let matrix = Array2::from_shape_vec([n, n], a.clone()).expect("square fixture");
+        let rhs = Array1::from_shape_vec([n], b.clone()).expect("rhs fixture");
+
+        let x = super::solve(&matrix.view(), &rhs.view()).expect("Wilkinson matrix is nonsingular");
+        let eta = componentwise_backward_error(&a, x.storage().as_slice(), &b);
+        assert!(
+            eta <= 1e-12,
+            "n = {n}: one-call solve backward error {eta:e} exceeds 1e-12"
+        );
+
+        let lu = super::lu_decompose(&matrix.view()).expect("fixture is nonsingular");
+        let x = lu.solve(&rhs.view()).expect("fixture is nonsingular");
+        let eta = componentwise_backward_error(&a, x.storage().as_slice(), &b);
+        assert!(
+            eta <= 1e-12,
+            "n = {n}: decomposition solve backward error {eta:e} exceeds 1e-12"
+        );
+    }
+}
+
+#[test]
+fn wilkinson_growth_engages_the_complete_pivoting_safeguard() {
+    let n = 64usize;
+    let a = wilkinson_growth(n);
+    let matrix = Array2::from_shape_vec([n, n], a.clone()).expect("square fixture");
+    let lu = super::lu_decompose(&matrix.view()).expect("fixture is nonsingular");
+
+    let col_pivots = lu
+        .col_pivots()
+        .expect("growth 2^63 must engage the safeguard");
+    // The returned factorization is the complete-pivoting one: its own
+    // growth is O(n) on this family, not 2^(n−1).
+    assert!(
+        lu.growth_factor() < 100.0,
+        "safeguarded growth factor {}",
+        lu.growth_factor()
+    );
+
+    // Defining identity with both permutations: P·A·Q = L·U.
+    let f = lu.factors().storage().as_slice();
+    let pivots = lu.pivots();
+    let mut max_err = 0.0f64;
+    for i in 0..n {
+        for j in 0..n {
+            let mut lu_ij = 0.0f64;
+            for k in 0..=i.min(j) {
+                let l = if k < i { f[i * n + k] } else { 1.0 };
+                lu_ij += l * f[k * n + j];
+            }
+            max_err = max_err.max((lu_ij - a[pivots[i] * n + col_pivots[j]]).abs());
+        }
+    }
+    assert!(
+        max_err < 1e-9,
+        "P·A·Q = L·U reconstruction error {max_err:e}"
+    );
+
+    // det and inv ride the same safeguarded factors: det agrees with the
+    // crate's rank-revealing complete-pivoting factorization, and
+    // A · A⁻¹ = I to working precision.
+    let reference = crate::application::linalg::full_piv_lu::full_piv_lu(&matrix.view())
+        .expect("fixture is nonsingular");
+    let (det, expected) = (lu.det(), reference.det());
+    assert!(
+        (det - expected).abs() <= 1e-9 * expected.abs().max(1.0),
+        "det {det} vs full-pivoting det {expected}"
+    );
+    let inverse = lu.inv().expect("fixture is nonsingular");
+    let inverse = inverse.storage().as_slice();
+    let mut max_err = 0.0f64;
+    for i in 0..n {
+        for j in 0..n {
+            let mut entry = 0.0f64;
+            for k in 0..n {
+                entry += a[i * n + k] * inverse[k * n + j];
+            }
+            let expected = if i == j { 1.0 } else { 0.0 };
+            max_err = max_err.max((entry - expected).abs());
+        }
+    }
+    assert!(max_err < 1e-9, "A·inv(A) error {max_err:e}");
+}
+
+#[test]
+fn wilkinson_growth_owned_entry_point_is_safeguarded_too() {
+    let n = 64usize;
+    let a = wilkinson_growth(n);
+    let b = matvec(&a, &linspace_pm1(n));
+    let matrix = Array2::from_shape_vec([n, n], a.clone()).expect("square fixture");
+    let rhs = Array1::from_shape_vec([n], b.clone()).expect("rhs fixture");
+    let lu = super::lu_decompose_owned(matrix).expect("fixture is nonsingular");
+    assert!(
+        lu.col_pivots().is_some(),
+        "the owned entry point must engage the safeguard identically"
+    );
+    let x = lu.solve(&rhs.view()).expect("fixture is nonsingular");
+    let eta = componentwise_backward_error(&a, x.storage().as_slice(), &b);
+    assert!(
+        eta <= 1e-12,
+        "owned solve backward error {eta:e} exceeds 1e-12"
+    );
+}
+
+#[test]
+fn safeguard_leaves_ordinary_factorizations_bitwise_untouched() {
+    // Growth on ordinary inputs is orders of magnitude under the safeguard
+    // limit (measured: diagonally dominant = 1.0; scattered ≤ 9 at these
+    // sizes), so the decomposition must be exactly the partial-pivoting
+    // one: factors and pivots bit-identical to raw elimination, no column
+    // permutation, and a small reported growth factor.
+    for n in [33usize, 65, 100] {
+        let data = diagonally_dominant(n);
+        let matrix = Array2::from_shape_vec([n, n], data.clone()).expect("square fixture");
+        let lu = super::lu_decompose(&matrix.view()).expect("fixture is nonsingular");
+        assert!(
+            lu.col_pivots().is_none(),
+            "n = {n}: safeguard must not engage on ordinary inputs"
+        );
+        assert!(
+            lu.growth_factor() < 10.0,
+            "n = {n}: growth {}",
+            lu.growth_factor()
+        );
+        let mut raw = data;
+        let mut pivots: Vec<usize> = (0..n).collect();
+        let mut sign = 1i8;
+        lu_eliminate_range(&mut raw, n, 0..n, n, &mut pivots, &mut sign)
+            .expect("fixture is nonsingular");
+        assert_eq!(lu.factors().storage().as_slice(), raw.as_slice());
+        assert_eq!(lu.pivots(), pivots.as_slice());
+    }
 }
