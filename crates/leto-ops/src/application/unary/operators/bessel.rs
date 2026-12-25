@@ -5,7 +5,7 @@
 //! at `f64`), `k0` evaluates the Abramowitz & Stegun 9.8.5/9.8.6 program in
 //! lane precision. The GPU dialect macros keep their own coefficients —
 //! shader code cannot call Rust — and the lanewise tests check them against
-//! the scalar oracles.
+//! the eunomia core.
 
 use super::contract::UnaryOp;
 use crate::domain::RealScalar;
@@ -14,11 +14,10 @@ use eunomia::RealField;
 /// Bessel function of the first kind J0 operation marker.
 ///
 /// Zero-sized: evaluates [`RealField::bessel_j0`] in lane precision
-/// (libm-routed). This is no longer the same program as the scalar
-/// [`j0`](crate::application::special::j0), which keeps the
-/// Numerical-Recipes rational/Hankel form as the device-shader oracle; the
-/// two agree within the retired program's documented error (see the
-/// lanewise oracle note in `tests/ops/unary_math/special.rs`).
+/// (libm-routed). This is not the same program as the scalar
+/// [`j0`](crate::application::special::j0) (series/Chebyshev/Hankel,
+/// machine precision since leto #595); the two agree to libm's ulp-scale
+/// error (see the lanewise oracle note in `tests/ops/unary_math/special.rs`).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct J0Op;
 impl crate::private::Sealed for J0Op {}
