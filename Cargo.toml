@@ -7,7 +7,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.56.0"
+version = "0.56.1"
 edition = "2021"
 rust-version = "1.95"
 authors = ["Ryan Clanton <ryanclanton@outlook.com>"]
@@ -17,8 +17,8 @@ readme = "README.md"
 
 [workspace.dependencies]
 # â”€â”€ Local Workspace Crates â”€â”€
-leto = { version = "0.56.0", path = "crates/leto" }
-leto-ops = { version = "0.57.0", path = "crates/leto-ops" }
+leto = { version = "0.56.1", path = "crates/leto" }
+leto-ops = { version = "0.58.0", path = "crates/leto-ops" }
 
 # â”€â”€ Systems and Parallelization â”€â”€
 # Use the same registry sources locally and in packaged consumer builds.
@@ -27,7 +27,7 @@ mnemosyne = { package = "mnemosyne-memory", version = "0.11.0", features = ["eun
 moirai = { package = "moirai-runtime", version = "0.12.1", default-features = false, features = ["async", "iter", "parallel", "local", "melinoe"] }
 # Hermes provides the fused dual-output `axpy_pair` kernel behind `axpy_pair_slice`.
 hermes-simd = { version = "0.12.0" }
-eunomia = { package = "eunomia", version = "0.13.6", default-features = false }
+eunomia = { package = "eunomia", version = "0.13.17", default-features = false }
 aequitas = { package = "aequitas", version = "0.14.0", default-features = false }
 themis = { package = "themis-topology", version = "0.11.1", default-features = false }
 

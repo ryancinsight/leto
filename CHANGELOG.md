@@ -1,6 +1,29 @@
 # Changelog
 
-## [leto-ops 0.57.3] - Unreleased
+## [leto-ops 0.58.0] - Unreleased
+
+### Added
+
+- [minor] Add spherical Bessel functions `spherical_bessel_j` and
+  `spherical_bessel_y`. Use `spherical_bessel_j_sequence` to compute consecutive
+  orders in a caller-provided slice without heap allocation.
+
+### Changed
+
+- [patch] Fix the scalar J₀ and J₁ coefficient errors reported in #600.
+  The binary64 scalar functions use Eunomia's local expansions away from
+  zeros for 2 ≤ |x| < 32. Unary lanes retain the bitwise `RealField` path.
+- [patch] Stabilize integer-order Jₙ across the turning point and use
+  Eunomia's binary64 kernels for erf, K₀ and K₁.
+
+## [leto 0.56.1] - Unreleased
+
+### Changed
+
+- [patch] Raise the shared Eunomia requirement to 0.13.17 so the array
+  and operator crates use the same scalar provider.
+
+## [leto-ops 0.57.3] - 2026-12-25
 
 ### Changed
 

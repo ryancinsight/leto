@@ -20,12 +20,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # The workspace floor, 0.13.6, carries the `T: RealElement` complex
+          # The workspace floor, 0.13.17, carries the `T: RealElement` complex
           # component bound, so one lane covers both the floor and the
           # narrowed contract the 0.12.2 lane used to stand in for.
           - provider: registry-floor
-            expected: '0.13.6'
-            constraint: '=0.13.6'
+            expected: '0.13.17'
+            constraint: '=0.13.17'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
