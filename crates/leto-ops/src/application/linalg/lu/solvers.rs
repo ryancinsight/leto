@@ -28,15 +28,30 @@ impl<T: RealScalar> LuDecomposition<T> {
         if let Some(x) = out.as_mut_slice() {
             self.permute(rhs, x)?;
             self.solve_in_place(x);
+            self.unpermute(x);
         } else {
             let mut x = vec![T::ZERO; n];
             self.permute(rhs, &mut x)?;
             self.solve_in_place(&mut x);
+            self.unpermute(&mut x);
             for (k, value) in x.into_iter().enumerate() {
                 *out.get_mut([k])? = value;
             }
         }
         Ok(())
+    }
+
+    /// Apply a safeguarded factorization's column permutation: substitution
+    /// solved `L · U · y = P · rhs` where `y = Qᵀ · x`, so scatter
+    /// `x[col_pivots[k]] = y[k]`. No-op for partial-pivoting factorizations.
+    fn unpermute(&self, x: &mut [T]) {
+        let Some(col_pivots) = &self.col_pivots else {
+            return;
+        };
+        let solved: Vec<T> = x.to_vec();
+        for (k, &column) in col_pivots.iter().enumerate() {
+            x[column] = solved[k];
+        }
     }
 
     /// Copy `P · rhs` into `x`.
@@ -65,8 +80,25 @@ impl<T: RealScalar> LuDecomposition<T> {
     ///
     /// Both triangular solves combine whole rows of the result. A row of `L⁻¹`
     /// ends at its diagonal, so the forward solve skips the zeros past it.
+    /// A safeguarded (complete-pivoting) factorization inverts by solving
+    /// against the identity columns through the permutation-aware
+    /// [`solve`](Self::solve) instead: the row-combining route above is
+    /// written against the partial-pivoting packed layout.
     pub fn inv(&self) -> Result<Array2<T>> {
         let n = self.dim();
+        if self.col_pivots.is_some() {
+            let mut values = vec![T::ZERO; n * n];
+            for col in 0..n {
+                let mut unit = vec![T::ZERO; n];
+                unit[col] = T::ONE;
+                let rhs = Array1::from_shape_vec([n], unit).expect("unit vector shape");
+                let column = self.solve(&rhs.view())?;
+                for (row, &value) in column.storage().as_slice().iter().enumerate() {
+                    values[row * n + col] = value;
+                }
+            }
+            return Array2::from_shape_vec([n, n], values);
+        }
         let f = self.factors.storage().as_slice();
         let mut out = vec![T::ZERO; n * n];
         let mut scratch = vec![T::ZERO; n];
