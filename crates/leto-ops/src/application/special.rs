@@ -1,8 +1,16 @@
 //! Special mathematical functions — SSOT for the Atlas simulation stack.
 //!
-//! Functions here are pure numerics without domain-specific coupling.
-//! They complement [`eunomia`] scalar types and the `leto-ops` linear-algebra
-//! kernels.
+//! Eunomia owns the binary64 J₀, J₁, K₀, K₁ and error function kernels.
+//! This module exposes them to scalar callers and implements integer-order
+//! and spherical recurrences. Both K functions call `eunomia::RealField`.
+//! Scalar J₀ and J₁ use local expansions for `2 ≤ |x| < 32` away from roots.
+//! Unary J lanes retain the bitwise `RealField` path and can differ in the
+//! last bits from the scalar functions.
+//!
+//! The erf and cylindrical J and K measurements use the rounded references
+//! in `tests/special_oracle.rs` with Eunomia 0.13.17 on x86-64.
+//! They describe those samples only. Amplitude scaling divides absolute
+//! error by 1 for `|x| < 1` and by `sqrt(2/(π |x|))` elsewhere.
 //!
 //! ## Functions
 //!
@@ -32,12 +40,17 @@ pub fn sinc(x: f64) -> f64 {
 use eunomia::{FloatElement, RealField};
 
 /// Gaussian error function evaluated by Eunomia in binary64.
+/// Peak relative error was below 2e-16 on 59 nonzero reference values.
 #[must_use]
 pub fn erf(x: f64) -> f64 {
     <f64 as FloatElement>::erf(x)
 }
 
 /// Cylindrical J₀ via Eunomia. Nonfinite arguments return NaN.
+///
+/// On 59 reference values, peak amplitude-scaled errors were below
+/// 1.12e-16 for `|x| < 2`, 1.57e-16 for `2 ≤ |x| < 32` and 2.08e-16
+/// for `|x| ≥ 32`.
 #[must_use]
 pub fn j0(x: f64) -> f64 {
     if !x.is_finite() {
@@ -47,6 +60,10 @@ pub fn j0(x: f64) -> f64 {
 }
 
 /// Cylindrical J₁ via Eunomia. Nonfinite arguments return NaN.
+///
+/// On 59 reference values, peak amplitude-scaled errors were below
+/// 1.74e-16 for `|x| < 2`, 1.74e-16 for `2 ≤ |x| < 32` and 2.13e-16
+/// for `|x| ≥ 32`.
 #[must_use]
 pub fn j1(x: f64) -> f64 {
     if !x.is_finite() {
@@ -168,14 +185,12 @@ fn jn_miller(n: usize, x: f64) -> f64 {
 /// Delegates to [`j0`]/[`j1`] for n ∈ {0, 1}. For n ≥ 2: power series
 /// for `|x| ≤ 2`, upward recurrence from the anchors for
 /// `2 < |x|` with `n ≤ |x|`, Miller downward recurrence for `n > |x|`
-/// (see [`jn_miller`]). Returns exact 0 for n ≥ 1 at x = 0; negative
+/// (see `jn_miller`). Returns exact 0 for n ≥ 1 at x = 0; negative
 /// arguments follow the parity `Jₙ(−x) = (−1)ⁿ Jₙ(x)`.
 ///
-/// Measured against a 60-digit mpmath oracle on the 12,024-point
-/// check grid (leto #593): max amplitude-scaled error 9.2e-15 over
-/// all regimes, including `x > 2n` — where the retired implementation
-/// returned values with the wrong sign (at (2, 55.08): −0.0870 for the
-/// true +0.0646).
+/// Peak amplitude-scaled error was below 8e-16 on 67 reference values,
+/// including `x > 2n`. In particular, `J₂(55.08441802252816)` is
+/// approximately 0.06463547.
 ///
 /// Miller's loop has a runtime trip count, so `jn` has no straight-line
 /// device expression and no GPU counterpart (principled asymmetry shared with
@@ -328,19 +343,15 @@ fn spherical_j_miller(n: usize, x: f64) -> f64 {
 
 /// Spherical Bessel function of the first kind `jₙ(x)`, `n ≥ 0`.
 ///
-/// **SSOT (kwavers #2076):** this pair lives here so consumers
-/// (kwavers' Mie scattering) call it instead of keeping private
-/// copies — kwavers' upward-recurrence copy was catastrophically
-/// wrong for `x ≲ n` (median relative error 1.4e168 at `x ≤ 1`,
-/// `n ≥ 10`). Program: power series for `|x| ≤ 2`, upward recurrence
-/// for `n ≤ |x|`, Miller downward recurrence for `n > |x|`. Negative
-/// arguments follow the parity `jₙ(−x) = (−1)ⁿ jₙ(x)`; `jₙ(0)` is
-/// `1` for `n = 0` and `0` otherwise.
+/// For positive orders, uses a power series for `|x| ≤ 2`. At larger
+/// arguments, uses upward recurrence up to the argument magnitude and
+/// Miller downward recurrence above it. Negative
+/// arguments follow `jₙ(−x) = (−1)ⁿ jₙ(x)`. At zero only `j₀` is nonzero,
+/// with value 1.
 ///
-/// Measured against a 60-digit mpmath oracle on the 9,884-point
-/// check grid: max amplitude-scaled error 3.0e-15 outside underflow
-/// (acceptance ≤ 1e-12), including `(26, 1e-6)`, where the retired
-/// kwavers copy returned overflow-scale garbage.
+/// Across 12,341 comparisons with 65-digit half-integer Bessel references
+/// (orders 0 through 40, arguments from 1e-6 to 60), the peak relative
+/// error was below 5.36e-14. This includes `j₂₆(1e-6)` from Kwavers #2076.
 #[must_use]
 pub fn spherical_bessel_j(n: usize, x: f64) -> f64 {
     if !x.is_finite() {
@@ -424,16 +435,13 @@ pub fn spherical_bessel_j_sequence(x: f64, out: &mut [f64]) {
 /// Spherical Bessel function of the second kind `yₙ(x)`, `n ≥ 0`,
 /// `x ≠ 0`.
 ///
-/// Upward recurrence from `y₀ = −cos x / x`,
-/// `y₁ = −cos x / x² − sin x / x` is stable in **all** regimes
-/// (`yₙ` is the dominant solution of the recurrence — the asymmetry
-/// that makes its `jₙ` twin fail). Negative arguments follow
-/// `yₙ(−x) = (−1)ⁿ⁺¹ yₙ(x)`. `yₙ` diverges at the origin:
-/// `yₙ(0) = −∞`.
+/// Uses upward recurrence from `y₀ = −cos x / x` and
+/// `y₁ = −cos x / x² − sin x / x`, with compensation near oscillatory
+/// zeros. Negative arguments follow `yₙ(−x) = (−1)ⁿ⁺¹ yₙ(x)`.
+/// At zero this function returns negative infinity.
 ///
-/// Measured against a 60-digit mpmath oracle on the 9,883-point
-/// check grid: max relative error 5.2e-13 outside overflow
-/// (acceptance ≤ 1e-12).
+/// On the same 12,341 samples as [`spherical_bessel_j`], the peak
+/// relative error was below 6.73e-14.
 #[must_use]
 pub fn spherical_bessel_y(n: usize, x: f64) -> f64 {
     if !x.is_finite() {
@@ -474,12 +482,16 @@ pub fn spherical_bessel_y(n: usize, x: f64) -> f64 {
 }
 
 /// Modified Bessel K₀ via Eunomia. Requires finite x > 0.
+/// Peak relative error was below 1.77e-15 on 55 reference values
+/// with `0 < x < 700`.
 #[must_use]
 pub fn bessel_k0(x: f64) -> f64 {
     <f64 as RealField>::bessel_k0(x)
 }
 
 /// Modified Bessel K₁ via Eunomia. Requires finite x > 0.
+/// Peak relative error was below 1.20e-14 on 55 reference values
+/// with `0 < x < 700`.
 #[must_use]
 pub fn bessel_k1(x: f64) -> f64 {
     <f64 as RealField>::bessel_k1(x)
