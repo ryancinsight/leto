@@ -132,3 +132,30 @@ fn smoothing_weight_convention_and_limits() -> Result<()> {
     assert!(BSpline::smoothing(&x, &y, Some(&[0.; 8]), None).is_err());
     Ok(())
 }
+
+use leto_ops::application::interpolation::{GridBounds, GridMethod, RegularGrid};
+#[test]
+fn descending_tensor_mixed_partial_and_fill() -> Result<()> {
+    let x = [2., 1.1, 0.8, 0.5, 0.3, -1.];
+    let y = [-2., -0.1, 0., 0.5, 1., 1.5, 3.];
+    let mut values = vec![];
+    for u in x {
+        for v in y {
+            values.extend([u * u * v, u * v * v]);
+        }
+    }
+    for method in [GridMethod::Cubic, GridMethod::Quintic] {
+        let grid = RegularGrid::new(
+            vec![x.to_vec(), y.to_vec()],
+            values.clone(),
+            2,
+            method,
+            GridBounds::Fill(-4.),
+        )?;
+        let v = grid.evaluate(&[0.45, 1.25], &[1, 1])?;
+        assert!((v[0] - 0.9).abs() < 1e-12 && (v[1] - 2.5).abs() < 1e-12);
+        assert_eq!(grid.evaluate(&[2.1, 1.], &[])?, [-4., -4.]);
+        assert_eq!(grid.evaluate(&[0.25, 1.], &[0, 6])?, [0., 0.]);
+    }
+    Ok(())
+}

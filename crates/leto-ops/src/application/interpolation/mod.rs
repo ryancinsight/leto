@@ -1,7 +1,8 @@
-//! 1-D interpolation trait and implementations.
+//! One-dimensional and tensor-product interpolation.
 //!
 //! SSOT for univariate interpolation in the Atlas simulation stack.
-//! All implementations are generic over `T: RealField`.
+//! Linear, Lagrange and cubic interpolation retain the generic `RealField` API.
+//! B-spline fitting and rectilinear grids use binary64.
 //!
 //! ## Implementations
 //!
@@ -23,6 +24,8 @@
 //! ```
 
 mod bspline;
+mod grid;
+pub use grid::{GridBounds, GridMethod, GridWorkspace, RegularGrid};
 mod least_squares;
 mod smoothing;
 pub use bspline::{BSpline, SplineBoundary};
