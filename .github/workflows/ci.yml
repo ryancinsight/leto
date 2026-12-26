@@ -392,6 +392,7 @@ jobs:
         if: steps.scope.outputs.changed
         with:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
+          components: clippy, rustfmt
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         if: steps.scope.outputs.changed
         with:
