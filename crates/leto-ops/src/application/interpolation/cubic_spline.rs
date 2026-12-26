@@ -99,6 +99,35 @@ impl<T: RealField> CubicSplineInterpolation<T> {
             }
         } else if n == 3 && left == CubicEnd::NotAKnot && right == left {
             c.fill(((a[2] - a[1]) / h[1] - (a[1] - a[0]) / h[0]) / (h[0] + h[1]));
+        } else if n >= 4 && left == CubicEnd::NotAKnot && right == left {
+            // Eliminate the third derivative constraints in slope form.
+            // Curvature differences amplify roundoff at a short penultimate interval.
+            let slope = |i: usize| (a[i + 1] - a[i]) / h[i];
+            let mut mat = Band::new(n, 1)?;
+            for i in 1..n - 1 {
+                mat.add(i, i - 1, h[i])?;
+                mat.add(i, i, two * (h[i - 1] + h[i]))?;
+                mat.add(i, i + 1, h[i - 1])?;
+                c[i] = three * (h[i] * slope(i - 1) + h[i - 1] * slope(i));
+            }
+            for (i, j, p, q) in [(0, 1, 0, 1), (n - 1, n - 2, n - 2, n - 3)] {
+                let span = h[p] + h[q];
+                mat.add(i, i, h[q])?;
+                mat.add(i, j, span)?;
+                c[i] = ((h[p] + two * span) * h[q] * slope(p) + h[p] * h[p] * slope(q)) / span;
+            }
+            mat.factor()?.solve(&mut c)?;
+            for i in 0..n - 1 {
+                b[i] = c[i];
+                let v = (c[i] + c[i + 1] - two * slope(i)) / h[i];
+                d[i] = v / h[i];
+                c[i] = (slope(i) - b[i]) / h[i] - v;
+            }
+            c.truncate(n - 1);
+            if !b.iter().chain(&c).chain(&d).all(|v| v.is_finite()) {
+                return Err(LetoError::NumericalBreakdown("nonfinite slope".into()));
+            }
+            return Ok(Self { x_data, a, b, c, d });
         } else {
             let mut mat = Band::new(n, 2)?;
             for i in 1..n - 1 {
