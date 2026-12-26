@@ -220,6 +220,7 @@ impl<T: RealField> CubicSplineInterpolation<T> {
             }
         }
         let mut next = T::ZERO;
+        let mut coefficients_finite = c[n - 1].is_finite();
         for j in (0..n - 1).rev() {
             if NATURAL {
                 next = c[j] - d[j] * next;
@@ -232,8 +233,9 @@ impl<T: RealField> CubicSplineInterpolation<T> {
                 (a[j + 1] - a[j]) / width
             }) - width * (c[j + 1] + two * c[j]) / three;
             d[j] = (c[j + 1] - c[j]) / (three * width);
+            coefficients_finite &= b[j].is_finite() & c[j].is_finite() & d[j].is_finite();
         }
-        if !finite_coefficients(&b, &c, &d) {
+        if !coefficients_finite {
             return Err(LetoError::NumericalBreakdown(
                 "nonfinite spline coefficient".into(),
             ));
