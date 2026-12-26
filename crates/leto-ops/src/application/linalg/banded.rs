@@ -63,6 +63,7 @@ pub(crate) fn fold(i: usize, n: usize) -> usize {
 /// Row-relative storage for a half-bandwidth w, with another w upper
 /// diagonals reserved for pivot fill. Lower multipliers stay in elimination
 /// order. Replay each swap immediately before its elimination on every RHS.
+#[derive(Default)]
 pub(crate) struct Band<T> {
     n: usize,
     w: usize,
@@ -84,6 +85,9 @@ impl<T: RealField> Band<T> {
             data: vec![T::ZERO; size],
             swaps: vec![0; n],
         })
+    }
+    pub(crate) fn clear(&mut self) {
+        self.data.fill(T::ZERO);
     }
     fn index(&self, i: usize, j: usize) -> usize {
         debug_assert!(i < self.n && j < self.n && j + self.w >= i && j <= i + 2 * self.w);
@@ -164,10 +168,13 @@ impl<T: RealField> BandLu<T> {
     }
 }
 impl BandLu<f64> {
+    pub(crate) fn recycle(self) -> Band<f64> {
+        self.0
+    }
     /// Directional derivative of log |det A|, i.e. trace(A^-1 D).
     /// Differentiate elimination in pivot order, reusing the stored factors.
     /// Only the active band of the tangent D is needed.
-    pub(crate) fn log_det_derivative(&self, mut tangent: Band<f64>) -> f64 {
+    pub(crate) fn log_det_derivative(&self, tangent: &mut Band<f64>) -> f64 {
         let a = &self.0;
         let mut trace = 0.;
         for i in 0..a.n {

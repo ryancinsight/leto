@@ -81,7 +81,8 @@ pub(super) fn default_knots(x: &[f64], k: usize) -> Result<Vec<f64>> {
         t.push(x[n - 1]);
         return Ok(t);
     }
-    let mut t = vec![x[0]; k + 1];
+    let mut t = Vec::with_capacity(n + k + 1);
+    t.resize(k + 1, x[0]);
     let skip = k.div_ceil(2);
     if k % 2 == 1 {
         t.extend_from_slice(&x[skip..n - skip]);
@@ -97,7 +98,8 @@ pub(super) fn default_knots(x: &[f64], k: usize) -> Result<Vec<f64>> {
     Ok(t)
 }
 pub(super) fn augmented(x: &[f64], k: usize) -> Vec<f64> {
-    let mut t = vec![x[0]; k];
+    let mut t = Vec::with_capacity(x.len() + 2 * k);
+    t.resize(k, x[0]);
     t.extend_from_slice(x);
     t.extend(std::iter::repeat_n(x[x.len() - 1], k));
     t

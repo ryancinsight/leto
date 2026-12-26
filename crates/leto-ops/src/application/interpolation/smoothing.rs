@@ -15,12 +15,15 @@ struct Problem<'a> {
     y: &'a [f64],
     span: f64,
     weight: f64,
+    matrix: Band<f64>,
+    tangent: Option<Band<f64>>,
+    state: Vec<f64>,
 }
 impl Problem<'_> {
-    // Unknowns per node are value, slope, curvature and scaled right third
+    // Unknowns per node are value, slope, scaled curvature and scaled right third
     // derivative. Match the Taylor expansions through order two. Stationarity
     // gives w(f-y) + lambda * jump(f''') = 0. Exterior derivatives vanish.
-    fn solve(&self, lambda: f64, gcv: bool) -> Result<(Vec<f64>, f64)> {
+    fn solve(&mut self, lambda: f64, gcv: bool) -> Result<f64> {
         let n = self.y.len();
         let ratio = if lambda == 0. {
             0.
@@ -34,13 +37,14 @@ impl Problem<'_> {
         };
         let jump = ratio.min(1.);
         let inv = 1. / ratio.max(1.);
-        let mut mat = Band::new(4 * n, 5)?;
-        let mut tangent = if gcv {
-            Some(Band::new(4 * n, 5)?)
-        } else {
-            None
-        };
-        let mut b = vec![0.; 4 * n];
+        let mut mat = std::mem::take(&mut self.matrix);
+        mat.clear();
+        let mut tangent = if gcv { self.tangent.as_mut() } else { None };
+        if let Some(d) = &mut tangent {
+            d.clear();
+        }
+        let b = &mut self.state;
+        b.fill(0.);
         for i in 0..n {
             let j = 4 * i;
             mat.add(j, j, self.w[i])?;
@@ -85,12 +89,12 @@ impl Problem<'_> {
             }
         }
         let lu = mat.factor()?;
-        lu.solve(&mut b)?;
+        lu.solve(b)?;
         let Some(direction) = tangent else {
             for v in b.chunks_exact_mut(4) {
                 v[2] *= inv;
             }
-            return Ok((b, 0.));
+            return Ok(0.);
         };
         // Hold the change of variables fixed when differentiating. Only the
         // jump rows vary, so the trace is n - tr(S), without subtracting n.
@@ -110,15 +114,16 @@ impl Problem<'_> {
         if !score.is_finite() || df <= 0. {
             return Err(LetoError::NumericalBreakdown("invalid GCV trace".into()));
         }
-        Ok((b, score))
+        self.matrix = lu.recycle();
+        Ok(score)
     }
     // Bounded Brent minimization on [0,n]. Accept a parabola only
     // inside the bracket and when smaller than half the preceding step.
-    fn select(&self) -> Result<f64> {
+    fn select(&mut self) -> Result<f64> {
         let (mut lo, mut hi) = (0_f64, self.y.len() as f64);
         let golden = (3. - 5_f64.sqrt()) / 2.;
         let mut x = golden * hi;
-        let mut fx = self.solve(x, true)?.1.powi(2);
+        let mut fx = self.solve(x, true)?.powi(2);
         let (mut w, mut v, mut fw, mut fv) = (x, x, fx, fx);
         let (mut step, mut span) = (0_f64, 0_f64);
         for _ in 0..128 {
@@ -149,7 +154,7 @@ impl Problem<'_> {
                 step = golden * span;
             }
             let u = x + step.abs().max(tol).copysign(step);
-            let fu = self.solve(u, true)?.1.powi(2);
+            let fu = self.solve(u, true)?.powi(2);
             if fu <= fx {
                 if u < x {
                     hi = x;
@@ -198,7 +203,14 @@ impl BSpline {
         let weight = weights.map_or(1., |w| w.iter().copied().fold(0., f64::max));
         let w = weights.map_or_else(|| vec![1.; n], |v| v.iter().map(|a| a / weight).collect());
         let h = x.windows(2).map(|p| (p[1] - p[0]) / span).collect();
-        let problem = Problem {
+        let mut problem = Problem {
+            matrix: Band::new(4 * n, 5)?,
+            tangent: if lambda.is_none() {
+                Some(Band::new(4 * n, 5)?)
+            } else {
+                None
+            },
+            state: vec![0.; 4 * n],
             h,
             w,
             y,
@@ -209,7 +221,8 @@ impl BSpline {
             Some(v) => v,
             None => problem.select()?,
         };
-        let (b, _) = problem.solve(penalty, false)?;
+        problem.solve(penalty, false)?;
+        let b = &problem.state;
         // Cubic blossom at three consecutive knots about each node. This
         // avoids differencing fitted values across nearly coincident nodes.
         let mut c = Vec::with_capacity(n + 2);
