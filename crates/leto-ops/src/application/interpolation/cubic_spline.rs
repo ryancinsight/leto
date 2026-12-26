@@ -8,9 +8,11 @@ use crate::application::linalg::banded::{eliminate, fold, Band};
 use eunomia::RealField;
 use leto::{LetoError, Result};
 
-// A reduction without early exits permits vectorization of the finite scan.
-fn finite<T: RealField>(a: &[T]) -> bool {
-    a.iter().fold(true, |ok, x| ok & x.is_finite())
+// Inspect the three polynomial coefficient buffers in one cache pass.
+fn finite_coefficients<T: RealField>(b: &[T], c: &[T], d: &[T]) -> bool {
+    b.iter().zip(c).zip(d).fold(true, |ok, ((b, c), d)| {
+        ok & b.is_finite() & c.is_finite() & d.is_finite()
+    })
 }
 
 /// One boundary equation. Periodicity must be selected at both ends.
@@ -69,7 +71,7 @@ impl<T: RealField> CubicSplineInterpolation<T> {
     ) -> Result<Self> {
         validate_nodes(&x_data, 2)?;
         let n = x_data.len();
-        if n != a.len() || !x_data[0].is_finite() || !x_data[n - 1].is_finite() || !finite(&a) {
+        if n != a.len() || !x_data[0].is_finite() || !x_data[n - 1].is_finite() {
             return Err(LetoError::InvalidInput(
                 "expected finite paired data".into(),
             ));
@@ -86,13 +88,20 @@ impl<T: RealField> CubicSplineInterpolation<T> {
         };
         // Independent divisions before the serial recurrence. Multiplying
         // the secant by three after division would change rounding.
+        let mut samples_finite = a[n - 1].is_finite();
         for j in 0..n - 1 {
             let width = x_data[j + 1] - x_data[j];
             let delta = a[j + 1] - a[j];
+            samples_finite &= a[j].is_finite();
             if NATURAL {
                 b[j] = delta / width;
             }
             c[j] = three * delta / width;
+        }
+        if !samples_finite {
+            return Err(LetoError::InvalidInput(
+                "expected finite paired data".into(),
+            ));
         }
         let mut lower = x_data[1] - x_data[0];
         let mut previous = c[0];
@@ -167,7 +176,7 @@ impl<T: RealField> CubicSplineInterpolation<T> {
                     c[i] = (slope(i) - b[i]) / h[i] - v;
                 }
                 c.truncate(n - 1);
-                if !finite(&b) || !finite(&c) || !finite(&d) {
+                if !finite_coefficients(&b, &c, &d) {
                     return Err(LetoError::NumericalBreakdown("nonfinite slope".into()));
                 }
                 return Ok(Self { x_data, a, b, c, d });
@@ -224,7 +233,7 @@ impl<T: RealField> CubicSplineInterpolation<T> {
             }) - width * (c[j + 1] + two * c[j]) / three;
             d[j] = (c[j + 1] - c[j]) / (three * width);
         }
-        if !finite(&b) || !finite(&c) || !finite(&d) {
+        if !finite_coefficients(&b, &c, &d) {
             return Err(LetoError::NumericalBreakdown(
                 "nonfinite spline coefficient".into(),
             ));

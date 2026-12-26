@@ -119,8 +119,10 @@ Query ratios were 0.960 and 0.994. These measurements identified the 512-node re
 The revised natural path stages the two differently rounded secants in
 the output buffers, generates the band entries as each row is eliminated,
 and reuses the normalized upper diagonal for the cubic coefficients.
-The checks for ordered nodes and finite data use reductions. Both inputs
-and the three coefficient buffers now account for all five allocations.
+The ordered-node check uses a reduction. Sample finiteness is accumulated
+while the two secants are formed, and the three completed coefficient
+buffers are inspected together in one cache pass. Both inputs and those
+three coefficient buffers now account for all five allocations.
 The allocator harness enforces exactly 20,464 bytes at 512 nodes and
 163,824 at 4,096, including the two input clones. It also enforces the
 zero-allocation evaluation and smoothing workspace limits.
