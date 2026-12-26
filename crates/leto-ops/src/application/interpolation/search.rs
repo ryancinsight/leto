@@ -46,7 +46,12 @@ pub(super) fn validate_nodes<T: RealField>(x_data: &[T], min_len: usize) -> Resu
             "Need at least {min_len} points for interpolation"
         )));
     }
-    if !x_data.windows(2).all(|w| w[0] < w[1]) {
+    // A branch-free reduction allows vectorization on long valid grids.
+    if !x_data
+        .windows(2)
+        .map(|w| w[0] < w[1])
+        .fold(true, std::ops::BitAnd::bitand)
+    {
         return Err(LetoError::InvalidInput(
             "x_data must be strictly increasing (no duplicate nodes)".into(),
         ));

@@ -62,7 +62,8 @@ fn main() -> leto::Result<()> {
         let x: Vec<_> = (0..n).map(|i| f64::from(i) / f64::from(n - 1)).collect();
         let y: Vec<_> = x.iter().map(|&v| (v * 10.).sin()).collect();
         let natural = || CubicSplineInterpolation::new(x.clone(), y.clone()).expect("natural");
-        measure("natural", 100, natural);
+        let (calls, bytes) = measure("natural", 100, natural);
+        assert_eq!((calls, bytes), (5, (5 * n as usize - 2) * size_of::<f64>()));
         let s = natural();
         assert_eq!(
             measure("natural value", 10000, || s

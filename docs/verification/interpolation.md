@@ -93,7 +93,7 @@ measured.
 
 | Operation | Size | Median | Allocations | Requested bytes |
 |---|---:|---:|---:|---:|
-| Natural construction | 4096 | 64.0 µs | 6 | 196584 |
+| Natural construction (initial) | 4096 | 64.0 µs | 6 | 196584 |
 | Quintic construction | 4096 | 1.23 ms | 5 | 622688 |
 | Weighted cubic QR | 4096 samples | 920 µs | 4 | 49408 |
 | Fixed smoothing | 4096 | 2.53 ms | 7 | 2490424 |
@@ -112,6 +112,23 @@ on [0,1]. All 10001 equally spaced queries at each of 512 and 4096
 nodes agreed bit for bit. Five runs rotated operation order over 21
 samples of 120 builds and 60000 queries each. Median paired construction
 time ratios (candidate/base) were 1.045 at 512 and 0.733 at 4096.
-Query ratios were 0.960 and 0.994. The small construction slowdown
-remains visible here. Recheck on the target machine before budgeting
-latency.
+Query ratios were 0.960 and 0.994. These measurements identified the 512-node regression.
+
+## Construction revision
+
+The revised natural path stages the two differently rounded secants in
+the output buffers, generates the band entries as each row is eliminated,
+and reuses the normalized upper diagonal for the cubic coefficients.
+The checks for ordered nodes and finite data use reductions. Both inputs
+and the three coefficient buffers now account for all five allocations.
+The allocator harness enforces exactly 20,464 bytes at 512 nodes and
+163,824 at 4,096, including the two input clones. It also enforces the
+zero-allocation evaluation and smoothing workspace limits.
+
+The hosted interpolation job compiles the original natural implementation
+from 8e226500 alongside the candidate. It checks 10,001 query bit patterns
+per size before timing 51 paired blocks. Each block alternates the outer
+implementation around a double-length inner measurement to balance drift.
+A paired ratio below one indicates faster construction. The job prints
+the median and quartiles for review, since host scheduling affects wall
+time. The reference replay and allocation assertions are hard failures.

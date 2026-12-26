@@ -4,9 +4,14 @@ use super::{
     search::{check_bounds, validate_nodes},
     Interpolation1D,
 };
-use crate::application::linalg::banded::{fold, forward, Band};
+use crate::application::linalg::banded::{eliminate, fold, Band};
 use eunomia::RealField;
 use leto::{LetoError, Result};
+
+// A reduction without early exits permits vectorization of the finite scan.
+fn finite<T: RealField>(a: &[T]) -> bool {
+    a.iter().fold(true, |ok, x| ok & x.is_finite())
+}
 
 /// One boundary equation. Periodicity must be selected at both ends.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -64,140 +69,162 @@ impl<T: RealField> CubicSplineInterpolation<T> {
     ) -> Result<Self> {
         validate_nodes(&x_data, 2)?;
         let n = x_data.len();
-        if n != a.len()
-            || !x_data[0].is_finite()
-            || !x_data[n - 1].is_finite()
-            || !a.iter().all(|x| x.is_finite())
-        {
+        if n != a.len() || !x_data[0].is_finite() || !x_data[n - 1].is_finite() || !finite(&a) {
             return Err(LetoError::InvalidInput(
                 "expected finite paired data".into(),
             ));
         }
-        let h: Vec<_> = x_data.windows(2).map(|v| v[1] - v[0]).collect();
         let two = T::from_f64(2.);
         let three = T::from_f64(3.);
         let mut c = vec![T::ZERO; n];
-        let mut previous = three * (a[1] - a[0]) / h[0];
-        for i in 1..n - 1 {
-            let current = three * (a[i + 1] - a[i]) / h[i];
-            c[i] = current - previous;
-            previous = current;
-        }
         let mut b = vec![T::ZERO; n - 1];
         let mut d = vec![T::ZERO; n - 1];
-
-        if NATURAL {
-            if n > 2 {
-                for i in 1..n - 1 {
-                    b[i - 1] = two * (x_data[i + 1] - x_data[i - 1]);
-                }
-                let off = &h[1..n - 2];
-                // Each diagonal is twice the sum of the two interval widths.
-                forward::<T, true>(off, &b[..n - 2], off, &mut c[1..n - 1], &mut d)?;
-            }
-        } else if left == CubicEnd::Periodic || right == CubicEnd::Periodic {
-            let m = n - 1;
-            if left != right || (a[0] - a[m]).abs() > T::from_f64(1e-15) * (T::ONE + a[m].abs()) {
-                return Err(LetoError::InvalidInput("periodic ends must match".into()));
-            }
-            let mut mat = Band::new(m, 2)?;
-            for i in 0..m {
-                let prev = (i + m - 1) % m;
-                let r = fold(i, m);
-                mat.add(r, fold(prev, m), h[prev])?;
-                mat.add(r, r, two * (h[prev] + h[i]))?;
-                mat.add(r, fold((i + 1) % m, m), h[i])?;
-                b[r] = if i == 0 {
-                    three * ((a[1] - a[0]) / h[0] - (a[m] - a[prev]) / h[prev])
-                } else {
-                    c[i]
-                };
-            }
-            mat.factor()?.solve(&mut b)?;
-            for i in 0..n {
-                c[i] = b[fold(i % m, m)];
-            }
-        } else if n == 3 && left == CubicEnd::NotAKnot && right == left {
-            c.fill(((a[2] - a[1]) / h[1] - (a[1] - a[0]) / h[0]) / (h[0] + h[1]));
-        } else if n >= 4 && left == CubicEnd::NotAKnot && right == left {
-            // Eliminate the third derivative constraints in slope form.
-            // Curvature differences amplify roundoff at a short penultimate interval.
-            let slope = |i: usize| (a[i + 1] - a[i]) / h[i];
-            let mut mat = Band::new(n, 1)?;
-            for i in 1..n - 1 {
-                mat.add(i, i - 1, h[i])?;
-                mat.add(i, i, two * (h[i - 1] + h[i]))?;
-                mat.add(i, i + 1, h[i - 1])?;
-                c[i] = three * (h[i] * slope(i - 1) + h[i - 1] * slope(i));
-            }
-            for (i, j, p, q) in [(0, 1, 0, 1), (n - 1, n - 2, n - 2, n - 3)] {
-                let span = h[p] + h[q];
-                mat.add(i, i, h[q])?;
-                mat.add(i, j, span)?;
-                c[i] = ((h[p] + two * span) * h[q] * slope(p) + h[p] * h[p] * slope(q)) / span;
-            }
-            mat.factor()?.solve(&mut c)?;
-            for i in 0..n - 1 {
-                b[i] = c[i];
-                let v = (c[i] + c[i + 1] - two * slope(i)) / h[i];
-                d[i] = v / h[i];
-                c[i] = (slope(i) - b[i]) / h[i] - v;
-            }
-            c.truncate(n - 1);
-            if !(0..n - 1).all(|i| b[i].is_finite() && c[i].is_finite() && d[i].is_finite()) {
-                return Err(LetoError::NumericalBreakdown("nonfinite slope".into()));
-            }
-            return Ok(Self { x_data, a, b, c, d });
+        let h: Vec<_> = if NATURAL {
+            vec![]
         } else {
-            let mut mat = Band::new(n, 2)?;
-            for i in 1..n - 1 {
-                mat.add(i, i - 1, h[i - 1])?;
-                mat.add(i, i, two * (h[i - 1] + h[i]))?;
-                mat.add(i, i + 1, h[i])?;
+            x_data.windows(2).map(|w| w[1] - w[0]).collect()
+        };
+        // Independent divisions before the serial recurrence. Multiplying
+        // the secant by three after division would change rounding.
+        for j in 0..n - 1 {
+            let width = x_data[j + 1] - x_data[j];
+            let delta = a[j + 1] - a[j];
+            if NATURAL {
+                b[j] = delta / width;
             }
-            for (i, j, side) in [(0, 1, left), (n - 1, n - 2, right)] {
-                let step = x_data[j] - x_data[i];
-                let slope = (a[j] - a[i]) / step;
-                match side {
-                    CubicEnd::NotAKnot if n >= 3 => {
-                        let k = if i == 0 { 2 } else { n - 3 };
-                        let next = x_data[k] - x_data[j];
-                        mat.add(i, i, next)?;
-                        mat.add(i, j, -(step + next))?;
-                        mat.add(i, k, step)?;
-                    }
-                    CubicEnd::Natural | CubicEnd::Second(_) => {
-                        mat.add(i, i, T::ONE)?;
-                        if let CubicEnd::Second(v) = side {
-                            c[i] = v / two;
+            c[j] = three * delta / width;
+        }
+        let mut lower = x_data[1] - x_data[0];
+        let mut previous = c[0];
+        c[0] = T::ZERO;
+        // Stream the natural system into its final buffers. Each diagonal
+        // is twice the sum of its widths. Preserve the original arithmetic
+        // for both the diagonal and the scaled divided differences.
+        let mut reduced = (T::ZERO, T::ZERO);
+        for i in 1..n - 1 {
+            let upper = x_data[i + 1] - x_data[i];
+            let current = c[i];
+            let rhs = current - previous;
+            if NATURAL {
+                let diag = two * (x_data[i + 1] - x_data[i - 1]);
+                reduced = eliminate::<T, true>(lower, diag, upper, rhs, reduced, i)?;
+                d[i] = reduced.0;
+                c[i] = reduced.1;
+            } else {
+                c[i] = rhs;
+            }
+            lower = upper;
+            previous = current;
+        }
+        if !NATURAL {
+            if left == CubicEnd::Periodic || right == CubicEnd::Periodic {
+                let m = n - 1;
+                if left != right || (a[0] - a[m]).abs() > T::from_f64(1e-15) * (T::ONE + a[m].abs())
+                {
+                    return Err(LetoError::InvalidInput("periodic ends must match".into()));
+                }
+                let mut mat = Band::new(m, 2)?;
+                for i in 0..m {
+                    let prev = (i + m - 1) % m;
+                    let r = fold(i, m);
+                    mat.add(r, fold(prev, m), h[prev])?;
+                    mat.add(r, r, two * (h[prev] + h[i]))?;
+                    mat.add(r, fold((i + 1) % m, m), h[i])?;
+                    b[r] = if i == 0 {
+                        three * ((a[1] - a[0]) / h[0] - (a[m] - a[prev]) / h[prev])
+                    } else {
+                        c[i]
+                    };
+                }
+                mat.factor()?.solve(&mut b)?;
+                for i in 0..n {
+                    c[i] = b[fold(i % m, m)];
+                }
+            } else if n == 3 && left == CubicEnd::NotAKnot && right == left {
+                c.fill(((a[2] - a[1]) / h[1] - (a[1] - a[0]) / h[0]) / (h[0] + h[1]));
+            } else if n >= 4 && left == CubicEnd::NotAKnot && right == left {
+                // Eliminate the third derivative constraints in slope form.
+                // Curvature differences amplify roundoff at a short penultimate interval.
+                let slope = |i: usize| (a[i + 1] - a[i]) / h[i];
+                let mut mat = Band::new(n, 1)?;
+                for i in 1..n - 1 {
+                    mat.add(i, i - 1, h[i])?;
+                    mat.add(i, i, two * (h[i - 1] + h[i]))?;
+                    mat.add(i, i + 1, h[i - 1])?;
+                    c[i] = three * (h[i] * slope(i - 1) + h[i - 1] * slope(i));
+                }
+                for (i, j, p, q) in [(0, 1, 0, 1), (n - 1, n - 2, n - 2, n - 3)] {
+                    let span = h[p] + h[q];
+                    mat.add(i, i, h[q])?;
+                    mat.add(i, j, span)?;
+                    c[i] = ((h[p] + two * span) * h[q] * slope(p) + h[p] * h[p] * slope(q)) / span;
+                }
+                mat.factor()?.solve(&mut c)?;
+                for i in 0..n - 1 {
+                    b[i] = c[i];
+                    let v = (c[i] + c[i + 1] - two * slope(i)) / h[i];
+                    d[i] = v / h[i];
+                    c[i] = (slope(i) - b[i]) / h[i] - v;
+                }
+                c.truncate(n - 1);
+                if !finite(&b) || !finite(&c) || !finite(&d) {
+                    return Err(LetoError::NumericalBreakdown("nonfinite slope".into()));
+                }
+                return Ok(Self { x_data, a, b, c, d });
+            } else {
+                let mut mat = Band::new(n, 2)?;
+                for i in 1..n - 1 {
+                    mat.add(i, i - 1, h[i - 1])?;
+                    mat.add(i, i, two * (h[i - 1] + h[i]))?;
+                    mat.add(i, i + 1, h[i])?;
+                }
+                for (i, j, side) in [(0, 1, left), (n - 1, n - 2, right)] {
+                    let step = x_data[j] - x_data[i];
+                    let slope = (a[j] - a[i]) / step;
+                    match side {
+                        CubicEnd::NotAKnot if n >= 3 => {
+                            let k = if i == 0 { 2 } else { n - 3 };
+                            let next = x_data[k] - x_data[j];
+                            mat.add(i, i, next)?;
+                            mat.add(i, j, -(step + next))?;
+                            mat.add(i, k, step)?;
+                        }
+                        CubicEnd::Natural | CubicEnd::Second(_) => {
+                            mat.add(i, i, T::ONE)?;
+                            if let CubicEnd::Second(v) = side {
+                                c[i] = v / two;
+                            }
+                        }
+                        _ => {
+                            let v = match side {
+                                CubicEnd::First(v) => v,
+                                CubicEnd::Clamped => T::ZERO,
+                                _ => slope,
+                            };
+                            mat.add(i, i, two * step)?;
+                            mat.add(i, j, step)?;
+                            c[i] = three * (slope - v);
                         }
                     }
-                    _ => {
-                        let v = match side {
-                            CubicEnd::First(v) => v,
-                            CubicEnd::Clamped => T::ZERO,
-                            _ => slope,
-                        };
-                        mat.add(i, i, two * step)?;
-                        mat.add(i, j, step)?;
-                        c[i] = three * (slope - v);
-                    }
                 }
+                mat.factor()?.solve(&mut c)?;
             }
-            mat.factor()?.solve(&mut c)?;
         }
-        // Consume normalized superdiagonal entries before reusing their
-        // slots for cubic coefficients. This fuses back substitution with
-        // the coefficient pass on the natural path.
+        let mut next = T::ZERO;
         for j in (0..n - 1).rev() {
-            if NATURAL && j > 0 && j < n - 2 {
-                let next = c[j + 1];
-                c[j] -= d[j - 1] * next;
+            if NATURAL {
+                next = c[j] - d[j] * next;
+                c[j] = next;
             }
-            b[j] = (a[j + 1] - a[j]) / h[j] - h[j] * (c[j + 1] + two * c[j]) / three;
-            d[j] = (c[j + 1] - c[j]) / (three * h[j]);
+            let width = x_data[j + 1] - x_data[j];
+            b[j] = (if NATURAL {
+                b[j]
+            } else {
+                (a[j + 1] - a[j]) / width
+            }) - width * (c[j + 1] + two * c[j]) / three;
+            d[j] = (c[j + 1] - c[j]) / (three * width);
         }
-        if !(0..n - 1).all(|i| b[i].is_finite() && c[i].is_finite() && d[i].is_finite()) {
+        if !finite(&b) || !finite(&c) || !finite(&d) {
             return Err(LetoError::NumericalBreakdown(
                 "nonfinite spline coefficient".into(),
             ));

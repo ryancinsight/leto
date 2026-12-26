@@ -13,7 +13,7 @@ pub fn tridiagonal_solve<T: RealField>(
     rhs: &mut [T],
     work: &mut [T],
 ) -> Result<()> {
-    forward::<T, false>(lower, diagonal, upper, rhs, work)?;
+    forward(lower, diagonal, upper, rhs, work)?;
     let mut z = rhs[rhs.len() - 1];
     for i in (0..rhs.len() - 1).rev() {
         z = rhs[i] - work[i] * z;
@@ -22,11 +22,32 @@ pub fn tridiagonal_solve<T: RealField>(
     finite_solution(rhs)
 }
 
-// Callers that have proven strict diagonal dominance with a factor of
-// two may omit the relative cancellation test. They check the finite
-// result while assembling their output. Keep the same recurrence.
+/// One Thomas row. The natural spline has strict diagonal dominance
+/// and generates its bands and right hand side in the same pass.
 #[inline]
-pub(crate) fn forward<T: RealField, const DOMINANT: bool>(
+pub(crate) fn eliminate<T: RealField, const DOMINANT: bool>(
+    lower: T,
+    diag: T,
+    upper: T,
+    rhs: T,
+    prev: (T, T),
+    row: usize,
+) -> Result<(T, T)> {
+    let correction = lower * prev.0;
+    let p = diag - correction;
+    let eps = T::from_f64(4.) * T::EPSILON;
+    if p == T::ZERO
+        || !p.is_finite()
+        || (!DOMINANT && p.abs() <= eps * diag.abs() + eps * correction.abs())
+    {
+        return Err(LetoError::NumericalBreakdown(format!(
+            "tridiagonal pivot at row {row}"
+        )));
+    }
+    Ok((upper / p, (rhs - lower * prev.1) / p))
+}
+
+fn forward<T: RealField>(
     lower: &[T],
     diagonal: &[T],
     upper: &[T],
@@ -39,28 +60,13 @@ pub(crate) fn forward<T: RealField, const DOMINANT: bool>(
             "tridiagonal band or workspace length".into(),
         ));
     }
-    let mut mu = T::ZERO;
-    let mut z = T::ZERO;
+    let mut prev = (T::ZERO, T::ZERO);
     for i in 0..n {
-        let lower_i = if i == 0 { T::ZERO } else { lower[i - 1] };
-        let correction = lower_i * mu;
-        let b = rhs[i] - lower_i * z;
-        let p = diagonal[i] - correction;
-        let eps = T::from_f64(4.) * T::EPSILON;
-        if p == T::ZERO
-            || !p.is_finite()
-            || (!DOMINANT && p.abs() <= eps * diagonal[i].abs() + eps * correction.abs())
-        {
-            return Err(LetoError::NumericalBreakdown(format!(
-                "tridiagonal pivot at row {i}"
-            )));
-        }
-        if i + 1 < n {
-            mu = upper[i] / p;
-            work[i] = mu;
-        }
-        z = b / p;
-        rhs[i] = z;
+        let l = if i == 0 { T::ZERO } else { lower[i - 1] };
+        let u = upper.get(i).copied().unwrap_or(T::ZERO);
+        prev = eliminate::<T, false>(l, diagonal[i], u, rhs[i], prev, i)?;
+        work[i] = prev.0;
+        rhs[i] = prev.1;
     }
     Ok(())
 }
