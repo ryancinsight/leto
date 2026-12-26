@@ -3,10 +3,30 @@ use eunomia::RealField;
 use leto::{LetoError, Result};
 
 /// Solve a diagonally dominant tridiagonal system without pivoting.
-/// Compact lower and upper have length n-1. Row i uses lower[i-1] and
-/// upper[i]. RHS is overwritten, including on breakdown. Work needs n slots.
+/// Compact lower and upper have length n-1. Row i uses `lower[i-1]` and
+/// `upper[i]`. RHS is overwritten, including on breakdown. Work needs n slots.
 /// Relative cancellation checks are independent of the caller's physical units.
 pub fn tridiagonal_solve<T: RealField>(
+    lower: &[T],
+    diagonal: &[T],
+    upper: &[T],
+    rhs: &mut [T],
+    work: &mut [T],
+) -> Result<()> {
+    forward::<T, false>(lower, diagonal, upper, rhs, work)?;
+    let mut z = rhs[rhs.len() - 1];
+    for i in (0..rhs.len() - 1).rev() {
+        z = rhs[i] - work[i] * z;
+        rhs[i] = z;
+    }
+    finite_solution(rhs)
+}
+
+// Callers that have proven strict diagonal dominance with a factor of
+// two may omit the relative cancellation test. They check the finite
+// result while assembling their output. Keep the same recurrence.
+#[inline]
+pub(crate) fn forward<T: RealField, const DOMINANT: bool>(
     lower: &[T],
     diagonal: &[T],
     upper: &[T],
@@ -19,29 +39,30 @@ pub fn tridiagonal_solve<T: RealField>(
             "tridiagonal band or workspace length".into(),
         ));
     }
+    let mut mu = T::ZERO;
+    let mut z = T::ZERO;
     for i in 0..n {
-        let (correction, b) = if i == 0 {
-            (T::ZERO, rhs[i])
-        } else {
-            (
-                lower[i - 1] * work[i - 1],
-                rhs[i] - lower[i - 1] * rhs[i - 1],
-            )
-        };
+        let lower_i = if i == 0 { T::ZERO } else { lower[i - 1] };
+        let correction = lower_i * mu;
+        let b = rhs[i] - lower_i * z;
         let p = diagonal[i] - correction;
         let eps = T::from_f64(4.) * T::EPSILON;
-        if !p.is_finite() || p.abs() <= eps * diagonal[i].abs() + eps * correction.abs() {
+        if p == T::ZERO
+            || !p.is_finite()
+            || (!DOMINANT && p.abs() <= eps * diagonal[i].abs() + eps * correction.abs())
+        {
             return Err(LetoError::NumericalBreakdown(format!(
                 "tridiagonal pivot at row {i}"
             )));
         }
-        work[i] = if i + 1 < n { upper[i] / p } else { T::ZERO };
-        rhs[i] = b / p;
+        if i + 1 < n {
+            mu = upper[i] / p;
+            work[i] = mu;
+        }
+        z = b / p;
+        rhs[i] = z;
     }
-    for i in (0..n - 1).rev() {
-        rhs[i] -= work[i] * rhs[i + 1];
-    }
-    finite_solution(rhs)
+    Ok(())
 }
 
 fn finite_solution<T: RealField>(v: &[T]) -> Result<()> {

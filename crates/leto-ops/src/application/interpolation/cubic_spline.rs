@@ -4,7 +4,7 @@ use super::{
     search::{check_bounds, validate_nodes},
     Interpolation1D,
 };
-use crate::application::linalg::banded::{fold, tridiagonal_solve, Band};
+use crate::application::linalg::banded::{fold, forward, Band};
 use eunomia::RealField;
 use leto::{LetoError, Result};
 
@@ -41,7 +41,7 @@ impl<T: RealField> CubicSplineInterpolation<T> {
         if x_data.len() < 3 {
             return Err(LetoError::InvalidInput("need at least three nodes".into()));
         }
-        Self::with_ends(x_data, y_data, CubicEnd::Natural, CubicEnd::Natural)
+        Self::construct::<true>(x_data, y_data, CubicEnd::Natural, CubicEnd::Natural)
     }
     /// Construct with explicit end conditions, including two-point data.
     /// Two not-a-knot ends give a line at n=2 and a parabola at n=3.
@@ -51,9 +51,24 @@ impl<T: RealField> CubicSplineInterpolation<T> {
         left: CubicEnd<T>,
         right: CubicEnd<T>,
     ) -> Result<Self> {
+        if left == CubicEnd::Natural && right == CubicEnd::Natural {
+            return Self::construct::<true>(x_data, a, left, right);
+        }
+        Self::construct::<false>(x_data, a, left, right)
+    }
+    fn construct<const NATURAL: bool>(
+        x_data: Vec<T>,
+        a: Vec<T>,
+        left: CubicEnd<T>,
+        right: CubicEnd<T>,
+    ) -> Result<Self> {
         validate_nodes(&x_data, 2)?;
         let n = x_data.len();
-        if n != a.len() || !a.iter().chain(&x_data).all(|x| x.is_finite()) {
+        if n != a.len()
+            || !x_data[0].is_finite()
+            || !x_data[n - 1].is_finite()
+            || !a.iter().all(|x| x.is_finite())
+        {
             return Err(LetoError::InvalidInput(
                 "expected finite paired data".into(),
             ));
@@ -62,18 +77,23 @@ impl<T: RealField> CubicSplineInterpolation<T> {
         let two = T::from_f64(2.);
         let three = T::from_f64(3.);
         let mut c = vec![T::ZERO; n];
+        let mut previous = three * (a[1] - a[0]) / h[0];
         for i in 1..n - 1 {
-            c[i] = three * (a[i + 1] - a[i]) / h[i] - three * (a[i] - a[i - 1]) / h[i - 1];
+            let current = three * (a[i + 1] - a[i]) / h[i];
+            c[i] = current - previous;
+            previous = current;
         }
         let mut b = vec![T::ZERO; n - 1];
         let mut d = vec![T::ZERO; n - 1];
-        if left == CubicEnd::Natural && right == CubicEnd::Natural {
+
+        if NATURAL {
             if n > 2 {
                 for i in 1..n - 1 {
                     b[i - 1] = two * (x_data[i + 1] - x_data[i - 1]);
                 }
                 let off = &h[1..n - 2];
-                tridiagonal_solve(off, &b[..n - 2], off, &mut c[1..n - 1], &mut d)?;
+                // Each diagonal is twice the sum of the two interval widths.
+                forward::<T, true>(off, &b[..n - 2], off, &mut c[1..n - 1], &mut d)?;
             }
         } else if left == CubicEnd::Periodic || right == CubicEnd::Periodic {
             let m = n - 1;
@@ -124,7 +144,7 @@ impl<T: RealField> CubicSplineInterpolation<T> {
                 c[i] = (slope(i) - b[i]) / h[i] - v;
             }
             c.truncate(n - 1);
-            if !b.iter().chain(&c).chain(&d).all(|v| v.is_finite()) {
+            if !(0..n - 1).all(|i| b[i].is_finite() && c[i].is_finite() && d[i].is_finite()) {
                 return Err(LetoError::NumericalBreakdown("nonfinite slope".into()));
             }
             return Ok(Self { x_data, a, b, c, d });
@@ -166,11 +186,18 @@ impl<T: RealField> CubicSplineInterpolation<T> {
             }
             mat.factor()?.solve(&mut c)?;
         }
-        for j in 0..n - 1 {
+        // Consume normalized superdiagonal entries before reusing their
+        // slots for cubic coefficients. This fuses back substitution with
+        // the coefficient pass on the natural path.
+        for j in (0..n - 1).rev() {
+            if NATURAL && j > 0 && j < n - 2 {
+                let next = c[j + 1];
+                c[j] -= d[j - 1] * next;
+            }
             b[j] = (a[j + 1] - a[j]) / h[j] - h[j] * (c[j + 1] + two * c[j]) / three;
             d[j] = (c[j + 1] - c[j]) / (three * h[j]);
         }
-        if !b.iter().chain(&c).chain(&d).all(|v| v.is_finite()) {
+        if !(0..n - 1).all(|i| b[i].is_finite() && c[i].is_finite() && d[i].is_finite()) {
             return Err(LetoError::NumericalBreakdown(
                 "nonfinite spline coefficient".into(),
             ));
