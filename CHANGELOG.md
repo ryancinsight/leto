@@ -1,5 +1,19 @@
 # Changelog
 
+## [leto-ops 0.59.0] - Unreleased
+
+### Added
+
+- [minor] Add cubic boundary conditions and analytic calculus, B-spline
+  interpolation, weighted QR fitting, smoothing with generalized cross-validation,
+  and rectilinear interpolation with tensor partial derivatives (#612–616).
+- [minor] Expose a real tridiagonal solve with caller-provided workspace (#529).
+
+### Changed
+
+- [patch] Reuse output buffers during natural cubic construction. The existing
+  constructor retains natural boundaries and its three-node minimum.
+
 ## [leto-ops 0.58.0] - Unreleased
 
 ### Added
