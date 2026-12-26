@@ -22,6 +22,8 @@
 //! assert!((y - 0.5_f64).abs() < 1e-12);
 //! ```
 
+mod bspline;
+pub use bspline::{BSpline, SplineBoundary};
 pub mod cubic_spline;
 pub mod lagrange;
 pub mod linear;

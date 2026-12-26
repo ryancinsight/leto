@@ -61,3 +61,33 @@ fn natural_legacy_bits_and_scipy_ends() -> Result<()> {
     }
     Ok(())
 }
+
+use leto_ops::application::interpolation::{BSpline, SplineBoundary};
+#[test]
+fn quintic_collocation_and_calculus() -> Result<()> {
+    let x: [f64; 7] = [0., 0.2, 0.4, 0.55, 0.67, 0.9, 1.];
+    let y = x.map(|t| t.powi(5));
+    for bc in [
+        SplineBoundary::NotAKnot,
+        SplineBoundary::Ends(&[(1, 0.), (2, 0.)], &[(1, 5.), (2, 20.)]),
+    ] {
+        let s = BSpline::fit(&x, &y, 5, None, bc)?;
+        for (&t, &v) in x.iter().zip(&y) {
+            assert!((s.interpolate(t)? - v).abs() < 2e-15);
+        }
+        assert!((s.derivative(0.5, 2)? - 2.5).abs() < 1e-12);
+        assert!((s.integrate(0., 1.)? - 1. / 6.).abs() < 1e-14);
+        assert_eq!(s.derivative(0.5, 6)?, 0.);
+    }
+    let p = BSpline::fit(
+        &x,
+        &[0., 1., 2., -1., 1., 2., 0.],
+        5,
+        None,
+        SplineBoundary::Periodic,
+    )?;
+    for d in 0..5 {
+        assert!((p.derivative(0., d)? - p.derivative(1., d)?).abs() < 1e-9);
+    }
+    Ok(())
+}
