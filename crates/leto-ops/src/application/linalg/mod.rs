@@ -5,6 +5,8 @@
 //! path exists. Kernels are generic over `RealScalar` and run in native
 //! precision per the `Scalar` contract.
 
+/// Direct solvers for systems with narrow bands.
+pub mod banded;
 /// Golub–Kahan bidiagonalization via two-sided Householder reflectors.
 pub mod bidiagonal;
 /// Symmetric-indefinite Bunch–Kaufman `P A Pᵀ = L D Lᵀ` factorization.

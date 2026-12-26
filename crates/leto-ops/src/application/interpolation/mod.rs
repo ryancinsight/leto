@@ -29,7 +29,7 @@ mod search;
 /// 2-D and 3-D spatial interpolation (bilinear, trilinear).
 pub mod spatial;
 
-pub use cubic_spline::CubicSplineInterpolation;
+pub use cubic_spline::{CubicEnd, CubicSplineInterpolation};
 pub use lagrange::LagrangeInterpolation;
 pub use linear::LinearInterpolation;
 pub use spatial::{bilinear, bilinear_index_space, trilinear, trilinear_index_space};
