@@ -23,6 +23,7 @@
 //! ```
 
 mod bspline;
+mod least_squares;
 pub use bspline::{BSpline, SplineBoundary};
 pub mod cubic_spline;
 pub mod lagrange;

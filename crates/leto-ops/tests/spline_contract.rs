@@ -91,3 +91,14 @@ fn quintic_collocation_and_calculus() -> Result<()> {
     }
     Ok(())
 }
+#[test]
+fn repeated_weighted_samples_and_missing_support() -> Result<()> {
+    let t = [0., 0., 1., 1.];
+    let s = BSpline::least_squares(&[0., 0., 1.], &[0., 5., 3.], &t, 1, Some(&[1., 2., 1.]))?;
+    assert!((s.interpolate(0.)? - 4.).abs() < 1e-14);
+    assert!(BSpline::least_squares(&[0., 0., 0.], &[0., 5., 3.], &t, 1, None).is_err());
+    assert!(
+        BSpline::least_squares(&[0., 0., 1.], &[0., 5., 3.], &t, 1, Some(&[1., 1., 0.])).is_err()
+    );
+    Ok(())
+}
