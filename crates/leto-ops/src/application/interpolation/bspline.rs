@@ -45,10 +45,21 @@ pub(super) fn dimension(t: &[f64], k: usize) -> Result<usize> {
 /// zero rather than dividing by zero.
 pub(super) fn basis(t: &[f64], k: usize, x: f64, nu: usize, w: &mut [f64]) -> usize {
     let n = t.len() - k - 1;
-    let span = t
+    let mut span = t
         .partition_point(|&v| v <= x)
         .saturating_sub(1)
         .clamp(k, n - 1);
+    // A degree-zero interpolant stores a point value at the final knot.
+    // Its primitive inherits the extra knot, but must approach the endpoint
+    // along the last nonempty span. The same applies to exterior repeats
+    // when continuing a polynomial outside the base interval.
+    if k > 0 && t[span] == t[span + 1] {
+        span = if x < t[k] {
+            t.partition_point(|&v| v <= t[k]) - 1
+        } else {
+            t.partition_point(|&v| v < t[n]) - 1
+        };
+    }
     w[..=k].fill(0.);
     if nu > k {
         return span - k;

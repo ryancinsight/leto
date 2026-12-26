@@ -86,12 +86,14 @@ fn main() -> leto::Result<()> {
             .chain([1.; 4])
             .collect();
         let weights: Vec<_> = y.iter().map(|v| v.abs() + 1.).collect();
-        measure("weighted QR", 10, || {
+        let (calls, bytes) = measure("weighted QR", 10, || {
             BSpline::least_squares(&x, &y, &t, 3, Some(&weights)).expect("QR")
         });
-        measure("fixed smoothing", 2, || {
+        assert!(calls <= 4 && bytes <= 16 * n as usize);
+        let (calls, bytes) = measure("fixed smoothing", 2, || {
             BSpline::smoothing(&x, &y, None, Some(0.001)).expect("smooth")
         });
+        assert!(calls <= 7 && bytes <= 640 * n as usize);
         if n == 512 {
             let (calls, bytes) = measure("GCV", 1, || {
                 BSpline::smoothing(&x, &y, None, None).expect("GCV")
@@ -111,7 +113,9 @@ fn main() -> leto::Result<()> {
         )
         .expect("tensor")
     };
-    measure("24^3 quintic grid", 4, build);
+    let (calls, bytes) = measure("24^3 quintic grid", 4, build);
+    // Includes a clone of the input. Auxiliary storage must fit in 16 KiB.
+    assert!(calls <= 21 && bytes <= values.len() * size_of::<f64>() + 16 * 1024);
     let grid = build();
     let mut work = GridWorkspace::default();
     let mut out = [0.];

@@ -175,3 +175,22 @@ fn repeated_knots_use_right_hand_basis() -> Result<()> {
     assert!((s.derivative(0.4, 1)? - 2. / 0.6).abs() < 1e-14);
     Ok(())
 }
+
+#[test]
+fn step_integral_uses_last_nonempty_span() -> Result<()> {
+    let s = BSpline::fit(
+        &[0., 1., 2.],
+        &[1., 2., 37.],
+        0,
+        None,
+        SplineBoundary::NotAKnot,
+    )?;
+    // The last observation is a point value, contributing zero area.
+    assert_eq!(s.interpolate(2.)?, 37.);
+    assert_eq!(s.integrate(0., 2.)?, 3.);
+    assert_eq!(s.integrate(2., 0.5)?, -2.5);
+    let primitive = s.antiderivative()?;
+    assert_eq!(primitive.derivative(2., 1)?, 2.);
+    assert_eq!(primitive.extrapolate(2.5, 0)?, 4.);
+    Ok(())
+}

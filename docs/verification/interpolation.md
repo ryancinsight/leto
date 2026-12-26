@@ -132,3 +132,15 @@ implementation around a double-length inner measurement to balance drift.
 A paired ratio below one indicates faster construction. The job prints
 the median and quartiles for review, since host scheduling affects wall
 time. The reference replay and allocation assertions are hard failures.
+
+For these workloads the allocation checks also bound weighted QR at
+four requests and 16 bytes per sample, fixed smoothing at seven requests
+and 640 bytes per sample, and a 24³ quintic grid at 21 requests and
+16 KiB beyond the input value copy. These are cumulative requests for
+the indicated shapes and knot densities.
+
+A separate exact-area regression covers a degree-zero endpoint outside
+the recorded interpolation cases. For nodes [0, 1, 2] and values
+[1, 2, 37], the final point has zero width. The integral is 3. A positive
+degree primitive must use the last nonempty interval for its limiting
+value even though the original step function returns 37 at the endpoint.
