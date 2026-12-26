@@ -198,3 +198,33 @@ mod tests {
         Ok(())
     }
 }
+
+impl BandLu<f64> {
+    /// Directional derivative of log |det A|, i.e. trace(A^-1 D).
+    /// Differentiate elimination in pivot order, reusing the stored factors.
+    /// Only the active band of the tangent D is needed.
+    pub(crate) fn log_det_derivative(&self, mut tangent: Band<f64>) -> f64 {
+        let a = &self.0;
+        let mut trace = 0.;
+        for i in 0..a.n {
+            let right = (i + 1 + 2 * a.w).min(a.n);
+            for j in i..right {
+                let u = a.index(i, j);
+                let v = a.index(a.swaps[i], j);
+                tangent.data.swap(u, v);
+            }
+            let d = tangent.at(i, i);
+            let p = a.at(i, i);
+            trace += d / p;
+            for r in i + 1..(i + 1 + a.w).min(a.n) {
+                let f = a.at(r, i);
+                let df = (tangent.at(r, i) - f * d) / p;
+                for j in i + 1..right {
+                    let update = df * a.at(i, j) + f * tangent.at(i, j);
+                    tangent.data[a.index(r, j)] -= update;
+                }
+            }
+        }
+        trace
+    }
+}

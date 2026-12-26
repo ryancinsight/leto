@@ -102,3 +102,33 @@ fn repeated_weighted_samples_and_missing_support() -> Result<()> {
     );
     Ok(())
 }
+
+#[test]
+fn smoothing_weight_convention_and_limits() -> Result<()> {
+    let x: Vec<_> = (0..8).map(|i| 2. * f64::from(i) / 7. - 1.).collect();
+    let y = [1., 3., 0., 1., -1., 2., 1., 2.];
+    let w = [1., 2., 3., 4., 5., 6., 7., 8.];
+    let (s, _) = BSpline::smoothing(&x, &y, Some(&w), Some(0.004))?;
+    let expected = [
+        1.6183849768852363,
+        1.9829245339765587,
+        2.712003648159203,
+        0.19987901397989763,
+        0.8430732431371033,
+        -1.2929577556840472,
+        2.3209378218506953,
+        0.8155636641785697,
+        1.567552814969381,
+        1.9435473903647869,
+    ];
+    for (&a, b) in s.coefficients().iter().zip(expected) {
+        assert!((a - b).abs() < 1e-13);
+    }
+    let (line, _) = BSpline::smoothing(&x, &y, None, Some(1e300))?;
+    assert!(line.derivative(0.1, 2)?.abs() < 1e-12);
+    let (s, lambda) = BSpline::smoothing(&x, &y, None, None)?;
+    assert!((0.0..=8.).contains(&lambda));
+    assert!(s.derivative(-1., 2)?.abs() < 1e-12);
+    assert!(BSpline::smoothing(&x, &y, Some(&[0.; 8]), None).is_err());
+    Ok(())
+}
