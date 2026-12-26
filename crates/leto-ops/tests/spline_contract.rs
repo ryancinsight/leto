@@ -159,3 +159,19 @@ fn descending_tensor_mixed_partial_and_fill() -> Result<()> {
     }
     Ok(())
 }
+#[test]
+fn repeated_knots_use_right_hand_basis() -> Result<()> {
+    let s = BSpline::new(
+        vec![0., 0., 0., 0.4, 0.4, 1., 1., 1.],
+        vec![1., 2., 3., 4., 5.],
+        2,
+    )?;
+    let mut row = [0.; 3];
+    let first = s.basis_into(0.4, 0, &mut row)?;
+    assert_eq!(first, 2);
+    assert_eq!(row, [1., 0., 0.]);
+    assert!(s.basis_into(0.4, 1, &mut row[..2]).is_err());
+    assert!(s.basis_into(f64::NAN, 0, &mut row).is_err());
+    assert!((s.derivative(0.4, 1)? - 2. / 0.6).abs() < 1e-14);
+    Ok(())
+}

@@ -270,6 +270,17 @@ impl BSpline {
         a.factor()?.solve(&mut b)?;
         Self::new(t, b, k)
     }
+    /// Sparse design row for a value or derivative. Returns the first
+    /// coefficient index and writes exactly degree+1 local weights.
+    /// Supply reusable storage of at least that length.
+    pub fn basis_into(&self, x: f64, order: usize, weights: &mut [f64]) -> Result<usize> {
+        let (lo, hi) = self.bounds();
+        check_bounds(x, lo, hi)?;
+        if !x.is_finite() || weights.len() <= self.degree {
+            return Err(invalid("invalid basis query or workspace"));
+        }
+        Ok(basis(&self.knots, self.degree, x, order, weights))
+    }
     /// Evaluate the indicated derivative in the base interval.
     pub fn derivative(&self, x: f64, order: usize) -> Result<f64> {
         let (a, b) = self.bounds();
