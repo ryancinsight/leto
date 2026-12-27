@@ -1,5 +1,13 @@
 # Changelog
 
+## [leto-ops 0.61.0] - Unreleased
+
+### Breaking
+
+- [minor] Leto Ops 0.61.0 moves to Leto 0.57.0, whose arrays, points and vectors
+  are in its public signatures, so callers move both together. No Leto Ops API
+  changes beyond the Leto version.
+
 ## [leto 0.57.0] - Unreleased
 
 ### Breaking
@@ -9,10 +17,16 @@
   and `cross` returned lengths. Now `norm` and `distance` return a length, `dot`,
   `norm_squared` and `distance_squared` an area, `cross` a vector of areas,
   `normalize` a vector without a dimension and `angle` an `Angle`. The limits of
-  `try_normalize` and `cap_magnitude` are quantities. This holds for every
-  Aequitas dimension and for `Local` ones, whose unit is stated at run time.
+  `try_normalize` and `cap_magnitude` are quantities. This holds for the
+  dimensions of displacements and for their `Local` forms, whose unit is stated
+  at run time. It does not hold for an affine dimension: the distance of two
+  `Point3<T, Position>` is a `Position` and should be a `Length` (#626).
   These methods are in the traits `VectorMetric`, `CrossProduct` and
   `PointMetric`: add `use leto::geometry::metric::*`.
+  Code that is generic over the dimension changes too.
+  `fn len<D>(v: Vector<T, N, D, F>) -> T { v.norm() }` no longer compiles: import
+  the traits and return `Quantity<T, D>`, or call `into_base` for the number.
+  A generic `dot` or `cross` also needs `D: MultiplyDimension<E>`.
   Untyped geometry (`Vector3<T>`, `Point3<T>`) keeps its methods, their results
   to the bit, and needs no import (ADR 0042).
 

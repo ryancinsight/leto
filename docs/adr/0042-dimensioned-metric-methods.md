@@ -35,7 +35,9 @@ An inherent method is found before a trait method. Therefore:
 - A vector whose dimension is still open becomes untyped at its first metric
   call. A caller that meant a length gets a type error, never a wrong type.
 - For any other `D`, and for a type parameter `D`, only the trait applies. Code
-  that is generic over the dimension always gets a `Quantity`, without a bound.
+  that is generic over the dimension always gets a `Quantity`. `norm` and
+  `distance` need no bound on `D`; `dot` and `cross` need
+  `D: MultiplyDimension<E>`, and the squares `D: MultiplyDimension<D>`.
 
 The operands of a dimensioned `dot` or `cross` may differ in dimension. The
 triple product `(u × v) · w` needs that, and so does an edge times a normal.
@@ -67,6 +69,12 @@ A normalized vector has no dimension, and an angle is an `Angle`.
   needs a breaking release.
 - An untyped vector multiplies only an untyped one. Write `edge.dot(normal)`, or
   `CrossProduct::cross(normal, edge)` where the order matters.
+- Code that is generic over `D` and returned the bare `T` of a `norm` no longer
+  compiles. It returns a `Quantity<T, D>` or takes the number out of it.
+- An affine dimension is not handled. The difference of two
+  `Point<T, N, Position>` keeps `Position`, so their distance is a `Position`
+  instead of a `Length`
+  ([#626](https://github.com/ryancinsight/leto/issues/626)).
 - A ratio, such as a local wave number times a local length, is a
   `Quantity<T, Dimensionless>`, as it is in Aequitas.
 

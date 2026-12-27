@@ -39,7 +39,8 @@
 //! assert_eq!(length, 5.0);
 //! ```
 //!
-//! Code that is generic over the dimension always gets quantities:
+//! Code that is generic over the dimension always gets quantities. A `norm` needs
+//! no bound on `D`, a `dot` or `cross` needs `D: MultiplyDimension<E>`:
 //!
 //! ```
 //! use aequitas::Quantity;
@@ -67,6 +68,12 @@
 //! let in_plane: Vector3<f64, dimensions::Length> = CrossProduct::cross(normal, offset);
 //! assert_eq!(in_plane.as_array(), &[-1.0, 5.0, 0.0]);
 //! ```
+//!
+//! # Affine dimensions
+//!
+//! Give a point the dimension of its distances, such as a length. The difference
+//! of two `Point<T, N, Position>` still has the dimension `Position`, and so has
+//! their distance (<https://github.com/ryancinsight/leto/issues/626>).
 //!
 //! # What does not compile
 //!
