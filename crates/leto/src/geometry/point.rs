@@ -207,17 +207,18 @@ impl<T: RealField, const N: usize, D, F: CoordinateFrame> Point<T, N, D, F> {
     pub fn origin() -> Self {
         Self::from_displacement_from_origin(Vector::zeros())
     }
+}
 
-    /// Euclidean distance to `other`, in the base unit of `D`.
-    ///
-    /// Both points share `D` and `F`. The magnitude is the same scalar the
-    /// untyped distance returned for those base-unit components.
+/// Distances of untyped points. For any other dimension they are in
+/// [`PointMetric`](super::metric::PointMetric) and return quantities.
+impl<T: RealField, const N: usize, F: CoordinateFrame> Point<T, N, Dimensionless, F> {
+    /// Euclidean distance to `other`.
     #[inline]
     pub fn distance(self, other: Self) -> T {
         (self - other).norm()
     }
 
-    /// Squared Euclidean distance to `other`, in the square of the base unit of `D`.
+    /// Squared Euclidean distance to `other`.
     #[inline]
     pub fn distance_squared(self, other: Self) -> T {
         (self - other).norm_squared()
@@ -303,7 +304,7 @@ impl<T, const N: usize, D, F> Index<usize> for Point<T, N, D, F> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::geometry::{Vector, Vector3};
+    use crate::geometry::{PointMetric, Vector, Vector3};
     use aequitas::systems::si::{
         dimensions::Length, quantities::Length as LengthQuantity, units::Millimeter,
     };
@@ -343,7 +344,10 @@ mod tests {
         let raw_b = Point3::new(4.0_f64, 6.0, 3.0);
         let typed_a = Point::<f64, 3, Length, crate::geometry::Lps>::from_array([1.0, 2.0, 3.0]);
         let typed_b = Point::<f64, 3, Length, crate::geometry::Lps>::from_array([4.0, 6.0, 3.0]);
-        assert_eq!(raw_a.distance(raw_b), typed_a.distance(typed_b));
+        assert_eq!(
+            LengthQuantity::from_base(raw_a.distance(raw_b)),
+            typed_a.distance(typed_b)
+        );
         assert_eq!((raw_b - raw_a).data, (typed_b - typed_a).data);
 
         let from_millimetres = Point::<f64, 3, Length, crate::geometry::Lps>::from_quantities([
@@ -352,7 +356,10 @@ mod tests {
             LengthQuantity::from_unit::<Millimeter>(0.0),
         ]);
         let origin = Point::<f64, 3, Length, crate::geometry::Lps>::origin();
-        assert_eq!(from_millimetres.distance(origin), 1.0);
+        assert_eq!(
+            from_millimetres.distance(origin),
+            LengthQuantity::from_unit::<Millimeter>(1000.0)
+        );
         assert_eq!(from_millimetres.as_array(), &[1.0, 0.0, 0.0]);
     }
 

@@ -2,6 +2,7 @@
 
 use super::frame::{CoordinateFrame, Unframed};
 use super::{Unit, Vector3};
+use aequitas::systems::si::dimensions::Dimensionless;
 use aequitas::systems::si::quantities::Angle;
 use core::fmt;
 use core::marker::PhantomData;
@@ -292,9 +293,11 @@ impl<T: RealField, F: CoordinateFrame> UnitQuaternion<T, F> {
     /// must be `F`.
     #[inline]
     pub fn transform_vector<D>(self, v: Vector3<T, D, F>) -> Vector3<T, D, F> {
-        let u = Vector3::<T, D, F>::from_array([self.q.x, self.q.y, self.q.z]);
+        // `u` is a pure number, so every term has the dimension of `v`.
+        let v = v.with_dimension::<Dimensionless>();
+        let u = Vector3::from_array([self.q.x, self.q.y, self.q.z]);
         let t = u.cross(v) * T::from_f64(2.0);
-        v + t * self.q.w + u.cross(t)
+        (v + t * self.q.w + u.cross(t)).with_dimension()
     }
 
     /// Compose two rotations (`self` applied after `rhs`).

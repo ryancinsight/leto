@@ -10,6 +10,7 @@ pub mod iteration;
 pub mod lanes;
 pub mod layout;
 pub mod layout_validation;
+pub mod metric;
 pub mod quantile;
 #[cfg(feature = "serde")]
 pub mod serde;
