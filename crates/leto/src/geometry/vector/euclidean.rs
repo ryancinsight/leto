@@ -2,9 +2,9 @@
 //! norms, normalization, distance, the zero vector, the 3-vector cross product,
 //! and the canonical axes.
 //!
-//! The metric methods here are those of an untyped vector and return bare
-//! numbers. For any other dimension they are in [`metric`](crate::geometry::metric),
-//! which states the dimension of the result and calls these.
+//! The metric methods here are those of an untyped vector. For any other
+//! dimension they are in [`metric`](crate::geometry::metric), which calls these
+//! and states the dimension of the result.
 
 use super::Vector;
 use crate::geometry::frame::CoordinateFrame;
@@ -29,7 +29,8 @@ impl<T: RealField, const N: usize, D, F: CoordinateFrame> Vector<T, N, D, F> {
     }
 }
 
-/// Metric methods of an untyped vector.
+/// Metric methods of an untyped vector. For any other dimension they are in
+/// [`VectorMetric`](crate::geometry::VectorMetric) and return quantities.
 impl<T: RealField, const N: usize, F: CoordinateFrame> Vector<T, N, Dimensionless, F> {
     /// Inner product `Σ aᵢ·bᵢ`. Requires `N ≥ 1`.
     #[inline]
@@ -148,7 +149,8 @@ impl<T: RealField, const N: usize, F: CoordinateFrame> Vector<T, N, Dimensionles
     }
 }
 
-/// Cross product of untyped 3-vectors.
+/// Cross product of untyped 3-vectors. For any other dimension it is in
+/// [`CrossProduct`](crate::geometry::CrossProduct).
 impl<T: RealField, F: CoordinateFrame> Vector<T, 3, Dimensionless, F> {
     /// Cross product `self × rhs`.
     #[inline]
