@@ -1,5 +1,26 @@
 # Changelog
 
+## [leto 0.57.0] - Unreleased
+
+### Breaking
+
+- [minor] The metric methods of `Vector` and `Point` follow the dimension (#624).
+  For a vector of lengths, `norm`, `dot` and `distance` returned a bare number
+  and `cross` returned lengths. Now `norm` and `distance` return a length, `dot`,
+  `norm_squared` and `distance_squared` an area, `cross` a vector of areas,
+  `normalize` a vector without a dimension and `angle` an `Angle`. The limits of
+  `try_normalize` and `cap_magnitude` are quantities. This holds for every
+  Aequitas dimension and for `Local` ones, whose unit is stated at run time.
+  These methods are in the traits `VectorMetric`, `CrossProduct` and
+  `PointMetric`: add `use leto::geometry::metric::*`.
+  Untyped geometry (`Vector3<T>`, `Point3<T>`) keeps its methods, their results
+  to the bit, and needs no import (ADR 0042).
+
+### Changed
+
+- [patch] Raise the shared Aequitas requirement to 0.14.2, the first release with
+  `Local` dimensions.
+
 ## [leto-ops 0.60.0] - Unreleased
 
 ### Added
