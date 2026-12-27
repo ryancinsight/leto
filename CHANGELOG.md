@@ -1,5 +1,19 @@
 # Changelog
 
+## [leto-ops 0.60.0] - Unreleased
+
+### Added
+
+- [minor] Expose `LuDecomposition::col_pivots` and `LuDecomposition::growth_factor`
+  for growth-safeguarded LU factorizations (#592).
+
+### Fixed
+
+- [patch] Monitor partial-pivoting growth in `lu_decompose` / `lu_decompose_owned`
+  and re-factor with complete pivoting when `n * eps * growth > 1e-6` (floored
+  at `2^10` for reduced-precision scalars), eliminating silent Wilkinson growth
+  failures (#592).
+
 ## [leto-ops 0.59.0] - Unreleased
 
 ### Added
