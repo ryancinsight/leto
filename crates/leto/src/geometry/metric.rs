@@ -175,7 +175,6 @@ pub trait VectorMetric<T: RealField, const N: usize, D, F: CoordinateFrame>:
 
     /// `self` scaled down to a norm of at most `max_norm`. See
     /// [`Vector::cap_magnitude`].
-    #[must_use]
     fn cap_magnitude(self, max_norm: Quantity<T, D>) -> Self;
 
     /// Unsigned angle between `self` and `rhs`. See [`Vector::angle`].
