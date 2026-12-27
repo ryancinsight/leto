@@ -1,6 +1,10 @@
 //! Euclidean geometry on [`Vector`] over a real scalar field: inner product,
 //! norms, normalization, distance, the zero vector, the 3-vector cross product,
 //! and the canonical axes.
+//!
+//! The metric methods here are those of an untyped vector. For any other
+//! dimension they are in [`metric`](crate::geometry::metric), which calls these
+//! and states the dimension of the result.
 
 use super::Vector;
 use crate::geometry::frame::CoordinateFrame;
@@ -15,6 +19,19 @@ impl<T: RealField, const N: usize, D, F: CoordinateFrame> Vector<T, N, D, F> {
         Self::splat(<T as NumericElement>::ZERO)
     }
 
+    /// Direction of `self` in frame `F`, with dimensionless components.
+    ///
+    /// A zero-length input yields a non-finite unit vector, as
+    /// [`Vector::normalize`] does.
+    #[inline]
+    pub fn into_unit(self) -> Unit<T, N, F> {
+        Unit::new_unchecked(self.with_dimension::<Dimensionless>().normalize())
+    }
+}
+
+/// Metric methods of an untyped vector. For any other dimension they are in
+/// [`VectorMetric`](crate::geometry::VectorMetric) and return quantities.
+impl<T: RealField, const N: usize, F: CoordinateFrame> Vector<T, N, Dimensionless, F> {
     /// Inner product `Σ aᵢ·bᵢ`. Requires `N ≥ 1`.
     #[inline]
     pub fn dot(self, rhs: Self) -> T {
@@ -119,15 +136,6 @@ impl<T: RealField, const N: usize, D, F: CoordinateFrame> Vector<T, N, D, F> {
         two * (a - b).norm().atan2((a + b).norm())
     }
 
-    /// Direction of `self` in frame `F`, with dimensionless components.
-    ///
-    /// A zero-length input yields a non-finite unit vector, as
-    /// [`Self::normalize`] does.
-    #[inline]
-    pub fn into_unit(self) -> Unit<T, N, F> {
-        Unit::new_unchecked(self.normalize().with_dimension())
-    }
-
     /// Distance to `other`.
     #[inline]
     pub fn distance(self, other: Self) -> T {
@@ -141,19 +149,20 @@ impl<T: RealField, const N: usize, D, F: CoordinateFrame> Vector<T, N, D, F> {
     }
 }
 
-/// 3-vector cross product and canonical axes.
-impl<T: RealField, D, F: CoordinateFrame> Vector<T, 3, D, F> {
+/// Cross product of untyped 3-vectors. For any other dimension it is in
+/// [`CrossProduct`](crate::geometry::CrossProduct).
+impl<T: RealField, F: CoordinateFrame> Vector<T, 3, Dimensionless, F> {
     /// Cross product `self × rhs`.
-    ///
-    /// The components are the ordinary products. The result keeps `D` and `F`
-    /// so a caller cannot mix frames; it does not promote `D` to an area.
     #[inline]
     pub fn cross(self, rhs: Self) -> Self {
         let [ax, ay, az] = self.data;
         let [bx, by, bz] = rhs.data;
         Self::from_array([ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx])
     }
+}
 
+/// Canonical axes.
+impl<T: RealField, D, F: CoordinateFrame> Vector<T, 3, D, F> {
     /// The `+x` unit axis `(1, 0, 0)`.
     ///
     /// The result is dimensionless: a direction in frame `F`, not a displacement
