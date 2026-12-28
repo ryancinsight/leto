@@ -22,6 +22,9 @@
 //! | [K₀](crate::application::special::bessel_k0), [K₁](crate::application::special::bessel_k1) | Modified Bessel functions of the second kind |
 //! | [jₙ](crate::application::special::spherical_bessel_j), [yₙ](crate::application::special::spherical_bessel_y) | Spherical Bessel functions of the first and second kind |
 
+mod modified;
+pub use modified::{bessel_i0, bessel_i0e, bessel_i1, bessel_i1e};
+
 /// Unnormalized cardinal sine `sinc(x) = sin(x)/x`, with the removable
 /// singularity `sinc(0) = 1`.
 ///
