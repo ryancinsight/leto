@@ -74,80 +74,141 @@ impl FixedMatrix<f64, 3, 3> {
 
     /// Eigendecomposition of a real symmetric 3x3 matrix.
     ///
-    /// Uses the analytic cubic formula (trigonometric solution of the depressed
-    /// cubic) for eigenvalues and the cross-product of `(A - λI)` columns for
-    /// eigenvectors. Eigenvalues are sorted descending; eigenvectors are
-    /// orthonormal columns of the returned matrix.
+    /// Uses scale-invariant deviatoric eigenvalues with the trigonometric cubic
+    /// formula, anchors the best-separated extremal eigenvalue via the largest
+    /// column cross-product of `(B - μI)`, completes an orthonormal complement
+    /// basis, and resolves the remaining 2×2 block by an exact Jacobi rotation.
+    /// Eigenvalues are sorted descending; eigenvectors form a right-handed
+    /// orthonormal matrix `V` satisfying `A V = V Λ` even for repeated or
+    /// near-isotropic spectra across arbitrary matrix scales.
     pub fn symmetric_eigen(&self) -> (FixedVector<f64, 3>, Self) {
         let a = self[(0, 0)];
         let b = self[(0, 1)];
         let c = self[(0, 2)];
-        let _d = self[(1, 0)];
         let e = self[(1, 1)];
         let f = self[(1, 2)];
-        let _g = self[(2, 0)];
-        let _h = self[(2, 1)];
         let i = self[(2, 2)];
 
-        // Characteristic polynomial: λ³ - I₁λ² + I₂λ - I₃ = 0
-        let i1 = a + e + i;
-        let i2 = a * e + a * i + e * i - b * b - c * c - f * f;
-        let i3 = a * e * i + 2.0 * b * c * f - a * f * f - e * c * c - i * b * b;
+        let scale = a
+            .abs()
+            .max(b.abs())
+            .max(c.abs())
+            .max(e.abs())
+            .max(f.abs())
+            .max(i.abs());
+        if scale == 0.0 || !scale.is_finite() {
+            return (FixedVector::new([0.0, 0.0, 0.0]), Self::identity());
+        }
+        let inv_s = 1.0 / scale;
+        let (a_s, b_s, c_s, e_s, f_s, i_s) = (
+            a * inv_s,
+            b * inv_s,
+            c * inv_s,
+            e * inv_s,
+            f * inv_s,
+            i * inv_s,
+        );
 
-        // Depressed cubic: μ³ + pμ + q = 0,  λ = μ + I₁/3, obtained by
-        // substituting λ = μ + I₁/3 into λ³ − I₁λ² + I₂λ − I₃ = 0.
-        let p = i2 - i1 * i1 / 3.0;
-        let q = (-2.0 * i1 * i1 * i1 + 9.0 * i1 * i2 - 27.0 * i3) / 27.0;
-        let shift = i1 / 3.0;
+        let shift = (a_s + e_s + i_s) / 3.0;
+        let b00 = a_s - shift;
+        let b11 = e_s - shift;
+        let b22 = i_s - shift;
 
-        if p.abs() < 1e-30 {
-            // Isotropic / nearly-equal eigenvalues: identity eigenvectors
-            let val = shift;
+        let q_dev =
+            (b00 * b00 + b11 * b11 + b22 * b22 + 2.0 * (b_s * b_s + c_s * c_s + f_s * f_s)) / 6.0;
+        let p_mag = q_dev.sqrt();
+        if p_mag <= f64::EPSILON * 4.0 {
+            let val = shift * scale;
             return (FixedVector::new([val, val, val]), Self::identity());
         }
 
-        // Trigonometric solution:  μₖ = 2√(-p/3) cos(θ/3 + 2πk/3)
-        let sqrt_neg_p3 = (-p / 3.0).sqrt();
-        let r = 2.0 * sqrt_neg_p3;
-        let cos_arg = (-q / 2.0) / (sqrt_neg_p3 * sqrt_neg_p3 * sqrt_neg_p3);
-        let theta = cos_arg.clamp(-1.0, 1.0).acos() / 3.0;
-
+        let inv_p = 1.0 / p_mag;
+        let (c00, c11, c22) = (b00 * inv_p, b11 * inv_p, b22 * inv_p);
+        let (c01, c02, c12) = (b_s * inv_p, c_s * inv_p, f_s * inv_p);
+        let det_c = c00 * (c11 * c22 - c12 * c12) - c01 * (c01 * c22 - c12 * c02)
+            + c02 * (c01 * c12 - c11 * c02);
+        let phi = (det_c * 0.5).clamp(-1.0, 1.0).acos() / 3.0;
         let two_pi_3 = 2.0943951023931953;
-        let four_pi_3 = 4.1887902047863905;
 
-        // Unsorted:  k=0 (θ) largest,  k=2 (θ+4π/3) middle,  k=1 (θ+2π/3) smallest
-        let mut vals = [
-            r * theta.cos() + shift,
-            r * (theta + two_pi_3).cos() + shift,
-            r * (theta + four_pi_3).cos() + shift,
+        // Exact descending trace-preserving deviatoric eigenvalues: μ₀ ≥ μ₁ ≥ μ₂, μ₀+μ₁+μ₂ = 0.
+        let mu0 = 2.0 * p_mag * phi.cos();
+        let mu2 = 2.0 * p_mag * (phi + two_pi_3).cos();
+        let mu1 = -(mu0 + mu2);
+
+        // Anchor on the better-separated extremal eigenvalue.
+        let anchor_top = (mu0 - mu1) >= (mu1 - mu2);
+        let mu_anchor = if anchor_top { mu0 } else { mu2 };
+        let v_anchor = eigenvector_3x3(b00, b_s, c_s, b11, f_s, b22, mu_anchor);
+
+        // Complete an orthonormal basis {u1, u2} for the orthogonal complement of v_anchor.
+        let helper = if v_anchor[0].abs() < 0.9 {
+            [1.0, 0.0, 0.0]
+        } else {
+            [0.0, 1.0, 0.0]
+        };
+        let mut u1 = cross3(v_anchor, helper);
+        normalize3(&mut u1);
+        let u2 = cross3(v_anchor, u1);
+
+        // Project scaled deviatoric matrix B onto {u1, u2} and diagonalize via exact 2×2 Jacobi.
+        let bu = |v: [f64; 3]| -> [f64; 3] {
+            [
+                b00 * v[0] + b_s * v[1] + c_s * v[2],
+                b_s * v[0] + b11 * v[1] + f_s * v[2],
+                c_s * v[0] + f_s * v[1] + b22 * v[2],
+            ]
+        };
+        let bu1 = bu(u1);
+        let bu2 = bu(u2);
+        let m11 = u1[0] * bu1[0] + u1[1] * bu1[1] + u1[2] * bu1[2];
+        let m12 = u1[0] * bu2[0] + u1[1] * bu2[1] + u1[2] * bu2[2];
+        let m22 = u2[0] * bu2[0] + u2[1] * bu2[1] + u2[2] * bu2[2];
+
+        let (cs, sn) = if m12.abs() <= p_mag * f64::EPSILON * 4.0 {
+            if m11 >= m22 {
+                (1.0, 0.0)
+            } else {
+                (0.0, 1.0)
+            }
+        } else {
+            let tau = (m22 - m11) / (2.0 * m12);
+            let t = if tau >= 0.0 {
+                1.0 / (tau + (1.0 + tau * tau).sqrt())
+            } else {
+                -1.0 / (-tau + (1.0 + tau * tau).sqrt())
+            };
+            let cs = 1.0 / (1.0 + t * t).sqrt();
+            (cs, t * cs)
+        };
+        let mut w1 = [
+            cs * u1[0] - sn * u2[0],
+            cs * u1[1] - sn * u2[1],
+            cs * u1[2] - sn * u2[2],
         ];
-
-        // Sort descending
-        if vals[0] < vals[1] {
-            vals.swap(0, 1);
-        }
-        if vals[0] < vals[2] {
-            vals.swap(0, 2);
-        }
-        if vals[1] < vals[2] {
-            vals.swap(1, 2);
-        }
-
-        let ev0 = eigenvector_3x3(a, b, c, e, f, i, vals[0]);
-        let mut ev1 = eigenvector_3x3(a, b, c, e, f, i, vals[1]);
-
-        // Orthogonalize ev1 against ev0 (the most well-conditioned direction)
-        let dot01 = ev0[0] * ev1[0] + ev0[1] * ev1[1] + ev0[2] * ev1[2];
-        ev1 = [
-            ev1[0] - dot01 * ev0[0],
-            ev1[1] - dot01 * ev0[1],
-            ev1[2] - dot01 * ev0[2],
+        let mut w2 = [
+            sn * u1[0] + cs * u2[0],
+            sn * u1[1] + cs * u2[1],
+            sn * u1[2] + cs * u2[2],
         ];
-        normalize3(&mut ev1);
+        let bw1 = bu(w1);
+        let bw2 = bu(w2);
+        let lam_w1 = w1[0] * bw1[0] + w1[1] * bw1[1] + w1[2] * bw1[2];
+        let lam_w2 = w2[0] * bw2[0] + w2[1] * bw2[1] + w2[2] * bw2[2];
+        if lam_w1 < lam_w2 {
+            core::mem::swap(&mut w1, &mut w2);
+        }
 
-        // Third eigenvector = cross of first two → guaranteed orthonormal + right-handed
+        let (ev0, ev1) = if anchor_top { (v_anchor, w1) } else { (w1, w2) };
         let ev2 = cross3(ev0, ev1);
 
+        // Compute Rayleigh quotients of the scaled original matrix for maximal eigenvalue accuracy.
+        let rayleigh = |v: [f64; 3]| -> f64 {
+            let mv0 = a_s * v[0] + b_s * v[1] + c_s * v[2];
+            let mv1 = b_s * v[0] + e_s * v[1] + f_s * v[2];
+            let mv2 = c_s * v[0] + f_s * v[1] + i_s * v[2];
+            (v[0] * mv0 + v[1] * mv1 + v[2] * mv2) * scale
+        };
+        let vals = [rayleigh(ev0), rayleigh(ev1), rayleigh(ev2)];
         let eigenvectors = Self::from_rows([
             [ev0[0], ev1[0], ev2[0]],
             [ev0[1], ev1[1], ev2[1]],
@@ -424,10 +485,14 @@ impl FixedMatrix<f64, 2, 2> {
         let lambda1 = (trace + disc) / 2.0;
         let lambda2 = (trace - disc) / 2.0;
 
-        // Eigenvector for λ₁ (larger eigenvalue)
-        let (ev0, ev1) = if b.abs() > 1e-30 {
-            let v0 = [b, lambda1 - a];
-            let norm = (v0[0] * v0[0] + v0[1] * v0[1]).sqrt();
+        // Eigenvector for λ₁ (larger eigenvalue) using scale-invariant threshold.
+        let scale = a.abs().max(b.abs()).max(d.abs());
+        let (ev0, ev1) = if scale > 0.0 && b.abs() > scale * f64::EPSILON * 4.0 {
+            let r0 = [b, lambda1 - a];
+            let r1 = [lambda1 - d, b];
+            let n0 = (r0[0] * r0[0] + r0[1] * r0[1]).sqrt();
+            let n1 = (r1[0] * r1[0] + r1[1] * r1[1]).sqrt();
+            let (v0, norm) = if n0 >= n1 { (r0, n0) } else { (r1, n1) };
             ([v0[0] / norm, v0[1] / norm], [v0[1] / norm, -v0[0] / norm])
         } else {
             // Diagonal: eigenvectors are standard basis, sorted by value
@@ -688,5 +753,82 @@ mod tests {
         let rhs3 = FixedVector::new([1.0, 2.0, 3.0]);
         assert!(singular.solve_cholesky(&rhs3).is_none());
         assert!(singular.solve_lu(&rhs3).is_none());
+    }
+
+    #[test]
+    fn fixed_symmetric_eigen_repeated_near_isotropic_and_scaled() {
+        let check_3x3 = |a: FixedMatrix<f64, 3, 3>, expected: [f64; 3], scale: f64| {
+            let (vals, vecs) = a.symmetric_eigen();
+            // Orthonormality V^T V = I and right-handed det(V) = +1
+            let vt_v = vecs.transpose() * vecs;
+            for r in 0..3 {
+                for c in 0..3 {
+                    let id = if r == c { 1.0 } else { 0.0 };
+                    assert!(
+                        (vt_v[(r, c)] - id).abs() < 1e-12,
+                        "non-orthonormal at scale={scale}: {vt_v:?}"
+                    );
+                }
+            }
+            assert!((vecs.determinant() - 1.0).abs() < 1e-12);
+            // Eigenvalues match descending
+            for k in 0..3 {
+                assert!(
+                    (vals[k] - expected[k]).abs() < 1e-11 * scale,
+                    "val[{k}]={} expected={} scale={scale}",
+                    vals[k],
+                    expected[k]
+                );
+            }
+            // Residual A V = V Λ
+            let lam = FixedMatrix::from_rows([
+                [vals[0], 0.0, 0.0],
+                [0.0, vals[1], 0.0],
+                [0.0, 0.0, vals[2]],
+            ]);
+            let diff = a * vecs - vecs * lam;
+            for r in 0..3 {
+                for c in 0..3 {
+                    assert!(
+                        diff[(r, c)].abs() < 1e-11 * scale,
+                        "residual ({r},{c})={} at scale={scale}",
+                        diff[(r, c)]
+                    );
+                }
+            }
+        };
+
+        let rot = FixedMatrix::from_rotation_vector(super::Vector3::new(0.4, -0.7, 0.5));
+        for scale in [1e-12_f64, 1e-6, 1.0, 1e6, 1e12] {
+            for spec in [
+                [4.0, 4.0, 1.0],
+                [4.0, 1.0, 1.0],
+                [5.0, 5.0, 5.0],
+                [1.0 + 1e-6, 1.0, 1.0 - 1e-6],
+            ] {
+                let d = FixedMatrix::from_rows([
+                    [spec[0] * scale, 0.0, 0.0],
+                    [0.0, spec[1] * scale, 0.0],
+                    [0.0, 0.0, spec[2] * scale],
+                ]);
+                let m = rot * d * rot.transpose();
+                check_3x3(m, spec.map(|v| v * scale), scale);
+            }
+        }
+
+        // Scale-invariant 2x2 check across 1e-18..1e18
+        for scale in [1e-18_f64, 1e-12, 1.0, 1e12, 1e18] {
+            let m2 = FixedMatrix::from_rows([[2.0 * scale, scale], [scale, 2.0 * scale]]);
+            let (vals, vecs) = m2.symmetric_eigen();
+            assert!((vals[0] - 3.0 * scale).abs() < 1e-12 * scale);
+            assert!((vals[1] - scale).abs() < 1e-12 * scale);
+            let lam2 = FixedMatrix::from_rows([[vals[0], 0.0], [0.0, vals[1]]]);
+            let d2 = m2 * vecs - vecs * lam2;
+            for r in 0..2 {
+                for c in 0..2 {
+                    assert!(d2[(r, c)].abs() < 1e-12 * scale);
+                }
+            }
+        }
     }
 }
