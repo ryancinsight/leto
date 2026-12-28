@@ -661,7 +661,7 @@ dependencies = [
 
 [[package]]
 name = "leto-ops"
-version = "0.61.0"
+version = "0.61.1"
 dependencies = [
  "aequitas",
  "criterion",
