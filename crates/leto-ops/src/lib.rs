@@ -79,7 +79,7 @@ pub use application::reduction::{
 pub use application::scan::{
     cumsum, cumsum_into, scan_axis, scan_axis_into, CumProdOp, CumSumOp, ScanDirection, ScanOp,
 };
-pub use application::signal::{blackman, hamming, hann, tukey, wrap_to_pi};
+pub use application::signal::{blackman, hamming, hann, kaiser, tukey, wrap_to_pi, Kaiser};
 pub use application::sliding_window::{fold_into, unfold_into};
 pub use application::sparse::{
     csc_spmv, csc_spmv_into, csc_spmv_view_into, csr_to_dense, factor_numeric, factor_symbolic,
@@ -90,8 +90,8 @@ pub use application::sparse::{
 };
 /// Scalar sinc, erf, cylindrical and spherical Bessel functions and consecutive orders.
 pub use application::special::{
-    bessel_k0, bessel_k1, erf, j0, j1, jn, sinc, spherical_bessel_j, spherical_bessel_j_sequence,
-    spherical_bessel_y,
+    bessel_i0, bessel_i0e, bessel_i1, bessel_i1e, bessel_k0, bessel_k1, erf, j0, j1, jn, sinc,
+    spherical_bessel_j, spherical_bessel_j_sequence, spherical_bessel_y,
 };
 pub use application::special_legendre::{legendre_poly, legendre_poly_and_deriv};
 pub use application::stateful_update::{

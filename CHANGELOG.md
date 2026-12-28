@@ -1,5 +1,17 @@
 # Changelog
 
+## [leto-ops 0.61.0] - Unreleased
+
+### Added
+
+- [minor] Add scalar I₀/I₁ and scaled variants (#618), plus scalar and
+  reusable Kaiser windows (#633). Higher-order Gaussian sequences remain
+  separately owned pending RITK parity testing.
+
+### Fixed
+
+- [patch] Preserve Tukey tapers for extremely small positive widths (Apollo #822).
+
 ## [leto-ops 0.60.0] - Unreleased
 
 ### Added

@@ -13,6 +13,7 @@
 //! - Harris, F.J. (1978). "On the Use of Windows for Harmonic Analysis with the
 //!   Discrete Fourier Transform". *Proc. IEEE* 66(1):51–83.
 
+use crate::application::special::{bessel_i0, bessel_i0e};
 use std::f64::consts::PI;
 
 const TWO_PI: f64 = 2.0 * PI;
@@ -69,6 +70,16 @@ pub fn tukey(x: f64, r: f64) -> f64 {
     if r == 0.0 {
         return 1.0;
     }
+    // Halving the smallest r can produce zero, and 2π/r can overflow.
+    // Scale the bounded ratio first only in that extreme regime.
+    if r <= TWO_PI / f64::MAX {
+        let twice_edge = 2.0 * x.min(1.0 - x);
+        return if twice_edge >= r {
+            1.0
+        } else {
+            0.5 * (1.0 + (PI * (twice_edge / r - 1.0)).cos())
+        };
+    }
     let half = 0.5 * r;
     if x < half {
         0.5 * (1.0 + (TWO_PI / r * (x - half)).cos())
@@ -79,9 +90,102 @@ pub fn tukey(x: f64, r: f64) -> f64 {
     }
 }
 
+/// Symmetric Kaiser window with a reusable normalization. Holds two scalars.
+/// Finite negative beta has the same effect as its magnitude (I₀ is even).
+#[derive(Clone, Copy, Debug)]
+pub struct Kaiser {
+    beta: f64,
+    denominator: f64,
+}
+
+impl Kaiser {
+    /// Prepare once for all positions of an aperture.
+    #[inline]
+    #[must_use]
+    pub fn new(beta: f64) -> Self {
+        let beta = beta.abs();
+        let denominator = if beta == 0.0 {
+            1.0
+        } else if beta < 24.0 {
+            bessel_i0(beta)
+        } else {
+            bessel_i0e(beta)
+        };
+        Self { beta, denominator }
+    }
+
+    /// Evaluate at normalized position x. Invalid positions and nonfinite
+    /// beta return NaN. A zero beta gives exactly one at every valid x.
+    #[inline]
+    #[must_use]
+    pub fn weight(self, x: f64) -> f64 {
+        if !(0.0..=1.0).contains(&x) || !self.beta.is_finite() {
+            return f64::NAN;
+        }
+        if self.beta == 0.0 || x == 0.5 {
+            return 1.0;
+        }
+        let t = 2.0 * x - 1.0;
+        let r = (1.0 - t * t).sqrt();
+        if self.beta < 24.0 {
+            bessel_i0(self.beta * r) / self.denominator
+        } else {
+            // Rationalize r - 1 near the peak and avoid inf / inf in the tails.
+            let exponent = -self.beta * (t * t / (1.0 + r));
+            (bessel_i0e(self.beta * r) / self.denominator * exponent.exp()).min(1.0)
+        }
+    }
+}
+
+/// Symmetric Kaiser coefficient I₀(β √(1 − (2x − 1)²)) / I₀(β).
+/// See [Kaiser::weight] for the domain and [Kaiser::new] for repeated use.
+#[inline]
+#[must_use]
+pub fn kaiser(x: f64, beta: f64) -> f64 {
+    Kaiser::new(beta).weight(x)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn small_tukey_tapers() {
+        for r in [f64::from_bits(1), f64::MIN_POSITIVE] {
+            assert_eq!(tukey(0.0, r), 0.0);
+            assert_eq!(tukey(1.0, r), 0.0);
+            assert_eq!(tukey(0.5, r), 1.0);
+        }
+    }
+
+    #[test]
+    fn kaiser_scipy_and_limits() {
+        // scipy.signal.windows.kaiser(9, beta, sym=True), samples 0 and 2.
+        for (beta, edge, quarter) in [
+            (0.0, 1.0, 1.0),
+            (5.0, 0.036710892271286676, 0.5528517696991324),
+            (8.6, 0.0013325139979024198, 0.34039362244018856),
+            (14.0, 7.726866835270368e-6, 0.16493218754795197),
+        ] {
+            assert!((kaiser(0.0, beta) - edge).abs() < 1e-14);
+            assert!((kaiser(1.0, beta) - edge).abs() < 1e-14);
+            assert!((kaiser(0.25, beta) - quarter).abs() < 1e-14);
+            assert_eq!(kaiser(0.5, beta), 1.0);
+            assert_eq!(kaiser(0.25, beta), kaiser(0.75, -beta));
+        }
+        for beta in [0.0, 1000.0, f64::MAX] {
+            for i in 0..=256 {
+                let v = kaiser(f64::from(i) / 256.0, beta);
+                assert!((0.0..=1.0).contains(&v));
+                if beta == 0.0 {
+                    assert_eq!(v, 1.0);
+                }
+            }
+        }
+        assert!(kaiser(0.5, f64::NAN).is_nan());
+        assert!(kaiser(0.0, f64::INFINITY).is_nan());
+        assert!(kaiser(-0.1, 1.0).is_nan());
+    }
 
     #[test]
     fn hann_endpoints_and_centre() {
