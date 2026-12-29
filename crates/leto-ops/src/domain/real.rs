@@ -5,10 +5,14 @@ use eunomia::{Bf16, FloatElement, NumericElement, UnitScalar, F16};
 /// operations.
 ///
 /// Eunomia owns the real scalar SSOT through [`FloatElement`]. `RealScalar`
-/// only adds Leto's operation-local dense norm-reduction kernels. Arithmetic
+/// adds dense norm-reduction kernels and native format limits. Arithmetic
 /// and reductions still execute in the selected scalar precision; no hidden
 /// wider compute path is introduced here.
 pub trait RealScalar: Scalar + FloatElement + UnitScalar + core::ops::Neg<Output = Self> {
+    /// Native (epsilon, smallest positive normal, largest finite) when
+    /// available. Other formats retain the arithmetic probes.
+    const NATIVE_LIMITS: Option<(Self, Self, Self)> = None;
+
     /// `sum |x|` over a dense slice (L1-norm accumulator).
     ///
     /// Default: scalar fold in the precision of `Self`. Native impls override
@@ -40,6 +44,9 @@ pub trait RealScalar: Scalar + FloatElement + UnitScalar + core::ops::Neg<Output
 macro_rules! impl_real_simd {
     ($t:ty) => {
         impl RealScalar for $t {
+            const NATIVE_LIMITS: Option<(Self, Self, Self)> =
+                Some((<$t>::EPSILON, <$t>::MIN_POSITIVE, <$t>::MAX));
+
             #[inline]
             fn abs_sum_slice(s: &[Self]) -> Self {
                 use crate::domain::strategy::{SimdOperations, SimdStrategy};

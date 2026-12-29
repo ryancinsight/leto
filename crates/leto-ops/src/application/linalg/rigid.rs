@@ -1,10 +1,10 @@
 //! Closed-form 3-D rigid (Kabsch) and similarity (Umeyama) point-set alignment
-//! built on [`svd_decompose`](crate::application::linalg::svd_decompose).
+//! using fixed-size bidiagonal QR storage.
 
-use crate::application::linalg::svd_decompose;
+use super::svd::bidiagonal_qr::alignment::{fit, AlignmentError};
 use crate::domain::real::RealScalar;
 use eunomia::RealField;
-use leto::{Array2, FixedMatrix, LetoError, Result, Vector3};
+use leto::{FixedMatrix, LetoError, Result, Vector3};
 
 /// 3-D rigid transform `dst ≈ rotation * src + translation` with `rotation ∈ SO(3)`.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -62,73 +62,13 @@ fn validate_point_sets<T: RealScalar + RealField>(
     Ok(())
 }
 
-struct AlignmentCore<T: RealField> {
-    rotation: FixedMatrix<T, 3, 3>,
-    mu_s: Vector3<T>,
-    mu_d: Vector3<T>,
-    trace_ds: T,
-    var_s: T,
-}
-
-fn compute_alignment_core<T: RealScalar + RealField>(
-    src: &[Vector3<T>],
-    dst: &[Vector3<T>],
-) -> Result<AlignmentCore<T>> {
-    let n = T::from_f64(src.len() as f64);
-    let inv_n = T::ONE / n;
-    let zero_v = Vector3::new(T::ZERO, T::ZERO, T::ZERO);
-    let mu_s = src.iter().fold(zero_v, |acc, &p| acc + p) * inv_n;
-    let mu_d = dst.iter().fold(zero_v, |acc, &p| acc + p) * inv_n;
-
-    let mut cov = [T::ZERO; 9];
-    let mut var_s = T::ZERO;
-    for (&s, &d) in src.iter().zip(dst.iter()) {
-        let ps = s - mu_s;
-        let pd = d - mu_d;
-        var_s += ps.norm_squared();
-        let outer = [
-            pd.x * ps.x,
-            pd.x * ps.y,
-            pd.x * ps.z,
-            pd.y * ps.x,
-            pd.y * ps.y,
-            pd.y * ps.z,
-            pd.z * ps.x,
-            pd.z * ps.y,
-            pd.z * ps.z,
-        ];
-        for (slot, val) in cov.iter_mut().zip(outer) {
-            *slot += val;
-        }
+fn alignment_error(error: AlignmentError) -> LetoError {
+    match error {
+        AlignmentError::Svd(inner) => inner,
+        other => LetoError::StorageError {
+            reason: other.to_string(),
+        },
     }
-    let h = Array2::from_shape_vec([3, 3], cov.to_vec())?;
-    let svd = svd_decompose(&h.view())?;
-    let u = FixedMatrix::<T, 3, 3>::from_rows(core::array::from_fn(|r| {
-        core::array::from_fn(|c| svd.left_singular_vectors[[r, c]])
-    }));
-    let v = FixedMatrix::<T, 3, 3>::from_rows(core::array::from_fn(|r| {
-        core::array::from_fn(|c| svd.right_singular_vectors[[r, c]])
-    }));
-    let vt = v.transpose();
-    let sign = if (u * vt).determinant() < T::ZERO {
-        -T::ONE
-    } else {
-        T::ONE
-    };
-    let s_mat = FixedMatrix::from_rows([
-        [T::ONE, T::ZERO, T::ZERO],
-        [T::ZERO, T::ONE, T::ZERO],
-        [T::ZERO, T::ZERO, sign],
-    ]);
-    let r = u * s_mat * vt;
-    let trace_ds = svd.singular_values[0] + svd.singular_values[1] + sign * svd.singular_values[2];
-    Ok(AlignmentCore {
-        rotation: r,
-        mu_s,
-        mu_d,
-        trace_ds,
-        var_s,
-    })
 }
 
 /// Optimal 3-D rigid transform (`det R = +1`) minimizing `Σ ‖R sᵢ + t - dᵢ‖²`
@@ -150,11 +90,11 @@ pub fn kabsch_rigid<T: RealScalar + RealField>(
             translation: Vector3::new(T::ZERO, T::ZERO, T::ZERO),
         });
     }
-    let core = compute_alignment_core(src, dst)?;
-    let translation = core.mu_d - core.rotation * core.mu_s;
+    let pose = fit::<T, false>(src.len(), |i| (src[i].into_array(), dst[i].into_array()))
+        .map_err(alignment_error)?;
     Ok(RigidTransform3 {
-        rotation: core.rotation,
-        translation,
+        rotation: pose.rotation,
+        translation: Vector3::from_array(pose.translation),
     })
 }
 
@@ -178,23 +118,12 @@ pub fn umeyama_similarity<T: RealScalar + RealField>(
             translation: Vector3::new(T::ZERO, T::ZERO, T::ZERO),
         });
     }
-    let core = compute_alignment_core(src, dst)?;
-    if core.var_s <= T::EPSILON {
-        return Err(LetoError::StorageError {
-            reason: "source point set is degenerate (zero variance)".to_string(),
-        });
-    }
-    let scale = core.trace_ds / core.var_s;
-    if !scale.is_finite() || scale <= T::ZERO {
-        return Err(LetoError::StorageError {
-            reason: "computed similarity scale is non-positive or non-finite".to_string(),
-        });
-    }
-    let translation = core.mu_d - core.rotation * (core.mu_s * scale);
+    let pose = fit::<T, true>(src.len(), |i| (src[i].into_array(), dst[i].into_array()))
+        .map_err(alignment_error)?;
     Ok(SimilarityTransform3 {
-        scale,
-        rotation: core.rotation,
-        translation,
+        scale: pose.scale,
+        rotation: pose.rotation,
+        translation: Vector3::from_array(pose.translation),
     })
 }
 

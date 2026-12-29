@@ -75,6 +75,59 @@ impl<T: RealField, F: CoordinateFrame> UnitQuaternion<T, F> {
         z_axis: Vector3<T, Dimensionless, F>,
         tolerance: T,
     ) -> core::result::Result<Self, RotationBasisError> {
+        let q = Self::rotation_numerator(x_axis, y_axis, z_axis, tolerance)?;
+        Ok(Self::new_unchecked(q.normalize()))
+    }
+
+    // Largest-component extraction without dividing all components by
+    // the same scale. Both normalization and atan2 cancel this factor.
+    #[inline]
+    pub(super) fn rotation_numerator(
+        x_axis: Vector3<T, Dimensionless, F>,
+        y_axis: Vector3<T, Dimensionless, F>,
+        z_axis: Vector3<T, Dimensionless, F>,
+        tolerance: T,
+    ) -> Result<Quaternion<T>, RotationBasisError> {
+        let zero = T::ZERO;
+        let one = T::ONE;
+        // A sufficient check away from the unit-length boundary.
+        // |norm - 1| <= |norm² - 1|. Leave half the tolerance for
+        // rounding, and retain the scaled norm for all other inputs.
+        let inner = tolerance * T::from_f64(0.5);
+        if !(tolerance >= T::EPSILON * T::from_count(32)
+            && tolerance < one
+            && (x_axis.norm_squared() - one).abs() < inner
+            && (y_axis.norm_squared() - one).abs() < inner
+            && (z_axis.norm_squared() - one).abs() < inner
+            && x_axis.dot(y_axis).abs() <= tolerance
+            && x_axis.dot(z_axis).abs() <= tolerance
+            && y_axis.dot(z_axis).abs() <= tolerance
+            && (x_axis.cross(y_axis).dot(z_axis) - one).abs() <= tolerance)
+        {
+            Self::check_columns(x_axis, y_axis, z_axis, tolerance)?;
+        }
+        let [m00, m10, m20] = x_axis.data;
+        let [m01, m11, m21] = y_axis.data;
+        let [m02, m12, m22] = z_axis.data;
+        let trace = m00 + m11 + m22;
+        Ok(if trace > zero {
+            Quaternion::new(trace + one, m21 - m12, m02 - m20, m10 - m01)
+        } else if m00 > m11 && m00 > m22 {
+            Quaternion::new(m21 - m12, one + m00 - m11 - m22, m01 + m10, m02 + m20)
+        } else if m11 > m22 {
+            Quaternion::new(m02 - m20, m01 + m10, one + m11 - m00 - m22, m12 + m21)
+        } else {
+            Quaternion::new(m10 - m01, m02 + m20, m12 + m21, one + m22 - m00 - m11)
+        })
+    }
+
+    #[cold]
+    fn check_columns(
+        x_axis: Vector3<T, Dimensionless, F>,
+        y_axis: Vector3<T, Dimensionless, F>,
+        z_axis: Vector3<T, Dimensionless, F>,
+        tolerance: T,
+    ) -> Result<(), RotationBasisError> {
         let zero = T::ZERO;
         let one = T::ONE;
         if !tolerance.is_finite() || tolerance <= zero || tolerance >= one {
@@ -107,51 +160,6 @@ impl<T: RealField, F: CoordinateFrame> UnitQuaternion<T, F> {
             return Err(RotationBasisError::NotRightHanded);
         }
 
-        let [m00, m10, m20] = x_axis.data;
-        let [m01, m11, m21] = y_axis.data;
-        let [m02, m12, m22] = z_axis.data;
-        let two = one + one;
-        let four = two + two;
-        let trace = m00 + m11 + m22;
-
-        let quaternion = if trace > zero {
-            let scale = (trace + one).sqrt() * two;
-            Quaternion::new(
-                scale / four,
-                (m21 - m12) / scale,
-                (m02 - m20) / scale,
-                (m10 - m01) / scale,
-            )
-        } else if m00 > m11 && m00 > m22 {
-            let scale = (one + m00 - m11 - m22).sqrt() * two;
-            Quaternion::new(
-                (m21 - m12) / scale,
-                scale / four,
-                (m01 + m10) / scale,
-                (m02 + m20) / scale,
-            )
-        } else if m11 > m22 {
-            let scale = (one + m11 - m00 - m22).sqrt() * two;
-            Quaternion::new(
-                (m02 - m20) / scale,
-                (m01 + m10) / scale,
-                scale / four,
-                (m12 + m21) / scale,
-            )
-        } else {
-            let scale = (one + m22 - m00 - m11).sqrt() * two;
-            Quaternion::new(
-                (m10 - m01) / scale,
-                (m02 + m20) / scale,
-                (m12 + m21) / scale,
-                scale / four,
-            )
-        };
-
-        // An accepted basis is within the caller's declared rotation tolerance,
-        // so this finite quaternion has non-zero norm. Normalization makes the
-        // representation exact at the unit-quaternion boundary without
-        // repairing the input columns themselves.
-        Ok(Self::new_unchecked(quaternion.normalize()))
+        Ok(())
     }
 }

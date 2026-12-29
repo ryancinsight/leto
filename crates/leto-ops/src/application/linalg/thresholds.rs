@@ -15,6 +15,8 @@ pub(crate) fn rank_pivot_ratio<T: RealScalar>() -> T {
     T::ONE.div(T::from_f64(RANK_PIVOT_DENOMINATOR))
 }
 
+/// Native formats use their exact constants. Other formats probe as below.
+///
 /// Machine epsilon of `T`: the gap between `1` and the next representable
 /// value, found by halving from `1` until `1 + ε/2` rounds back to `1`.
 ///
@@ -22,6 +24,9 @@ pub(crate) fn rank_pivot_ratio<T: RealScalar>() -> T {
 /// computed through `T`'s own addition, so it is the epsilon of the arithmetic
 /// the kernels actually perform. `O(p)` for a `p`-bit significand.
 pub(crate) fn machine_epsilon<T: RealScalar>() -> T {
+    if let Some(limits) = T::NATIVE_LIMITS {
+        return limits.0;
+    }
     let half = T::ONE.div(T::from_count(2));
     let mut epsilon = T::ONE;
     while T::ONE.add(epsilon.mul(half)) > T::ONE {
@@ -42,6 +47,9 @@ pub(crate) fn machine_epsilon<T: RealScalar>() -> T {
 /// criterion computed entirely through `T`'s own arithmetic (no per-format
 /// exponent-width constant). `O(p)` for a `p`-bit exponent range.
 pub(crate) fn safe_min<T: RealScalar>() -> T {
+    if let Some(limits) = T::NATIVE_LIMITS {
+        return limits.1;
+    }
     let eps = machine_epsilon::<T>();
     let two = T::from_count(2);
     let mut candidate = T::ONE;
@@ -59,6 +67,9 @@ pub(crate) fn safe_min<T: RealScalar>() -> T {
 /// two — computed through `T`'s own arithmetic like [`safe_min`]. (The scalar
 /// contract's `MAX_VALUE` is the reduction identity `+∞`, not this.)
 pub(crate) fn overflow_threshold<T: RealScalar>() -> T {
+    if let Some(limits) = T::NATIVE_LIMITS {
+        return limits.2;
+    }
     let two = T::from_count(2);
     let mut power = T::ONE;
     loop {

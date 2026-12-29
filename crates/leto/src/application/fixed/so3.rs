@@ -5,12 +5,6 @@ use super::FixedMatrix;
 use crate::geometry::Vector3;
 use eunomia::RealField;
 
-#[inline]
-fn mat3_identity<T: RealField>() -> FixedMatrix<T, 3, 3> {
-    let (z, o) = (T::ZERO, T::ONE);
-    FixedMatrix::from_rows([[o, z, z], [z, o, z], [z, z, o]])
-}
-
 impl<T: RealField> FixedMatrix<T, 3, 3> {
     /// Determinant of a 3×3 matrix.
     #[inline]
@@ -50,147 +44,66 @@ impl<T: RealField> FixedMatrix<T, 3, 3> {
         Self::from_rows([[z, -v.z, v.y], [v.z, z, -v.x], [-v.y, v.x, z]])
     }
 
-    /// Exponential map `so(3) → SO(3)` using Rodrigues' formula with a 3-term
-    /// small-angle Taylor series and cancellation-free `2 sin²(θ/2) / θ²`.
+    /// Exponential map using a half-angle quaternion.
     #[inline]
     #[must_use]
     pub fn so3_exp(omega: Vector3<T>) -> Self {
         so3_exp(omega)
     }
 
-    /// Logarithm map `SO(3) → so(3)` returning the axis-angle vector.
-    ///
-    /// Uses `atan2(‖v‖, tr - 1)`, a 2nd-order Taylor series near `0`, and
-    /// dominant-column extraction of symmetric `R + Rᵀ + (1 - tr(R)) I` near `π`.
+    /// Principal axis-angle vector. See [`so3_log`].
     #[must_use]
     pub fn so3_log(&self) -> Vector3<T> {
         so3_log(self)
     }
 }
 
-/// Exponential map `so(3) → SO(3)` using Rodrigues' formula with small-angle
-/// Taylor series and cancellation-free `2 sin²(θ/2) / θ²`.
+/// Rotation matrix of a finite axis-angle vector in radians.
 #[inline]
 #[must_use]
 pub fn so3_exp<T: RealField>(omega: Vector3<T>) -> FixedMatrix<T, 3, 3> {
-    let theta2 = omega.norm_squared();
-    let k = FixedMatrix::cross_matrix(omega);
-    let k2 = k * k;
-    let half = T::from_f64(0.5);
-    if theta2 < T::EPSILON.sqrt() {
-        let theta4 = theta2 * theta2;
-        let a = T::ONE - theta2 / T::from_f64(6.0) + theta4 / T::from_f64(120.0);
-        let b = half - theta2 / T::from_f64(24.0) + theta4 / T::from_f64(720.0);
-        return mat3_identity() + k * a + k2 * b;
-    }
-    let theta = theta2.sqrt();
-    let s = theta.sin() / theta;
-    let s2 = (theta * half).sin();
-    let c = (s2 + s2) * s2 / theta2;
-    mat3_identity() + k * s + k2 * c
+    crate::geometry::so3_exp(omega)
 }
 
-/// Logarithm map `SO(3) → so(3)` returning the axis-angle rotation vector.
-///
-/// Uses `atan2(‖v‖, tr - 1)` for precision near both `0` and `π`.
+fn invalid<T: RealField>() -> Vector3<T> {
+    Vector3::from_array([T::from_f64(f64::NAN); 3])
+}
+
+/// Principal rotation vector, or NaNs for invalid bases.
+/// Use [`crate::geometry::so3_log`] for explicit validation errors.
 #[must_use]
 pub fn so3_log<T: RealField>(r: &FixedMatrix<T, 3, 3>) -> Vector3<T> {
-    let trace = r.trace();
-    let v = Vector3::new(
-        r[(2, 1)] - r[(1, 2)],
-        r[(0, 2)] - r[(2, 0)],
-        r[(1, 0)] - r[(0, 1)],
-    );
-    let v_norm = v.norm();
-    let theta = v_norm.atan2(trace - T::ONE);
-    let half = T::from_f64(0.5);
-    let small = T::EPSILON.sqrt() * T::from_f64(10.0);
-    if theta < small {
-        let scale = half * (T::ONE + theta * theta / T::from_f64(6.0));
-        return v * scale;
-    }
-    if v_norm > small {
-        return v * (theta / v_norm);
-    }
-    // Near pi: extract dominant column of symmetric M = R + Rᵀ + (1 - tr(R)) I.
-    let one_minus_tr = T::ONE - trace;
-    let mut best_axis = Vector3::new(T::ONE, T::ZERO, T::ZERO);
-    let mut best_norm = T::ZERO;
-    for i in 0..3 {
-        let c0 = r[(0, i)] + r[(i, 0)] + if i == 0 { one_minus_tr } else { T::ZERO };
-        let c1 = r[(1, i)] + r[(i, 1)] + if i == 1 { one_minus_tr } else { T::ZERO };
-        let c2 = r[(2, i)] + r[(i, 2)] + if i == 2 { one_minus_tr } else { T::ZERO };
-        let n = (c0 * c0 + c1 * c1 + c2 * c2).sqrt();
-        if n > best_norm {
-            best_norm = n;
-            best_axis = Vector3::new(c0 / n, c1 / n, c2 / n);
-        }
-    }
-    if v_norm > T::ZERO && best_axis.dot(v) < T::ZERO {
-        best_axis = -best_axis;
-    }
-    best_axis * theta
+    crate::geometry::so3_log(*r).unwrap_or_else(|_| invalid())
 }
 
-/// Left Jacobian `J_l(ω)` of `SO(3)` used by [`se3_exp`].
-#[inline]
-fn so3_left_jacobian<T: RealField>(omega: Vector3<T>) -> FixedMatrix<T, 3, 3> {
-    let theta2 = omega.norm_squared();
-    let k = FixedMatrix::cross_matrix(omega);
-    let k2 = k * k;
-    let half = T::from_f64(0.5);
-    if theta2 < T::EPSILON.sqrt() {
-        let theta4 = theta2 * theta2;
-        let b = half - theta2 / T::from_f64(24.0) + theta4 / T::from_f64(720.0);
-        let c = T::from_f64(1.0 / 6.0) - theta2 / T::from_f64(120.0) + theta4 / T::from_f64(5040.0);
-        return mat3_identity() + k * b + k2 * c;
-    }
-    let theta = theta2.sqrt();
-    let s2 = (theta * half).sin();
-    let b = (s2 + s2) * s2 / theta2;
-    let c = (theta - theta.sin()) / (theta2 * theta);
-    mat3_identity() + k * b + k2 * c
-}
-
-/// Inverse left Jacobian `J_l(ω)⁻¹` of `SO(3)` used by [`se3_log`].
-#[inline]
-fn so3_left_jacobian_inv<T: RealField>(omega: Vector3<T>) -> FixedMatrix<T, 3, 3> {
-    let theta2 = omega.norm_squared();
-    let k = FixedMatrix::cross_matrix(omega);
-    let k2 = k * k;
-    let half = T::from_f64(0.5);
-    if theta2 < T::EPSILON.sqrt() {
-        let c = T::from_f64(1.0 / 12.0) + theta2 / T::from_f64(720.0);
-        return mat3_identity() - k * half + k2 * c;
-    }
-    let theta = theta2.sqrt();
-    let half_theta = theta * half;
-    let cot_half = half_theta.cos() / half_theta.sin();
-    let c = (T::ONE - half_theta * cot_half) / theta2;
-    mat3_identity() - k * half + k2 * c
-}
-
-/// Exponential map `se(3) → SE(3)` mapping twist `(ω, v)` to `(R, t)`.
-///
-/// Computes `R = exp([ω]ₓ)` and `t = J_l(ω) v`.
+/// Exponential map from an angular and linear twist to rotation and translation.
+/// Non-representable poses produce a NaN translation.
 #[must_use]
 pub fn se3_exp<T: RealField>(
     omega: Vector3<T>,
     v: Vector3<T>,
 ) -> (FixedMatrix<T, 3, 3>, Vector3<T>) {
-    let r = so3_exp(omega);
-    let t = so3_left_jacobian(omega) * v;
-    (r, t)
+    let [x, y, z] = omega.into_array();
+    let [a, b, c] = v.into_array();
+    match crate::geometry::se3_exp([x, y, z, a, b, c]) {
+        Some(pose) => (
+            pose.rotation.into_inner().to_rotation_matrix3(),
+            pose.translation,
+        ),
+        None => (so3_exp(omega), invalid()),
+    }
 }
 
-/// Logarithm map `SE(3) → se(3)` mapping `(R, t)` to twist `(ω, v)`.
-///
-/// Computes `ω = log(R)` and `v = J_l(ω)⁻¹ t`.
+/// Principal logarithm as angular and linear twist components.
+/// Invalid poses produce NaNs. Use [`crate::geometry::se3_log_columns`]
+/// for an explicit failure result.
 #[must_use]
 pub fn se3_log<T: RealField>(r: &FixedMatrix<T, 3, 3>, t: Vector3<T>) -> (Vector3<T>, Vector3<T>) {
-    let omega = so3_log(r);
-    let v = so3_left_jacobian_inv(omega) * t;
-    (omega, v)
+    let col = |j: usize| Vector3::new(r[(0, j)], r[(1, j)], r[(2, j)]);
+    match crate::geometry::se3_log_columns(col(0), col(1), col(2), t) {
+        Some([x, y, z, a, b, c]) => (Vector3::new(x, y, z), Vector3::new(a, b, c)),
+        None => (invalid(), invalid()),
+    }
 }
 
 #[cfg(test)]
