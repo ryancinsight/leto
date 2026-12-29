@@ -3,7 +3,7 @@ use leto::{
     geometry::{se3_exp, se3_log_columns},
     Vector3,
 };
-use leto_ops::{kabsch_rigid, umeyama_similarity};
+use leto_ops::{kabsch_rigid_arrays, umeyama_similarity_arrays};
 use std::{
     alloc::{GlobalAlloc, Layout, System},
     hint::black_box as bb,
@@ -73,9 +73,19 @@ fn main() {
             .iter()
             .map(|[a, b, c]| [-b + 1., a - 2., c + 3.])
             .collect();
-        check("Kabsch", n, || kabsch_rigid(bb(&x), bb(&y)).expect("fit"));
+        check("Kabsch", n, || {
+            kabsch_rigid_arrays(bb(&x), bb(&y)).expect("fit")
+        });
         check("Umeyama", n, || {
-            umeyama_similarity(bb(&x), bb(&y)).expect("fit")
+            umeyama_similarity_arrays(bb(&x), bb(&y)).expect("fit")
+        });
+        let vx: Vec<_> = x.into_iter().map(Vector3::from_array).collect();
+        let vy: Vec<_> = y.into_iter().map(Vector3::from_array).collect();
+        check("Kabsch vectors", n, || {
+            leto_ops::kabsch_rigid(bb(&vx), bb(&vy)).expect("fit")
+        });
+        check("Umeyama vectors", n, || {
+            leto_ops::umeyama_similarity(bb(&vx), bb(&vy)).expect("fit")
         });
     }
 }

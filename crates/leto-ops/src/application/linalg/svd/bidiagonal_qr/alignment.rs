@@ -40,7 +40,7 @@ pub enum AlignmentError {
 
 /// Fit source to target. Rank-deficient inputs retain proper orthogonal
 /// factors. Callers needing a determined pose should inspect the rank.
-pub fn kabsch_rigid<T: RealScalar + RealField>(
+pub fn kabsch_rigid_arrays<T: RealScalar + RealField>(
     source: &[[T; 3]],
     target: &[[T; 3]],
 ) -> Result<Alignment3<T>, AlignmentError> {
@@ -62,7 +62,7 @@ pub fn kabsch_rigid_by<T: RealScalar + RealField>(
 
 /// Fit a positive uniform scale, proper rotation and translation using
 /// the reflection-corrected singular trace divided by source variance.
-pub fn umeyama_similarity<T: RealScalar + RealField>(
+pub fn umeyama_similarity_arrays<T: RealScalar + RealField>(
     source: &[[T; 3]],
     target: &[[T; 3]],
 ) -> Result<Alignment3<T>, AlignmentError> {
@@ -74,7 +74,7 @@ pub fn umeyama_similarity<T: RealScalar + RealField>(
 
 // Centre relative to the first point to reduce cancellation for large
 // offsets. Divide out independent cloud scales before forming products.
-fn fit<T: RealScalar + RealField, const SIM: bool>(
+pub(in crate::application::linalg) fn fit<T: RealScalar + RealField, const SIM: bool>(
     n: usize,
     pair: impl Fn(usize) -> ([T; 3], [T; 3]),
 ) -> Result<Alignment3<T>, AlignmentError> {

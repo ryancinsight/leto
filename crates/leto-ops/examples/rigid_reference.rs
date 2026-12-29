@@ -3,7 +3,7 @@ use leto::{
     geometry::{se3_exp, se3_log, se3_log_columns, so3_exp, so3_log},
     FixedMatrix, Vector3,
 };
-use leto_ops::{kabsch_rigid, umeyama_similarity};
+use leto_ops::{kabsch_rigid_arrays, umeyama_similarity_arrays};
 use std::io::{self, BufRead};
 macro_rules! check {
     ($t:ty,$mode:ident,$fields:ident) => {{
@@ -32,7 +32,7 @@ macro_rules! check {
         } else {
             let (x, y) = a.split_at(a.len() / 2);
             let (x, y) = (x.as_chunks::<3>().0, y.as_chunks::<3>().0);
-            for fit in [kabsch_rigid(x, y), umeyama_similarity(x, y)] {
+            for fit in [kabsch_rigid_arrays(x, y), umeyama_similarity_arrays(x, y)] {
                 let fit = fit.expect("solvable");
                 out.extend(fit.rotation.iter().copied());
                 out.extend(fit.translation);

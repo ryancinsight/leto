@@ -34,7 +34,7 @@ pub use arithmetic::ScalarOperand;
 pub use array::Array;
 pub use assign::{transpose_copy, transpose_copy_strided};
 pub use dynamic::ArrayD;
-pub use fixed::{FixedMatrix, FixedVector};
+pub use fixed::{se3_exp, se3_log, so3_exp, so3_log, FixedMatrix, FixedVector};
 pub use iter::{
     AxisChunks, AxisIter, AxisIterMut, ElementIter, ElementIterMut, ExactChunks, IndexedIter,
     IndexedIterMut, Lanes, LanesMut, TaskPartitionMut, TaskPartitionsMut, Tiles, Windows,

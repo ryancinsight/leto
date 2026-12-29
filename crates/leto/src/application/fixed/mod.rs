@@ -10,7 +10,9 @@
 
 mod linalg;
 mod matrix;
+mod so3;
 mod vector;
 
 pub use matrix::FixedMatrix;
+pub use so3::{se3_exp, se3_log, so3_exp, so3_log};
 pub use vector::FixedVector;
