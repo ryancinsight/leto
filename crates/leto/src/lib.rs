@@ -48,10 +48,11 @@ pub use application::stencil::{BoundaryCondition, Laplacian2D, LaplacianError, L
 pub use application::view::{ArrayView, ArrayViewMut};
 pub use application::{
     concat, concat_into, covariance, mean_all, mean_axis, median_all, median_axis, pad, pad_into,
-    padded_shape, pearson_correlation, quantile_all, quantile_axis, split, stack, stack_into,
-    sum_all, sum_axis, transpose_copy, transpose_copy_strided, Array1, Array2, Array3, Array4,
-    ArrayD, ArrayView1, ArrayView2, ArrayView3, ArrayView4, ArrayViewMut1, ArrayViewMut2,
-    ArrayViewMut3, ArrayViewMut4, AxisChunks, AxisIter, AxisIterMut, ElementIter, ElementIterMut,
-    ExactChunks, FixedMatrix, FixedVector, IndexedIter, IndexedIterMut, Interpolation, Lanes,
-    LanesMut, PadWidth, ScalarOperand, TaskPartitionMut, TaskPartitionsMut, Tiles, Windows,
+    padded_shape, pearson_correlation, quantile_all, quantile_axis, se3_exp, se3_log, so3_exp,
+    so3_log, split, stack, stack_into, sum_all, sum_axis, transpose_copy, transpose_copy_strided,
+    Array1, Array2, Array3, Array4, ArrayD, ArrayView1, ArrayView2, ArrayView3, ArrayView4,
+    ArrayViewMut1, ArrayViewMut2, ArrayViewMut3, ArrayViewMut4, AxisChunks, AxisIter, AxisIterMut,
+    ElementIter, ElementIterMut, ExactChunks, FixedMatrix, FixedVector, IndexedIter,
+    IndexedIterMut, Interpolation, Lanes, LanesMut, PadWidth, ScalarOperand, TaskPartitionMut,
+    TaskPartitionsMut, Tiles, Windows,
 };

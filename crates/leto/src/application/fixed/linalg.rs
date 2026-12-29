@@ -57,21 +57,6 @@ impl FixedMatrix<f64, 3, 3> {
         ]
     }
 
-    /// Determinant of a 3x3 matrix.
-    pub fn determinant(&self) -> f64 {
-        let a = self[(0, 0)];
-        let b = self[(0, 1)];
-        let c = self[(0, 2)];
-        let d = self[(1, 0)];
-        let e = self[(1, 1)];
-        let f = self[(1, 2)];
-        let g = self[(2, 0)];
-        let h = self[(2, 1)];
-        let i = self[(2, 2)];
-
-        a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g)
-    }
-
     /// Eigendecomposition of a real symmetric 3x3 matrix.
     ///
     /// Uses scale-invariant deviatoric eigenvalues with the trigonometric cubic
@@ -292,21 +277,9 @@ impl FixedMatrix<f64, 3, 3> {
         Vector3::new(self[(row, 0)], self[(row, 1)], self[(row, 2)])
     }
 
-    /// Skew-symmetric cross-product matrix `[v]ₓ` such that `[v]ₓ u = v × u`.
-    #[inline]
-    pub fn cross_matrix(v: Vector3<f64>) -> Self {
-        Self::from_rows([[0.0, -v.z, v.y], [v.z, 0.0, -v.x], [-v.y, v.x, 0.0]])
-    }
-
     /// SO(3) rotation matrix from a scaled-axis rotation vector (Rodrigues formula).
     pub fn from_rotation_vector(rotvec: Vector3<f64>) -> Self {
-        let theta = rotvec.norm();
-        if theta < 1e-12 {
-            return Self::identity() + Self::cross_matrix(rotvec);
-        }
-        let k = Self::cross_matrix(rotvec / theta);
-        let (s, c) = theta.sin_cos();
-        Self::identity() + k * s + (k * k) * (1.0 - c)
+        Self::so3_exp(rotvec)
     }
 
     /// Rotation matrix from extrinsic/intrinsic Euler angles `Rz(yaw) * Ry(pitch) * Rx(roll)`.
@@ -320,22 +293,6 @@ impl FixedMatrix<f64, 3, 3> {
         let ry = Self::from_rows([[cp, 0.0, sp], [0.0, 1.0, 0.0], [-sp, 0.0, cp]]);
         let rz = Self::from_rows([[cy, -sy, 0.0], [sy, cy, 0.0], [0.0, 0.0, 1.0]]);
         rz * ry * rx
-    }
-
-    /// Outer product `a * bᵀ` of two 3-vectors.
-    #[inline]
-    pub fn outer_product(a: Vector3<f64>, b: Vector3<f64>) -> Self {
-        Self::from_rows([
-            [a.x * b.x, a.x * b.y, a.x * b.z],
-            [a.y * b.x, a.y * b.y, a.y * b.z],
-            [a.z * b.x, a.z * b.y, a.z * b.z],
-        ])
-    }
-
-    /// Sum of the main diagonal entries.
-    #[inline]
-    pub fn trace(&self) -> f64 {
-        self[(0, 0)] + self[(1, 1)] + self[(2, 2)]
     }
 
     /// Frobenius norm `√(Σ aᵢⱼ²)`.
@@ -718,7 +675,7 @@ mod tests {
 
         let eul = FixedMatrix::from_euler_xyz(0.3, -0.2, 0.7);
         assert!((eul.determinant() - 1.0).abs() < 1e-12);
-        let q = Quaternion::new(1.0, 0.2, -0.1, 0.3).normalize();
+        let q = Quaternion::new(1.0_f64, 0.2, -0.1, 0.3).normalize();
         let qm = q.to_rotation_matrix3();
         assert!((qm.determinant() - 1.0).abs() < 1e-12);
 
