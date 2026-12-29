@@ -298,15 +298,9 @@ impl FixedMatrix<f64, 3, 3> {
         Self::from_rows([[0.0, -v.z, v.y], [v.z, 0.0, -v.x], [-v.y, v.x, 0.0]])
     }
 
-    /// SO(3) rotation matrix from a scaled-axis rotation vector (Rodrigues formula).
+    /// SO(3) rotation matrix from a scaled-axis rotation vector in radians.
     pub fn from_rotation_vector(rotvec: Vector3<f64>) -> Self {
-        let theta = rotvec.norm();
-        if theta < 1e-12 {
-            return Self::identity() + Self::cross_matrix(rotvec);
-        }
-        let k = Self::cross_matrix(rotvec / theta);
-        let (s, c) = theta.sin_cos();
-        Self::identity() + k * s + (k * k) * (1.0 - c)
+        crate::geometry::so3_exp(rotvec)
     }
 
     /// Rotation matrix from extrinsic/intrinsic Euler angles `Rz(yaw) * Ry(pitch) * Rx(roll)`.
