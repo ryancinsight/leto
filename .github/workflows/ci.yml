@@ -158,6 +158,19 @@ jobs:
       - name: Build documentation
         run: cargo doc --locked --workspace --no-deps
 
+      - name: Check rigid maps and fits against SciPy and measure heap traffic and time
+        env:
+          OPENBLAS_NUM_THREADS: "1"
+        run: |
+          set -euo pipefail
+          cost=crates/leto-ops/examples/rigid_cost.rs
+          test ! -e "$cost"
+          trap 'rm -f "$cost"' EXIT
+          cp scripts/bench/rigid_cost.rs "$cost"
+          cargo build --locked --release -p leto-ops --example rigid_reference --example rigid_cost
+          python scripts/rigid_reference.py
+          target/release/examples/rigid_cost
+
   python-wheel:
     name: Python wheel import and parity
     runs-on: ubuntu-latest

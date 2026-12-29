@@ -26,7 +26,7 @@ for bits,dtype in [(64,np.float64),(32,np.float32)]:
             axis=rng.standard_normal(3)
             w=rounded(np.r_[axis*theta/np.linalg.norm(axis),rng.normal(size=3)])
             g=mat(w)
-            submit("lie",w,g[:3,:3])
+            submit("lie",w,g[:3,:3],g[:3,3])
             twists.append((w,g))
     clouds=[]
     for i in range(480):
@@ -52,13 +52,14 @@ for bits,dtype in [(64,np.float64),(32,np.float32)]:
         errors[name]=max(errors.get(name,0.),float(err))
     for line,(w,g) in zip(rows,twists):
         v=np.fromstring(line,sep=' ')
-        assert v.shape==(30,)
+        assert v.shape==(36,)
         record('SO3_exp',v[:9].reshape(3,3)-g[:3,:3])
         record('SO3_log_rebuilt',Rotation.from_rotvec(v[9:12]).as_matrix()-g[:3,:3])
         record('SE3_exp_R',v[12:21].reshape(3,3)-g[:3,:3])
         record('SE3_exp_t',v[21:24]-g[:3,3])
-        record('SE3_log_rebuilt',mat(v[24:])-g)
-        if np.linalg.norm(w[:3])<np.pi-1e-4:record('twist',v[24:]-w)
+        record('SE3_log_rebuilt',mat(v[24:30])-g)
+        if np.linalg.norm(w[:3])<np.pi-1e-4:record('twist',v[24:30]-w)
+        record('SE3_columns_rebuilt',mat(v[30:])-g)
     for line,(x,y,scale) in zip(rows[len(twists):],clouds):
         xc=x-x.mean(0)
         yc=y-y.mean(0)

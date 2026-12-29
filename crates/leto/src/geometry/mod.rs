@@ -18,7 +18,7 @@ pub mod vector;
 
 pub use frame::{CoordinateFrame, Kji, Lps, Ras, Unframed, Xyz};
 pub use isometry::{Isometry3, Translation3};
-pub use lie::{se3_exp, se3_log, so3_exp, so3_log};
+pub use lie::{se3_exp, se3_log, se3_log_columns, so3_exp, so3_log};
 pub use point::{Point, Point1, Point2, Point3};
 pub use quaternion::{Quaternion, UnitQuaternion};
 pub use rotation::RotationBasisError;

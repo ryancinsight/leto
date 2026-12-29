@@ -1,6 +1,6 @@
 //! Line-oriented bridge for the independent NumPy/SciPy qualification.
 use leto::{
-    geometry::{se3_exp, se3_log, so3_exp, so3_log},
+    geometry::{se3_exp, se3_log, se3_log_columns, so3_exp, so3_log},
     FixedMatrix, Vector3,
 };
 use leto_ops::{kabsch_rigid, umeyama_similarity};
@@ -26,6 +26,9 @@ macro_rules! check {
             );
             out.extend(g.translation.into_array());
             out.extend(se3_log(g).expect("finite"));
+            let col = |j: usize| Vector3::new(r[(0, j)], r[(1, j)], r[(2, j)]);
+            let t = Vector3::new(a[15], a[16], a[17]);
+            out.extend(se3_log_columns(col(0), col(1), col(2), t).expect("reference pose"));
         } else {
             let (x, y) = a.split_at(a.len() / 2);
             let (x, y) = (x.as_chunks::<3>().0, y.as_chunks::<3>().0);

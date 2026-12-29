@@ -35,3 +35,17 @@ fn half_turn_and_invalid_rotations() {
         assert!((so3_log(so3_exp(w)).expect("rotation") - w).norm() < 2e-14);
     }
 }
+
+#[test]
+fn matrix_log_rejects_non_rigid_and_non_finite_input() {
+    use leto::geometry::se3_log_columns;
+    let x = Vector3::new(1_f64, 0., 0.);
+    let y = Vector3::new(0., 1., 0.);
+    let z = Vector3::new(0., 0., 1.);
+    assert!(se3_log_columns(x, y, -z, x).is_none());
+    assert!(se3_log_columns(x, x, z, x).is_none());
+    assert!(se3_log_columns(x * 1.01, y, z, x).is_none());
+    assert!(se3_log_columns(x, y, z, x * f64::INFINITY).is_none());
+    assert!(se3_log_columns(x * f64::NAN, y, z, x).is_none());
+    assert!(se3_log_columns(x * (1. + 0.8 * f64::EPSILON.sqrt()), y, z, x).is_some());
+}
