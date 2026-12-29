@@ -49,6 +49,8 @@ pub mod properties;
 pub mod qr;
 /// Compact-WY block Householder reflectors (BLAS-3 reflector aggregation).
 pub(crate) mod reflector_block;
+/// Closed-form 3-D rigid (Kabsch) and similarity (Umeyama) point-set alignment.
+pub mod rigid;
 /// Exact power-of-two balancing of factorization inputs.
 pub(crate) mod scaling;
 /// Real Schur decomposition `A = Q T Qᵀ` via Francis double-shift QR.
@@ -95,6 +97,7 @@ pub use properties::{
     matrix_rank, matrix_rank_diagnostics, matrix_rank_with_tolerance, trace, MatrixRankDiagnostics,
 };
 pub use qr::{qr_decompose, solve_least_squares, QrDecomposition};
+pub use rigid::{kabsch_rigid, umeyama_similarity, RigidTransform3, SimilarityTransform3};
 pub use schur::{schur, RealSchur};
 pub use svd::{pinv, singular_values, svd_decompose, SvdDecomposition};
 pub use symmetric_qr::{symmetric_eigen_qr, SymmetricEigenWorkspace};
