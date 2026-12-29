@@ -38,6 +38,9 @@ pub use application::convolution::{
     ConvolutionParameters, TransposedConvolutionGradients, TransposedConvolutionParameters,
 };
 pub use application::embedding::{embedding_gather, embedding_gather_into};
+pub use application::linalg::svd::bidiagonal_qr::alignment::{
+    kabsch_rigid, kabsch_rigid_by, umeyama_similarity, Alignment3, AlignmentError,
+};
 pub use application::linalg::{
     bidiagonalize, bunch_kaufman, cholesky_decompose, cholesky_det, cholesky_inv, cholesky_solve,
     col_piv_qr, complex_inv, complex_solve, det, eigenvalues, full_piv_lu, hermitian_eigen_jacobi,
