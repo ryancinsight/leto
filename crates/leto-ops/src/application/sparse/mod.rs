@@ -61,6 +61,7 @@ mod dense_compression;
 mod lu_numeric;
 mod lu_sparse;
 mod lu_symbolic;
+pub mod polynomial;
 mod spgemm;
 mod spmm;
 mod spmv;

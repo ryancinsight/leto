@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / ".github" / "workflows" / "rust-release.yml"
 ATLAS = "https://github.com/ryancinsight/atlas.git"
 COMMAND_TIMEOUT_SECONDS = 60
-PENDING_REVISION = "b760c699a7191eb512db8708dab318c1c651517e"
+PENDING_REVISION = "e8830407d7086bcb142a0cfa309041555a1faced"
 
 
 def yaml_block(text: str, heading: str, indent: int) -> str:
@@ -63,10 +63,15 @@ class RustReleaseWorkflowTests(unittest.TestCase):
             f"crates-publish-pending.yml@{PENDING_REVISION}",
             pending,
         )
+        branch = "release/leto-ops-0.63.x"
+        self.assertIn(f"branches: [{branch}]", yaml_block(text, "push:", 2))
+        self.assertIn(f"maintenance-branch: {branch}", pending)
         self.assertIn(
-            "if: github.event_name == 'push' || github.event_name == 'schedule'",
+            f"if: github.event_name == 'push' && github.ref == 'refs/heads/{branch}'",
             pending,
         )
+        self.assertNotIn("  schedule:", text)
+
         def manifest(path: str) -> dict:
             return tomllib.loads((ROOT / path / "Cargo.toml").read_text(encoding="utf-8"))
 
@@ -85,7 +90,14 @@ class RustReleaseWorkflowTests(unittest.TestCase):
             expected[package["name"]] = version
         self.assertEqual(set(expected), {"leto", "leto-ops"})
         cohorts = re.findall(r"(?m)^      cohort-json: '(.+)'$", pending)
-        self.assertEqual([json.loads(value) for value in cohorts], [expected])
+        self.assertEqual(expected["leto"], "0.58.0")
+        self.assertRegex(expected["leto-ops"], r"^0\.63\.[1-9][0-9]*$")
+        scope = {"leto-ops": expected["leto-ops"]}
+        self.assertEqual([json.loads(value) for value in cohorts], [scope])
+        ci = (WORKFLOW.parent / "ci.yml").read_text(encoding="utf-8")
+        plan = yaml_block(ci, "package-plan:", 2)
+        planned = re.findall(r"(?m)^          cohort-json: '(.+)'$", plan)
+        self.assertEqual([json.loads(value) for value in planned], [scope])
         self.assertIn("semver-baseline-source: locked-registry", pending)
 
         manual = yaml_block(text, "publish:", 2)
@@ -184,6 +196,7 @@ class RustReleaseWorkflowTests(unittest.TestCase):
                     "archive",
                     "FETCH_HEAD",
                     ".github/actions/crates-pending",
+                    "scripts/atlas_crate_requirements.py",
                 ],
                 cwd=root,
                 capture_output=True,
@@ -196,14 +209,18 @@ class RustReleaseWorkflowTests(unittest.TestCase):
                 archived.stderr.decode(errors="replace"),
             )
             with tarfile.open(fileobj=io.BytesIO(archived.stdout)) as archive:
-                member = archive.getmember(
-                    ".github/actions/crates-pending/crates_pending.py"
-                )
-                source = archive.extractfile(member)
-                if source is None:
-                    self.fail("pinned action archive lacks its executable helper")
-                helper = root / "crates_pending.py"
-                helper.write_bytes(source.read())
+                # Preserve the pinned action's relative import of Atlas's shared parser.
+                entry = ".github/actions/crates-pending/crates_pending.py"
+                for name in (entry, "scripts/atlas_crate_requirements.py"):
+                    member = archive.getmember(name)
+                    self.assertTrue(member.isfile(), name)
+                    source = archive.extractfile(member)
+                    if source is None:
+                        self.fail(f"pinned action archive lacks {name}")
+                    target = root / name
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_bytes(source.read())
+                helper = root / entry
 
             workspace = root / "empty-workspace"
             workspace.mkdir()

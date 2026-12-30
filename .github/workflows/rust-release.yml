@@ -4,9 +4,7 @@ on:
   release:
     types: [published]
   push:
-    branches: [main]
-  schedule:
-    - cron: "2 6 * * *"
+    branches: [release/leto-ops-0.63.x]
   workflow_dispatch:
     inputs:
       package:
@@ -22,7 +20,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: crates-release-${{ github.event.release.tag_name || inputs.package || github.event_name }}
+  group: crates-release-leto-ops-063-${{ github.event.release.tag_name || inputs.package || github.event_name }}
   cancel-in-progress: false
 
 jobs:
@@ -60,11 +58,11 @@ jobs:
       dispatch-package: ${{ inputs.package }}
       dispatch-version: ${{ inputs.version }}
 
-  # Keep this list in sync with the two public manifests. Python stays private.
+  # This maintenance branch publishes only the 0.63 patch. Main owns 0.64 and later.
   publish-pending:
     name: Publish pending crate versions
-    if: github.event_name == 'push' || github.event_name == 'schedule'
-    uses: ryancinsight/atlas/.github/workflows/crates-publish-pending.yml@b760c699a7191eb512db8708dab318c1c651517e
+    if: github.event_name == 'push' && github.ref == 'refs/heads/release/leto-ops-0.63.x'
+    uses: ryancinsight/atlas/.github/workflows/crates-publish-pending.yml@e8830407d7086bcb142a0cfa309041555a1faced
     permissions:
       contents: write # creates the release tags
       id-token: write # OIDC trusted publishing; no stored registry token.
@@ -72,4 +70,5 @@ jobs:
       rust-toolchain: "1.97.0"
       semver-baseline-source: locked-registry
       tag-prefix: crate-
-      cohort-json: '{"leto":"0.58.0","leto-ops":"0.63.0"}'
+      maintenance-branch: release/leto-ops-0.63.x
+      cohort-json: '{"leto-ops":"0.63.1"}'
