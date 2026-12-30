@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   qualify:
-    name: Sparse correctness, allocation and timing (pinned providers)
+    name: Sparse correctness, allocation and timing
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
@@ -24,33 +24,16 @@ jobs:
         with:
           path: subject
           persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: ryancinsight/hermes
-          ref: 2e016ec6c1c62403fb6740be7fa351d9a227049e
-          path: hermes
-          persist-credentials: false
       - uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4
         with:
           toolchain: 1.97.0
-      - name: Resolve draft-only provider sources in this job
-        working-directory: subject
-        run: |
-          set -euo pipefail
-          # Keep published sibling crates on the same registry source as the consumer.
-          sed -i -E 's@path = "\.\./hermes-simd-[^"]+", @@g' ../hermes/crates/hermes-simd/Cargo.toml
-          cat >> Cargo.toml <<'PROVIDERS'
-
-          [patch.crates-io]
-          hermes-simd = { path = "../hermes/crates/hermes-simd" }
-          PROVIDERS
-          cargo metadata --format-version 1 > /dev/null
       - name: Run release tests and measure the standalone executable
         working-directory: subject
         run: |
           set -euo pipefail
           export CARGO_TARGET_DIR="$RUNNER_TEMP/segment-target"
           cargo test --release --locked -p leto-ops --test segmented_polynomial -- --nocapture
+          cargo test --release --locked -p leto-ops --no-default-features --features std --test segmented_polynomial
           mkdir -p crates/leto-ops/examples
           cp scripts/bench/segment_cost.rs crates/leto-ops/examples/segment_cost.rs
           cargo build --release --locked -p leto-ops --example segment_cost
