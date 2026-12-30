@@ -34,20 +34,11 @@
 //! dense path is also the proven correctness baseline against which the
 //! sparse path is differential-tested — it stays in-tree as the oracle.
 //!
-//! # Theorem — correctness boundary
+//! # Failure contract
 //!
-//! For any nonsingular `A ∈ T^{n×n}`:
-//! - If `n ≤ self.small_switch` or `density(A) ≥ self.density_threshold`,
-//!   the dense path produces `x = A⁻¹b` up to IEEE 754 rounding (CSR
-//!   expansion is exact, dense LU is partial-pivoting stable).
-//! - Else the sparse path produces `x = A⁻¹b` up to IEEE 754 rounding
-//!   under the partial-pivoting stability guarantee (Davis 2006 §8.7;
-//!   partial-pivoting factorization is backward stable for any nonsingular
-//!   matrix).
-//!
-//! Both paths return the same typed errors on the same failure modes
-//! (`LetoError::ShapeMismatch`, `LetoError::StorageError`) so consumers'
-//! error-handling is unchanged.
+//! Both routes reject zero or relatively small pivots with
+//! [`leto::LetoError::SingularMatrix`]. A required row exchange alone
+//! permits the sparse route to retry through pivoted dense LU.
 //!
 //! `types` holds [`SparseLuSolver`], its dispatch constants, and
 //! [`OrderingStrategy`]; `solver` is the dispatch and solve/factor methods;

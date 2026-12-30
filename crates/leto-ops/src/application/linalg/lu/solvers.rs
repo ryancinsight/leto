@@ -232,7 +232,7 @@ pub fn solve<T: RealScalar>(
 pub fn det<T: RealScalar>(matrix: &ArrayView2<'_, T>) -> Result<T> {
     match lu_decompose(matrix) {
         Ok(decomposition) => Ok(decomposition.det()),
-        Err(LetoError::StorageError { reason }) if reason.contains("singular") => Ok(T::ZERO),
+        Err(LetoError::SingularMatrix { .. }) => Ok(T::ZERO),
         Err(other) => Err(other),
     }
 }

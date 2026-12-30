@@ -22,7 +22,7 @@ use super::lu::{lu_decompose, LuDecomposition};
 ///
 /// # Errors
 /// [`LetoError::ShapeMismatch`] if any matrix is non-square.  Singular matrices
-/// return [`LetoError::StorageError`] from the first singular index.
+/// return [`LetoError::SingularMatrix`] from the first singular index.
 pub fn lu_batch<T: RealScalar>(matrices: &ArrayView3<'_, T>) -> Result<Vec<LuDecomposition<T>>> {
     let [batch, nrows, ncols] = matrices.shape();
     if nrows != ncols {

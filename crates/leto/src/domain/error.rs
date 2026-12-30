@@ -46,6 +46,20 @@ pub enum LetoError {
         reason: &'static str,
     },
 
+    /// LU refused a zero or numerically negligible pivot.
+    #[error("Matrix singular to working precision at factor column {column}")]
+    SingularMatrix {
+        /// Zero-based elimination step, in factor order after any reordering.
+        column: usize,
+    },
+
+    /// The sparse pattern cannot represent a required row exchange.
+    #[error("LU requires a row exchange at factor column {column}")]
+    PivotRequired {
+        /// Zero-based elimination step.
+        column: usize,
+    },
+
     /// Storage allocation or size validation failed.
     #[error("Storage error: {reason}")]
     StorageError {

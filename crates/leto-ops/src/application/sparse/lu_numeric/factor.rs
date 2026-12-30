@@ -24,10 +24,10 @@ use leto::{LetoError, Result};
 ///   `symbolic.n() != csc.nrows()`.
 /// - [`LetoError::InvalidInput`] if `csc` stores an entry outside the pattern
 ///   of `symbolic`.
-/// - [`LetoError::StorageError`] with reason "matrix singular to working
-///   precision at column `j`" if the pivot for column `j` falls below
-///   `pivot_tolerance · max(|reduced_column|)`.
-/// - [`LetoError::NumericalBreakdown`] when a row exchange is required.
+/// - [`LetoError::SingularMatrix`] for zero pivots or pivots below
+///   `pivot_tolerance` times the original column maximum magnitude.
+/// - [`LetoError::InvalidInput`] for tolerances outside the finite interval [0, 1].
+/// - [`LetoError::PivotRequired`] when a row exchange is required.
 ///
 /// # Examples
 ///
@@ -69,7 +69,7 @@ pub fn factor_numeric<'a, T: RealScalar>(
         });
     }
 
-    let tol = T::from_f64(pivot_tolerance.max(0.0));
+    let tol = super::checked_tolerance::<T>(pivot_tolerance)?;
 
     // CSC indices of A.
     let col_ptr = csc.col_ptr();
@@ -100,11 +100,20 @@ pub fn factor_numeric<'a, T: RealScalar>(
             in_pattern[row] = j;
         }
         let entries = col_ptr[j]..col_ptr[j + 1];
+        let mut original_max = T::ZERO;
         for (&row, &value) in row_indices[entries.clone()].iter().zip(&values[entries]) {
             if in_pattern[row] != j {
                 return Err(LetoError::InvalidInput(format!(
                     "SparseLu: entry ({row}, {j}) is outside the symbolic pattern"
                 )));
+            }
+            if !value.is_finite() {
+                return Err(LetoError::InvalidInput(
+                    "LU input contains a non-finite value".into(),
+                ));
+            }
+            if value.abs() > original_max {
+                original_max = value.abs();
             }
             work[row] = value;
         }
@@ -137,35 +146,27 @@ pub fn factor_numeric<'a, T: RealScalar>(
         let pivot = core::mem::replace(&mut work[j], T::ZERO);
         let mut pivot_slot = j;
         let mut pivot_mag = pivot.abs();
+        if !pivot_mag.is_finite() {
+            return Err(LetoError::NumericalBreakdown("non-finite LU pivot".into()));
+        }
         for &slot in l_rows {
             let mag = work[slot].abs();
+            if !mag.is_finite() {
+                return Err(LetoError::NumericalBreakdown(
+                    "non-finite LU candidate".into(),
+                ));
+            }
             if mag > pivot_mag {
                 pivot_mag = mag;
                 pivot_slot = slot;
             }
         }
-        // Under true partial pivoting the pivot IS the column max, so the
-        // relative threshold below fires only at an exactly zero column for
-        // tol < 1; the form is kept literal to honor the documented
-        // `pivot_tolerance` contract.
-        let max_in_col = pivot_mag;
-
-        // Singularity check: pivot magnitude below tol * max_in_col.
-        if max_in_col == T::ZERO || pivot_mag < tol * max_in_col {
-            return Err(LetoError::StorageError {
-                reason: format!(
-                    "SparseLu: matrix singular to working precision at column {j} \
-                     (pivot magnitude {pivot_mag:?} < tolerance * {max_in_col:?})"
-                ),
-            });
+        // Use the input scale before elimination, even after cancellation.
+        if pivot_mag == T::ZERO || pivot_mag < tol * original_max {
+            return Err(LetoError::SingularMatrix { column: j });
         }
-
         if pivot_slot != j {
-            return Err(LetoError::NumericalBreakdown(
-                "SparseLu: partial pivoting required for this matrix; \
-                 use the dense LU path (SparseLuSolver dispatches automatically)"
-                    .into(),
-            ));
+            return Err(LetoError::PivotRequired { column: j });
         }
 
         u_column[above_diagonal] = pivot;
@@ -178,10 +179,15 @@ pub fn factor_numeric<'a, T: RealScalar>(
         );
     }
 
+    // Reuse the now-dead symbolic membership tags for the identity
+    // permutation exposed by NumericLu. No second n-index allocation.
+    for (index, tag) in in_pattern.iter_mut().enumerate() {
+        *tag = index;
+    }
     Ok(NumericLu {
         symbolic,
         l_values,
         u_values,
-        row_perm: (0..n).collect(),
+        row_perm: in_pattern,
     })
 }

@@ -23,7 +23,7 @@
 //!    `w[0..n]` is the unreduced column `(L·U)[:, j]`. The pivot row is
 //!    chosen as the largest-magnitude row index in `w[j..n]` (the strict
 //!    lower-triangular part of the unreduced column), subject to
-//!    `pivot_tolerance` thresholding. Record the row swap into `P`.
+//!    `pivot_tolerance` thresholding. Request dense pivoting for a row swap.
 //! 4. Slot the values into the preallocated `L`/`U` value buffers per the
 //!    symbolic pattern.
 //!
@@ -43,12 +43,9 @@
 //!
 //! # Singularity detection
 //!
-//! If the largest-magnitude candidate pivot in column `j`'s surviving lower
-//! part is below `pivot_tolerance · max(|w[j..n]|)` in absolute value,
-//! the factorization fails with [`LetoError::StorageError`](leto::LetoError::StorageError) carrying a
-//! "matrix singular to working precision at column {j}" reason. The dense
-//! [`lu_decompose`](crate::application::linalg::lu) path uses the same
-//! convention, so consumers' error-handling logic is unchanged.
+//! Compare the surviving column maximum to the original column maximum
+//! times a finite tolerance in [0, 1]. A zero pivot always fails. A row
+//! exchange is a distinct request for pivoted factorization.
 //!
 //! `types` holds [`NumericLu`]'s storage and shape accessors; `solve` is the
 //! triangular-solve path (also the shared core `lu_sparse::OwnedNumericLu`
@@ -61,6 +58,17 @@ mod types;
 pub use factor::factor_numeric;
 pub(in crate::application::sparse) use solve::triangular_solve_into;
 pub use types::NumericLu;
+
+pub(super) fn checked_tolerance<T: crate::domain::real::RealScalar>(
+    tolerance: f64,
+) -> leto::Result<T> {
+    if !(0.0..=1.0).contains(&tolerance) {
+        return Err(leto::LetoError::InvalidInput(
+            "LU pivot tolerance must be in [0, 1]".into(),
+        ));
+    }
+    Ok(T::from_f64(tolerance))
+}
 
 #[cfg(test)]
 mod tests;

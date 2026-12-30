@@ -195,20 +195,14 @@ fn blocked_path_rejects_singular_like_unblocked() {
     let mut sign = 1i8;
     let blocked_err = lu_eliminate_blocked(&mut blocked, 3, &mut pivots, &mut sign)
         .expect_err("singular matrix must fail");
-    assert!(
-        format!("{blocked_err:?}").contains("singular"),
-        "unexpected error: {blocked_err:?}"
-    );
+    assert_eq!(blocked_err, leto::LetoError::SingularMatrix { column: 2 });
     let mut plain = vec![1.0f64, 2.0, 3.0, 2.0, 4.0, 6.0, 1.0, 0.0, 1.0];
     let mut pivots: Vec<usize> = (0..3).collect();
     let mut sign = 1i8;
     let plain_err = (0..3)
         .try_for_each(|k| lu_eliminate_step(&mut plain, 3, k, 3, &mut pivots, &mut sign))
         .expect_err("singular matrix must fail");
-    assert!(
-        format!("{plain_err:?}").contains("singular"),
-        "unexpected error: {plain_err:?}"
-    );
+    assert_eq!(plain_err, leto::LetoError::SingularMatrix { column: 2 });
 }
 
 #[test]

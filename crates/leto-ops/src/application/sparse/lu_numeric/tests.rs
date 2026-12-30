@@ -153,22 +153,14 @@ fn factor_random_sparse_n64_diff_dense() {
 }
 
 #[test]
-fn singular_matrix_yields_storage_error() {
+fn singular_matrix_names_factor_column() {
     // Row 0 is zero → singular at step 0.
     let n = 3usize;
     let triplets: &[(usize, usize, f64)] = &[(1, 1, 1.0), (1, 2, 2.0), (2, 1, 3.0), (2, 2, 4.0)];
-    let b = vec![1.0_f64, 2.0, 3.0];
     let csc = make_csc(n, triplets);
     let symbolic = factor_symbolic(&csc);
     let err = factor_numeric(&csc, &symbolic, 1e-12).expect_err("should be singular");
-    match &err {
-        LetoError::StorageError { reason } => {
-            assert!(reason.contains("singular"), "unexpected: {reason}");
-        }
-        other => panic!("unexpected error: {other:?}"),
-    }
-    // b unused on the singular path; suppress dead-code lint.
-    let _ = b;
+    assert_eq!(err, LetoError::SingularMatrix { column: 0 });
 }
 
 #[test]

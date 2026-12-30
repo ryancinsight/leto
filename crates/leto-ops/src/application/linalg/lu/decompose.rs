@@ -52,7 +52,7 @@ pub(crate) fn lu_uses_blocked_path(
 /// partial-pivoting ones, bit for bit.
 ///
 /// Returns [`LetoError::ShapeMismatch`] for non-square input and
-/// [`LetoError::StorageError`] when a pivot column is exactly zero (the
+/// [`LetoError::SingularMatrix`] when a pivot column is exactly zero (the
 /// matrix is singular to working precision).
 pub fn lu_decompose<T: RealScalar>(matrix: &ArrayView2<'_, T>) -> Result<LuDecomposition<T>> {
     let n = square_order(matrix.shape())?;
@@ -143,17 +143,23 @@ fn growth_factor<T: RealScalar>(factors: &[T], n: usize, input_max: T) -> T {
 /// buffer. `source` holds the same elements, pristine: the growth
 /// safeguard re-factors from it when partial pivoting's growth factor
 /// exceeds [`growth_limit`].
-fn factor_in_place<T: RealScalar>(
+fn factor_in_place<T: RealScalar>(a: Vec<T>, n: usize, source: &[T]) -> Result<LuDecomposition<T>> {
+    factor_recoverable(a, n, || source.to_vec())
+}
+
+/// A CSR caller can reconstruct pristine input on exceptional growth, so
+/// it need not keep a second dense matrix alive during elimination.
+pub(crate) fn factor_recoverable<T: RealScalar>(
     mut a: Vec<T>,
     n: usize,
-    source: &[T],
+    restore: impl FnOnce() -> Vec<T>,
 ) -> Result<LuDecomposition<T>> {
     if !a.iter().all(|value| value.is_finite()) {
-        return Err(LetoError::StorageError {
-            reason: "LU input contains a non-finite value".to_string(),
-        });
+        return Err(LetoError::InvalidInput(
+            "LU input contains a non-finite value".into(),
+        ));
     }
-    let input_max = T::abs_max_slice(source);
+    let input_max = T::abs_max_slice(&a);
 
     let mut pivots: Vec<usize> = (0..n).collect();
     let mut sign = 1i8;
@@ -179,7 +185,8 @@ fn factor_in_place<T: RealScalar>(
     // numerically worthless on this input — re-factor the pristine matrix
     // with complete pivoting, whose growth on the adversarial family is
     // O(n), and carry the column permutation in the decomposition.
-    let mut factored = source.to_vec();
+    drop(a);
+    let mut factored = restore();
     let mut row_pivots: Vec<usize> = (0..n).collect();
     let mut col_pivots: Vec<usize> = (0..n).collect();
     let mut complete_sign = 1i8;

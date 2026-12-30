@@ -7,7 +7,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.58.0"
+version = "0.59.0"
 edition = "2021"
 rust-version = "1.95"
 authors = ["Ryan Clanton <ryanclanton@outlook.com>"]
@@ -17,8 +17,8 @@ readme = "README.md"
 
 [workspace.dependencies]
 # â”€â”€ Local Workspace Crates â”€â”€
-leto = { version = "0.58.0", path = "crates/leto" }
-leto-ops = { version = "0.63.0", path = "crates/leto-ops" }
+leto = { version = "0.59.0", path = "crates/leto" }
+leto-ops = { version = "0.64.0", path = "crates/leto-ops" }
 
 # â”€â”€ Systems and Parallelization â”€â”€
 # Use the same registry sources locally and in packaged consumer builds.

@@ -120,6 +120,40 @@ impl SymbolicLu {
     }
 }
 
+// A tridiagonal matrix cannot develop fill outside its band without a
+// row exchange. The numeric phase still checks every pivot and requests
+// pivoted recovery as usual. Verify the exact pattern, including both
+// endpoints, before skipping reach, sort and pruning.
+fn tridiagonal_pattern<T: Scalar>(csc: &CscMatrix<T>, n: usize) -> Option<SymbolicLu> {
+    if n < 2 || csc.nnz() != n.checked_mul(3)? - 2 {
+        return None;
+    }
+    let rows = csc.row_indices();
+    for (j, bounds) in csc.col_ptr().windows(2).enumerate() {
+        let column = &rows[bounds[0]..bounds[1]];
+        let exact = if j == 0 {
+            column == [0, 1]
+        } else if j == n - 1 {
+            column == [j - 1, j]
+        } else {
+            column == [j - 1, j, j + 1]
+        };
+        if !exact {
+            return None;
+        }
+    }
+    // Column 0 of U contains only the diagonal. Every later column has
+    // the preceding row and its diagonal. The last L column is empty.
+    Some(SymbolicLu {
+        n,
+        l_col_ptr: (0..=n).map(|j| j.min(n - 1)).collect(),
+        l_row_indices: (1..n).collect(),
+        u_col_ptr: (0..=n).map(|j| (2 * j).saturating_sub(1)).collect(),
+        u_row_indices: (0..2 * n - 1).map(|i| i / 2).collect(),
+        amd_col_perm: None,
+    })
+}
+
 /// Compute the symbolic LU pattern of `A` (encoded as a [`CscMatrix`])
 /// under natural column ordering.
 ///
@@ -152,6 +186,9 @@ pub fn factor_symbolic<T: Scalar>(csc: &CscMatrix<T>) -> SymbolicLu {
     let (nrows, ncols) = csc.shape();
     debug_assert_eq!(nrows, ncols, "sparse LU requires a square matrix");
     let n = nrows;
+    if let Some(pattern) = tridiagonal_pattern(csc, n) {
+        return pattern;
+    }
 
     let col_ptr = csc.col_ptr();
     let row_indices = csc.row_indices();
@@ -165,11 +202,14 @@ pub fn factor_symbolic<T: Scalar>(csc: &CscMatrix<T>) -> SymbolicLu {
     let mut walk_end: Vec<usize> = Vec::with_capacity(n);
 
     let mut u_col_ptr = Vec::with_capacity(n + 1);
-    let mut u_row_indices: Vec<usize> = Vec::new();
+    // U always includes the diagonal. Estimate one band on each side
+    // from stored entries, capped at n to bound over-reservation for skew.
+    let band = (csc.nnz().saturating_sub(n) / 2).min(n);
+    let mut u_row_indices: Vec<usize> = Vec::with_capacity(n + band);
     // L columns computed so far — used to fan out the reach of later columns.
     // L column k is at l_row_indices[l_col_ptr[k]..l_col_ptr[k+1]].
     let mut l_col_ptr = Vec::with_capacity(n + 1);
-    let mut l_row_indices: Vec<usize> = Vec::new();
+    let mut l_row_indices: Vec<usize> = Vec::with_capacity(band);
 
     u_col_ptr.push(0);
     l_col_ptr.push(0);

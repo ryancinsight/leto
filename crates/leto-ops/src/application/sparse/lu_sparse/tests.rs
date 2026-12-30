@@ -313,7 +313,7 @@ fn owned_factor_matches_solve_view() {
 #[test]
 fn owned_factor_falls_back_to_dense_when_pivoting_required() {
     // Zero the leading diagonal entry so column 0's pivot must come
-    // from row 1 — the sparse convention reports NumericalBreakdown and
+    // from row 1 — the sparse convention reports PivotRequired and
     // the owned factor must transparently hold the dense factorization.
     let n = 64usize;
     let mut coo = CooMatrix::new(n, n);
@@ -455,7 +455,7 @@ fn row_swap_precedes_later_spurious_zero_pivot() {
     let symbolic = factor_symbolic(&csc);
     let result = crate::application::sparse::factor_numeric(&csc, &symbolic, 1e-12);
     assert!(
-        matches!(result, Err(LetoError::NumericalBreakdown(_))),
+        matches!(result, Err(LetoError::PivotRequired { column: 0 })),
         "{result:?}"
     );
 
