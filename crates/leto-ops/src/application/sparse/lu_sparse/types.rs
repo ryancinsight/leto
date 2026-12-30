@@ -53,11 +53,8 @@ pub enum OrderingStrategy {
 
 /// Configuration for the atlas-native sparse direct solver.
 ///
-/// Drop-in replacement for `rsparse`-based `DirectSparseSolver` in `CFDrs`; exposes
-/// the same knobs (`max_size`, `pivot_tolerance`) so call-sites can transition
-/// without structural changes. The new `small_switch` and `density_threshold`
-/// knobs control the dense↔sparse dispatch and default to measured crossovers
-/// (see `SMALL_SWITCH_DEFAULT` and `DENSITY_THRESHOLD_DEFAULT`).
+/// `pivot_tolerance` controls numerical refusal, independently of the
+/// row-exchange decision. This differs from threshold pivoting in rsparse.
 #[derive(Debug, Clone)]
 #[must_use = "SparseLuSolver carries the dispatch configuration consumed by solve"]
 pub struct SparseLuSolver {
@@ -65,8 +62,10 @@ pub struct SparseLuSolver {
     /// Systems larger than this return [`LetoError::StorageError`](leto::LetoError::StorageError)
     /// directing callers to use an iterative solver.
     pub max_size: usize,
-    /// Pivot tolerance: a pivot with `|pivot| < pivot_tolerance * max_col` is
-    /// treated as zero and triggers a singularity error.
+    /// Finite ratio in [0, 1]. Reject a zero pivot or a magnitude strictly
+    /// below this fraction of the original column maximum on both routes.
+    /// Zero requests exact-zero detection. This is a local numerical test,
+    /// not a condition number or a proof of rank.
     pub pivot_tolerance: f64,
     /// Matrices of order `n ≤ small_switch` always take the dense path.
     /// Above this, the dense path is reserved near-dense matrices (see

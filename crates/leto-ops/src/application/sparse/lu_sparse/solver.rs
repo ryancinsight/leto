@@ -2,7 +2,7 @@
 
 use super::owned::{OwnedLuRepr, OwnedNumericLu};
 use super::types::{OrderingStrategy, SparseLuSolver};
-use crate::application::linalg::lu::lu_decompose_owned;
+use crate::application::linalg::lu::{decompose::factor_recoverable, LuDecomposition};
 use crate::application::sparse::csc::CscMatrix;
 use crate::application::sparse::csr::CsrMatrix;
 use crate::application::sparse::lu_numeric::factor_numeric;
@@ -10,7 +10,7 @@ use crate::application::sparse::lu_symbolic::{
     amd_symbolic_input, apply_symmetric_perm, factor_symbolic, SymbolicLu,
 };
 use crate::domain::real::RealScalar;
-use leto::{Array1, ArrayView1, Layout, LetoError, Result};
+use leto::{Array1, ArrayView1, Layout, LetoError, Result, Storage};
 
 impl SparseLuSolver {
     /// Returns `true` if the solver will attempt a direct solve for this `size`.
@@ -72,7 +72,7 @@ impl SparseLuSolver {
         matrix: &CsrMatrix<T>,
         rhs: &ArrayView1<'_, T>,
     ) -> Result<Array1<T>> {
-        lu_decompose_owned(super::csr_to_dense(matrix))?.solve(rhs)
+        self.dense_lu(matrix)?.solve(rhs)
     }
 
     /// Real sparse LU path: CSR → CSC → symbolic → numeric → solve.
@@ -95,8 +95,9 @@ impl SparseLuSolver {
         };
         match factor_numeric(&factor_input, &symbolic, self.pivot_tolerance) {
             Ok(lu) => lu.solve(rhs),
-            Err(LetoError::NumericalBreakdown(_)) => {
+            Err(LetoError::PivotRequired { .. }) => {
                 // Partial pivoting needed; fall back to the dense LU path.
+                drop((factor_input, symbolic));
                 self.solve_dense_fallback(matrix, rhs)
             }
             Err(e) => Err(e),
@@ -135,8 +136,8 @@ impl SparseLuSolver {
     ///
     /// Returns [`LetoError::StorageError`] when the matrix is non-square, the
     /// right-hand side length does not match the matrix order, the system
-    /// exceeds `max_size`, or the matrix is singular to working
-    /// precision. Both dispatch paths surface the same typed errors.
+    /// exceeds `max_size`. Both routes return [`LetoError::SingularMatrix`]
+    /// for a rejected pivot and [`LetoError::InvalidInput`] for invalid tolerance.
     pub fn solve_view<T: RealScalar>(
         &self,
         matrix: &CsrMatrix<T>,
@@ -153,7 +154,8 @@ impl SparseLuSolver {
     /// - `n > self.max_size` (system too large — use an iterative solver)
     /// - `matrix` is not square
     /// - `rhs.len() != n`
-    /// - `matrix` is singular to the working precision of `T`
+    ///
+    /// A rejected pivot returns [`LetoError::SingularMatrix`].
     pub fn solve<T: RealScalar>(&self, matrix: &CsrMatrix<T>, rhs: &[T]) -> Result<Vec<T>> {
         let n = self.validate(matrix, rhs.len())?;
         let rhs = ArrayView1::try_new(Layout::c_contiguous([n])?, rhs)?;
@@ -179,8 +181,9 @@ impl SparseLuSolver {
     ///
     /// - [`LetoError::ShapeMismatch`] when `symbolic.n()` differs from the
     ///   matrix order.
-    /// - [`LetoError::StorageError`] when the matrix is non-square, exceeds
-    ///   `max_size`, or is singular to working precision.
+    /// - [`LetoError::StorageError`] when the matrix is non-square or exceeds
+    ///   `max_size` independently of the numerical test.
+    /// - [`LetoError::SingularMatrix`] for a rejected pivot.
     ///
     /// # Examples
     ///
@@ -218,7 +221,7 @@ impl SparseLuSolver {
             });
         }
         if self.use_dense_path(n, matrix.nnz()) {
-            return Self::factor_dense(matrix);
+            return self.factor_dense(matrix);
         }
         // If the caller's symbolic was produced under a column-ordering
         // strategy, the numeric phase must operate on the same
@@ -241,14 +244,52 @@ impl SparseLuSolver {
             }
             // Partial pivoting needed; the sparse value-storage convention
             // cannot represent it (see factor_numeric) — factor dense.
-            Err(LetoError::NumericalBreakdown(_)) => Self::factor_dense(matrix),
+            Err(LetoError::PivotRequired { .. }) => self.factor_dense(matrix),
             Err(e) => Err(e),
         }
     }
 
-    fn factor_dense<T: RealScalar>(matrix: &CsrMatrix<T>) -> Result<OwnedNumericLu<T>> {
+    fn factor_dense<T: RealScalar>(&self, matrix: &CsrMatrix<T>) -> Result<OwnedNumericLu<T>> {
         Ok(OwnedNumericLu {
-            repr: OwnedLuRepr::Dense(lu_decompose_owned(super::csr_to_dense(matrix))?),
+            repr: OwnedLuRepr::Dense(self.dense_lu(matrix)?),
         })
+    }
+
+    fn dense_lu<T: RealScalar>(&self, matrix: &CsrMatrix<T>) -> Result<LuDecomposition<T>> {
+        let tol = super::super::lu_numeric::checked_tolerance::<T>(self.pivot_tolerance)?;
+        let n = matrix.nrows();
+        let expand = || super::csr_to_dense(matrix).into_vec();
+        let lu = factor_recoverable(expand(), n, expand)?;
+        // Scan original CSR entries once. No dense copy or column workspace.
+        // Complete pivoting stores factor -> original, so invert only on that
+        // exceptional path.
+        let inverse = lu.col_pivots().map(|perm| {
+            let mut inv = vec![0; n];
+            for (step, &column) in perm.iter().enumerate() {
+                inv[column] = step;
+            }
+            inv
+        });
+        // Dense LU owns a packed row-major square factor.
+        let packed = lu.factors().storage().as_slice();
+        let diagonal = |step: usize| packed[step * n + step];
+        for step in 0..n {
+            if !diagonal(step).is_finite() {
+                return Err(LetoError::NumericalBreakdown("non-finite LU pivot".into()));
+            }
+        }
+        if tol != T::ZERO {
+            let mut first = n;
+            for (&col, &value) in matrix.col_indices().iter().zip(matrix.values()) {
+                let step = inverse.as_ref().map_or(col, |inv| inv[col]);
+                if diagonal(step).abs() < tol * value.abs() {
+                    first = first.min(step);
+                }
+            }
+            if first < n {
+                return Err(LetoError::SingularMatrix { column: first });
+            }
+        }
+        Ok(lu)
     }
 }

@@ -61,9 +61,7 @@ pub(crate) fn lu_eliminate_complete<T: RealScalar>(
             }
         }
         if pivot_mag == T::ZERO {
-            return Err(LetoError::StorageError {
-                reason: format!("LU pivot column {k} is exactly zero: matrix is singular"),
-            });
+            return Err(LetoError::SingularMatrix { column: k });
         }
         if pivot_row != k {
             // `k < pivot_row`, so the two rows sit on either side of the split.
@@ -126,9 +124,7 @@ pub(crate) fn lu_eliminate_step<T: RealScalar>(
         }
     }
     if pivot_mag == T::ZERO {
-        return Err(LetoError::StorageError {
-            reason: format!("LU pivot column {k} is exactly zero: matrix is singular"),
-        });
+        return Err(LetoError::SingularMatrix { column: k });
     }
     if pivot_row != k {
         // `k < pivot_row`, so the two rows sit on either side of the split.
@@ -257,12 +253,7 @@ fn factor_group<T: RealScalar>(
             }
         }
         if pivot_mag == T::ZERO {
-            return Err(LetoError::StorageError {
-                reason: format!(
-                    "LU pivot column {} is exactly zero: matrix is singular",
-                    k + j
-                ),
-            });
+            return Err(LetoError::SingularMatrix { column: k + j });
         }
         if pivot_row != j {
             for column in panel.chunks_exact_mut(rows) {
