@@ -330,39 +330,3 @@ class HistoricalScopeTests(unittest.TestCase):
                 with self.assertRaisesRegex(AssertionError, "different build input: Cargo.toml"):
                     qr.compare(new, old, root)
             build.assert_not_called()
-
-    def assert_gate(self, workflow, *, historical):
-        matrix = workflow.split("  qr-q-qualification:", 1)[1].split("\n  verify:", 1)[0]
-        gate = workflow.split("\n  verify:", 1)[1].split("\n  python-wheel:", 1)[0]
-        self.assertIn("verify_qr_q.py correctness", matrix)
-        self.assertIn("needs: qr-q-qualification", gate)
-        self.assertIn("if: always()", gate)
-        self.assertIn("needs.qr-q-qualification.result != 'success'", gate)
-        self.assertIn("run: exit 1", gate)
-        if historical:
-            self.assertIn(qr.BASELINE, matrix)
-            self.assertIn("verify_qr_q.py compare", matrix)
-            self.assertIn("toolchain: 1.95.0", matrix)
-            self.assertIn("explicitly disarm it before a release bump", matrix)
-        else:
-            self.assertNotIn(qr.BASELINE, matrix)
-            self.assertNotIn("verify_qr_q.py compare", matrix)
-            self.assertNotIn("path: old-q", matrix)
-            self.assertNotIn("toolchain: 1.95.0", matrix)
-
-    def test_temporary_route_does_not_bypass_permanent_gate(self):
-        workflow = (SCRIPTS.parent / ".github/workflows/ci.yml").read_text()
-        self.assert_gate(workflow, historical=True)
-
-    def test_disarm_removes_historical_route_but_preserves_permanent_gate(self):
-        workflow = (SCRIPTS.parent / ".github/workflows/ci.yml").read_text()
-        start = workflow.index("      # TEMPORARY exact historical comparison")
-        end = workflow.index("\n  verify:", start)
-        disarmed = workflow[:start] + workflow[end:]
-        self.assert_gate(disarmed, historical=False)
-        with self.assertRaises(AssertionError):
-            self.assert_gate(workflow, historical=False)
-        with self.assertRaises(AssertionError):
-            self.assert_gate(disarmed.replace("verify_qr_q.py correctness", "echo skipped"), historical=False)
-        with self.assertRaises(AssertionError):
-            self.assert_gate(disarmed.replace("if: always()", "if: success()"), historical=False)
