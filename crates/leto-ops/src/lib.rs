@@ -95,7 +95,8 @@ pub use application::sparse::{
 /// Scalar sinc, erf, cylindrical and spherical Bessel functions and consecutive orders.
 pub use application::special::{
     bessel_i0, bessel_i0e, bessel_i1, bessel_i1e, bessel_k0, bessel_k1, erf, j0, j1, jn, sinc,
-    spherical_bessel_j, spherical_bessel_j_sequence, spherical_bessel_y,
+    spherical_bessel_j, spherical_bessel_j_sequence, spherical_bessel_y, ScaledBesselIError,
+    ScaledBesselIPlan, ScaledBesselISupport,
 };
 pub use application::special_legendre::{legendre_poly, legendre_poly_and_deriv};
 pub use application::stateful_update::{
