@@ -2,7 +2,8 @@
 //!
 //! Eunomia owns the binary64 J₀, J₁, K₀, K₁ and error function kernels.
 //! This module exposes them to scalar callers and implements integer-order
-//! and spherical recurrences. Both K functions call `eunomia::RealField`.
+//! and spherical recurrences, including scaled modified-I sequences. Both K
+//! functions call `eunomia::RealField`.
 //! Scalar J₀ and J₁ use local expansions for `2 ≤ |x| < 32` away from roots.
 //! Unary J lanes retain the bitwise `RealField` path and can differ in the
 //! last bits from the scalar functions.
@@ -19,11 +20,14 @@
 //! | [Sinc](crate::application::special::sinc) | Unnormalized cardinal sine sin(x)/x |
 //! | [Error function](crate::application::special::erf) | Gaussian error function |
 //! | [J₀](crate::application::special::j0), [J₁](crate::application::special::j1), [Jₙ](crate::application::special::jn) | Bessel functions of the first kind |
+//! | [I₀](crate::application::special::bessel_i0), [I₁](crate::application::special::bessel_i1), [scaled orders](crate::application::special::ScaledBesselIPlan) | Modified Bessel functions of the first kind |
 //! | [K₀](crate::application::special::bessel_k0), [K₁](crate::application::special::bessel_k1) | Modified Bessel functions of the second kind |
 //! | [jₙ](crate::application::special::spherical_bessel_j), [yₙ](crate::application::special::spherical_bessel_y) | Spherical Bessel functions of the first and second kind |
 
 mod modified;
 pub use modified::{bessel_i0, bessel_i0e, bessel_i1, bessel_i1e};
+mod modified_sequence;
+pub use modified_sequence::{ScaledBesselIError, ScaledBesselIPlan, ScaledBesselISupport};
 
 /// Unnormalized cardinal sine `sinc(x) = sin(x)/x`, with the removable
 /// singularity `sinc(0) = 1`.

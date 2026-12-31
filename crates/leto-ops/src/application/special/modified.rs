@@ -1,6 +1,6 @@
 //! Scalar modified Bessel I of orders zero and one. The scaled family
 //! uses exp(-|x|), including for negative arguments. Discrete Gaussian
-//! sequences of higher orders require a separate recurrence and tail policy.
+//! sequences use the adjacent scaled-order recurrence and tail policy.
 
 // DLMF 10.25.2 after factoring out (x/2)^order. The largest term omitted
 // on each interval is below 1e-18 of the sum at its upper end. Generate
@@ -29,6 +29,24 @@ const fn asymptotic(mu: f64) -> [f64; 23] {
 
 const SERIES: [[f64; 40]; 2] = [series(0), series(1)];
 const TAIL: [[f64; 23]; 2] = [asymptotic(0.0), asymptotic(4.0)];
+
+// Above this standard deviation the magnitude of the sixth asymptotic
+// term is below 6e-37 (DLMF 10.40.1), far below binary64 rounding. Keep
+// the recurrence's multiplication order shared with scalar evaluation.
+pub(super) const CENTRAL_MIN_SIGMA: f64 = 1024.0;
+
+#[inline]
+pub(super) fn central_anchor<const ONE: bool>(t: f64, scale: f64) -> f64 {
+    let mu = if ONE { 4.0 } else { 0.0 };
+    let mut term = 1.0;
+    let mut sum = 1.0;
+    for k in 1..=5 {
+        let odd = f64::from(2 * k - 1);
+        term *= (odd * odd - mu) / (8.0 * f64::from(k)) / t;
+        sum += term;
+    }
+    scale * sum
+}
 
 #[inline]
 fn polynomial(a: &[f64], z: f64) -> f64 {
@@ -73,8 +91,13 @@ fn modified<const ONE: bool, const SCALED: bool>(x: f64) -> f64 {
             t
         }
     } else {
-        let v =
-            polynomial(&TAIL[order], t.recip()) * (0.5 / std::f64::consts::PI).sqrt() / t.sqrt();
+        let sigma = t.sqrt();
+        let scale = (0.5 / std::f64::consts::PI).sqrt();
+        let v = if sigma >= CENTRAL_MIN_SIGMA {
+            central_anchor::<ONE>(t, scale / sigma)
+        } else {
+            polynomial(&TAIL[order], t.recip()) * scale / sigma
+        };
         if SCALED {
             v
         } else {

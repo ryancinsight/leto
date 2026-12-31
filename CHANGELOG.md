@@ -1,5 +1,14 @@
 # Changelog
 
+## [leto-ops 0.65.0] - Unreleased
+
+### Added
+
+- [minor] Share scaled modified-Bessel-I consecutive orders with RITK (#618).
+  A reusable output buffer and typed support distinguish a central prefix
+  from a tail-normalized distribution. Scalar large-argument anchors and
+  the central recurrence use the same binary64 evaluation.
+
 ## [leto-ops 0.64.3] - Unreleased
 
 ### Fixed

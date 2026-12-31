@@ -1,5 +1,5 @@
 //! Allocation census for caller-owned complex layout movement and for
-//! workspace-reusing linear algebra.
+//! workspace-reusing linear algebra and special functions.
 
 use core::alloc::{GlobalAlloc, Layout};
 use core::cell::Cell;
@@ -179,4 +179,23 @@ fn square_submissions_allocate_nothing() {
     assert_square_allocations::<f64>();
     assert_square_allocations::<F16>();
     assert_square_allocations::<Bf16>();
+}
+
+#[test]
+fn scaled_bessel_orders_reuse_caller_storage() {
+    use leto_ops::ScaledBesselIPlan;
+
+    for (t, central_order) in [(4.0, 32), (1e6, 64), (1e8, 8192), (f64::MAX, 257)] {
+        let plan = ScaledBesselIPlan::new(t, central_order).expect("finite plan");
+        let mut out = vec![f64::NAN; plan.coefficient_count()];
+        plan.fill(&mut out).expect("warm fill");
+        let (result, allocations, reallocations) = measured(|| {
+            let plan = ScaledBesselIPlan::new(t, central_order).expect("finite plan");
+            plan.fill(&mut out)
+        });
+        result.expect("measured fill succeeds");
+        assert_eq!((allocations, reallocations), (0, 0));
+        assert!(out.iter().all(|value| value.is_finite()));
+        assert!(out[0] > 0.0);
+    }
 }
