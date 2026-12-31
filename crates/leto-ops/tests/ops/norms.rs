@@ -9,10 +9,7 @@ use leto_ops::{norm_l1, norm_l2, norm_max};
 const EPS: f64 = 1e-12;
 
 fn assert_close(actual: f64, expected: f64) {
-    assert!(
-        (actual - expected).abs() <= EPS * expected.abs().max(1.0),
-        "actual {actual} expected {expected}"
-    );
+    eunomia::assert_close!(actual, expected, eunomia::Tol::rel(EPS, EPS));
 }
 
 #[test]

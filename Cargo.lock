@@ -403,9 +403,9 @@ dependencies = [
 
 [[package]]
 name = "eunomia"
-version = "0.14.2"
+version = "0.14.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e91d1fb49e605f73a79aaaffe02656bb1c2654962e0a691c006c2ceeca1a5847"
+checksum = "4450ce466b9c619c3fed31a250e873599da48ab9f2f5b6cafa700afd42a2dc4f"
 dependencies = [
  "libm",
  "rkyv",
@@ -647,7 +647,7 @@ checksum = "20870f649af7073d53e38067b2a84312175d56ea15217e1b15bc83506ec50afb"
 
 [[package]]
 name = "leto"
-version = "0.59.1"
+version = "0.59.2"
 dependencies = [
  "aequitas",
  "eunomia",
@@ -660,7 +660,7 @@ dependencies = [
 
 [[package]]
 name = "leto-ops"
-version = "0.64.1"
+version = "0.64.2"
 dependencies = [
  "aequitas",
  "criterion",
@@ -680,6 +680,7 @@ name = "leto-python"
 version = "0.46.2"
 dependencies = [
  "anyhow",
+ "eunomia",
  "leto",
  "leto-ops",
  "numpy",

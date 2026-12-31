@@ -11,13 +11,7 @@ use leto_ops::{
 
 #[track_caller]
 fn assert_close_slice(lhs: &[f32], rhs: &[f32]) {
-    assert_eq!(lhs.len(), rhs.len());
-    for (left, right) in lhs.iter().zip(rhs.iter()) {
-        assert!(
-            (*left - *right).abs() <= 1.0e-5,
-            "left {left} differs from right {right}"
-        );
-    }
+    eunomia::assert_slice_close!(lhs, rhs, eunomia::Tol::abs(1.0e-5));
 }
 
 /// Reference matmul: C[i,j] = sum_k A[i,k] * B[k,j] (replaces external oracle).

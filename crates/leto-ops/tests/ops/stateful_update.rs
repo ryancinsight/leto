@@ -16,16 +16,11 @@ fn values<T: NumericElement>(storage: &[T; 6]) -> [f64; 4] {
 }
 
 fn assert_close(actual: [f64; 4], expected: [f64; 4], epsilon: f64) {
-    for (index, (actual, expected)) in actual.into_iter().zip(expected).enumerate() {
-        // Each oracle expression has at most 16 rounded elementary operations.
-        // A factor of two covers first-order composition without assuming exact
-        // operation reassociation, yielding 32 * epsilon at unit scale.
-        let tolerance = 2.0 * 16.0 * epsilon * expected.abs().max(1.0);
-        assert!(
-            (actual - expected).abs() <= tolerance,
-            "element {index}: got {actual}, expected {expected}, tolerance {tolerance}"
-        );
-    }
+    // Each oracle expression has at most 16 rounded elementary operations.
+    // A factor of two covers first-order composition without assuming exact
+    // operation reassociation, yielding 32 * epsilon at unit scale.
+    let tol = 32.0 * epsilon;
+    eunomia::assert_slice_close!(&actual, &expected, eunomia::Tol::rel(tol, tol));
 }
 
 fn assert_guards<T: NumericElement>(storage: &[T; 6], first: f64, second: f64) {

@@ -22,6 +22,7 @@ mnemosyne-memory = ["leto/mnemosyne-memory", "leto-ops/mnemosyne-memory"]
 
 [dependencies]
 # ── Local Workspace Crates ──
+eunomia = { workspace = true }
 leto = { workspace = true }
 leto-ops = { workspace = true }
 

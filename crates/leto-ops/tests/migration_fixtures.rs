@@ -10,10 +10,7 @@ use leto::{Array1, Array2, Array3, SliceArg, Storage};
 use leto_ops::{add, mapv, matmul, mul, sum_axis_into};
 
 fn assert_close(lhs: f32, rhs: f32) {
-    assert!(
-        (lhs - rhs).abs() <= 1.0e-5,
-        "left {lhs} differs from right {rhs}"
-    );
+    eunomia::assert_close!(lhs, rhs, eunomia::Tol::abs(1.0e-5));
 }
 
 #[test]

@@ -17,18 +17,12 @@ const EPS: f64 = 1.0e-9;
 
 #[track_caller]
 fn assert_close(actual: f64, expected: f64) {
-    assert!(
-        (actual - expected).abs() <= EPS * expected.abs().max(1.0),
-        "actual {actual} expected {expected}"
-    );
+    eunomia::assert_close!(actual, expected, eunomia::Tol::rel(EPS, EPS));
 }
 
 #[track_caller]
 fn assert_close_slice(actual: &[f64], expected: &[f64]) {
-    assert_eq!(actual.len(), expected.len());
-    for (a, e) in actual.iter().zip(expected.iter()) {
-        assert_close(*a, *e);
-    }
+    eunomia::assert_slice_close!(actual, expected, eunomia::Tol::rel(EPS, EPS));
 }
 
 fn view_row_major<const R: usize, const C: usize>(

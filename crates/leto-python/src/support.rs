@@ -29,11 +29,5 @@ pub(crate) fn array2_f64<'py>(py: Python<'py>, values: &[Vec<f64>]) -> Bound<'py
 /// is what a fixed epsilon cannot express: these fixtures span determinants of
 /// order 100 and singular values of order 0.01 in the same suite.
 pub(crate) fn assert_close_slice_f64(actual: &[f64], expected: &[f64]) {
-    assert_eq!(actual.len(), expected.len());
-    for (a, e) in actual.iter().zip(expected.iter()) {
-        assert!(
-            (a - e).abs() <= 1e-9 * a.abs().max(1.0),
-            "actual {a} expected {e}"
-        );
-    }
+    eunomia::assert_slice_close!(actual, expected, eunomia::Tol::rel(1e-9, 1e-9));
 }

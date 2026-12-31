@@ -10,10 +10,7 @@ use leto::{Array2, Storage};
 
 #[track_caller]
 fn assert_close(actual: f64, expected: f64) {
-    assert!(
-        (actual - expected).abs() <= 1.0e-12 * expected.abs().max(1.0),
-        "actual {actual} expected {expected}"
-    );
+    eunomia::assert_close!(actual, expected, eunomia::Tol::rel(1.0e-12, 1.0e-12));
 }
 
 fn leto(shape: [usize; 2], data: Vec<f64>) -> Array2<f64> {

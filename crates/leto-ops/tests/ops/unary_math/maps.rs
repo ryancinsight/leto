@@ -12,10 +12,7 @@ use leto_ops::{
 pub(crate) const EPS: f64 = 1e-12;
 
 pub(crate) fn assert_close_slice(actual: &[f64], expected: &[f64]) {
-    assert_eq!(actual.len(), expected.len());
-    for (a, e) in actual.iter().zip(expected.iter()) {
-        assert!((a - e).abs() <= EPS, "actual {a} expected {e}");
-    }
+    eunomia::assert_slice_close!(actual, expected, eunomia::Tol::abs(EPS));
 }
 
 #[test]
