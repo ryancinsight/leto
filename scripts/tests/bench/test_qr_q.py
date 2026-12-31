@@ -12,37 +12,38 @@ SCRIPTS = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(SCRIPTS))
 
 import verify_qr_q as qr  # noqa: E402
+from benchlib import qr_q_role as role  # noqa: E402
 from benchlib.process import ProcessResult  # noqa: E402
 
 
 class RunnerTests(unittest.TestCase):
     def test_timeout_preserves_separate_streams(self):
         result = ProcessResult(124, "last case", "deadline", True)
-        with patch.object(qr, "run_process", return_value=result):
+        with patch.object(role, "run_process", return_value=result):
             with self.assertRaisesRegex(RuntimeError, "timeout=True[\\s\\S]*last case[\\s\\S]*deadline"):
-                qr.invoke(["cargo", "test"], Path("."))
+                role.invoke(["cargo", "test"], Path("."))
 
     def test_role_cannot_accept_timing_from_stderr(self):
         result = ProcessResult(0, "elapsed_ns=123", "unexpected", False)
-        with patch.object(qr, "run_process", return_value=result):
+        with patch.object(role, "run_process", return_value=result):
             with self.assertRaisesRegex(RuntimeError, "unexpected role stderr"):
-                qr.invoke_role(Path("role"), [], Path("."))
+                role.invoke_role(Path("role"), [], Path("."))
 
     def test_post_capture_report_retains_both_tails_and_counts(self):
         result = ProcessResult(0, "abcdef", "1234567", False)
-        with patch.object(qr, "run_process", return_value=result), patch.object(qr, "MAX_CAPTURE_CHARS", 4):
+        with patch.object(role, "run_process", return_value=result), patch.object(role, "MAX_CAPTURE_CHARS", 4):
             with self.assertRaisesRegex(
                 RuntimeError,
                 r"stdout \(dropped 2 characters\)[\s\S]*cdef[\s\S]*stderr \(dropped 3 characters\)[\s\S]*4567",
             ):
-                qr.invoke(["cargo", "test"], Path("."))
+                role.invoke(["cargo", "test"], Path("."))
 
 
     def test_exact_test_rejects_zero_execution(self):
         outputs = ["module::selected: test\n", "test result: ok. 0 passed; 0 failed; 0 ignored;"]
-        with patch.object(qr, "invoke", side_effect=outputs) as command:
+        with patch.object(role, "invoke", side_effect=outputs) as command:
             with self.assertRaisesRegex(AssertionError, "did not execute exactly one"):
-                qr.exact_test(Path("."), ["--lib"], "selected", True, {"CARGO_BUILD_TARGET": "x86_64-unknown-linux-gnu"})
+                role.exact_test(Path("."), ["--lib"], "selected", True, {"CARGO_BUILD_TARGET": "x86_64-unknown-linux-gnu"})
         self.assertIn("--ignored", command.call_args_list[1].args[0])
         self.assertIn("--color", command.call_args_list[0].args[0])
         self.assertIn("never", command.call_args_list[0].args[0])
@@ -56,8 +57,8 @@ class RunnerTests(unittest.TestCase):
                                        "successes:", "", "---- module::selected stdout ----",
                                        "qr-q reconstruction=1e-7", "", "successes:",
                                        "    module::selected", "", summary, ""))
-                with patch.object(qr, "invoke", side_effect=["module::selected: test\n", report]) as command:
-                    qr.exact_test(Path("."), ["--lib"], "selected", True, {"CARGO_BUILD_TARGET": "x86_64-unknown-linux-gnu"})
+                with patch.object(role, "invoke", side_effect=["module::selected: test\n", report]) as command:
+                    role.exact_test(Path("."), ["--lib"], "selected", True, {"CARGO_BUILD_TARGET": "x86_64-unknown-linux-gnu"})
                 self.assertIn("--show-output", command.call_args_list[1].args[0])
                 self.assertNotIn("--nocapture", command.call_args_list[1].args[0])
 
@@ -77,23 +78,23 @@ class RunnerTests(unittest.TestCase):
         for report in invalid:
             with self.subTest(report=report):
                 with self.assertRaisesRegex(AssertionError, "did not execute exactly one"):
-                    qr.require_one_test(report, "module::selected")
+                    role.require_one_test(report, "module::selected")
 
     def test_toolchain_demands_actual_exact_release(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             compiler = root / "rustc"
             compiler.touch()
-            with patch.object(qr, "invoke", side_effect=[
+            with patch.object(role, "invoke", side_effect=[
                 str(compiler), "release: 1.96.0", "cargo 1.97.0 (hash)",
             ]):
                 with self.assertRaisesRegex(AssertionError, "actual toolchain mismatch"):
-                    qr.toolchain(root)
-            with patch.object(qr, "invoke", side_effect=[
+                    role.toolchain(root)
+            with patch.object(role, "invoke", side_effect=[
                 str(compiler), "release: 1.97.0\nhost: aarch64-apple-darwin", "cargo 1.97.0 (hash)",
-            ]), patch.object(qr.platform, "machine", return_value="arm64"), \
-                 patch.object(qr.platform, "system", return_value="Darwin"):
-                env, _, _ = qr.toolchain(root)
+            ]), patch.object(role.platform, "machine", return_value="arm64"), \
+                 patch.object(role.platform, "system", return_value="Darwin"):
+                env, _, _ = role.toolchain(root)
             self.assertEqual(env["RUSTC"], str(compiler))
             self.assertEqual(env["RUSTC_WRAPPER"], "")
             self.assertEqual(env["RUSTC_WORKSPACE_WRAPPER"], "")
@@ -101,16 +102,16 @@ class RunnerTests(unittest.TestCase):
 
     def test_native_target_rejects_mac_cross_compile(self):
         with self.assertRaisesRegex(AssertionError, "not the runner's native target"):
-            qr.native_host("host: x86_64-apple-darwin", "arm64", "Darwin")
-        self.assertEqual(qr.native_host("host: x86_64-pc-windows-msvc", "AMD64", "Windows"),
+            role.native_host("host: x86_64-apple-darwin", "arm64", "Darwin")
+        self.assertEqual(role.native_host("host: x86_64-pc-windows-msvc", "AMD64", "Windows"),
                          "x86_64-pc-windows-msvc")
         with self.assertRaises(AssertionError):
-            qr.native_host("host: aarch64-apple-darwin\nhost: x86_64-apple-darwin", "arm64", "Darwin")
+            role.native_host("host: aarch64-apple-darwin\nhost: x86_64-apple-darwin", "arm64", "Darwin")
 
 
 class ProfileIdentityTests(unittest.TestCase):
     def test_test_profile_overrides_and_actual_artifact_identity(self):
-        env = qr.profile_env({"CARGO_PROFILE_TEST_OPT_LEVEL": "3"}, "test")
+        env = role.profile_env({"CARGO_PROFILE_TEST_OPT_LEVEL": "3"}, "test")
         self.assertEqual(env["CARGO_PROFILE_TEST_OPT_LEVEL"], "0")
         self.assertEqual(env["CARGO_PROFILE_TEST_DEBUG"], "0")
         self.assertEqual(env["CARGO_PROFILE_TEST_DEBUG_ASSERTIONS"], "true")
@@ -129,13 +130,13 @@ class ProfileIdentityTests(unittest.TestCase):
                        "debuginfo": 0, "test": False}
             library = {"reason": "compiler-artifact", "target": {"name": "leto_ops", "kind": ["lib"]},
                        "manifest_path": str(root / "crates/leto-ops/Cargo.toml"),
-                       "features": list(qr.HEPH_FEATURES), "profile": dict(profile), "executable": None,
+                       "features": list(role.HEPH_FEATURES), "profile": dict(profile), "executable": None,
                        "fresh": False, "filenames": [str(library_file)]}
             example = {**library, "target": {"name": "qr_q_cost", "kind": ["example"]},
                        "profile": {**profile, "test": True}, "executable": str(executable),
                        "filenames": [str(executable)]}
             wire = lambda rows: "\n".join(json.dumps(row) for row in rows)
-            parse = lambda rows: qr.role_artifacts(wire(rows), root, target, build_dir, "test", host)
+            parse = lambda rows: role.role_artifacts(wire(rows), root, target, build_dir, "test", host)
             binary, actual, provenance = parse([library, example])
             self.assertEqual(binary, executable.resolve())
             self.assertEqual(len(actual), 2)
@@ -154,7 +155,7 @@ class ProfileIdentityTests(unittest.TestCase):
             with self.assertRaisesRegex(AssertionError, "wrong actual test artifact profile"):
                 parse([{**library, "profile": {**profile, "overflow_checks": 1}}, example])
             with self.assertRaisesRegex(AssertionError, "unexpected Hephaestus-direct features"):
-                parse([library, {**example, "features": [*qr.HEPH_FEATURES, "parallel"]}])
+                parse([library, {**example, "features": [*role.HEPH_FEATURES, "parallel"]}])
             with self.assertRaisesRegex(AssertionError, "missing or ambiguous"):
                 parse([library, example, example])
             with self.assertRaisesRegex(AssertionError, "not built fresh"):
@@ -176,18 +177,18 @@ class ProfileIdentityTests(unittest.TestCase):
                 parse([library, {**example, "filenames": [str(library_file)]}])
             seen = set()
             provider = next(row for row in provenance if row["name"] == "leto_ops")
-            qr.require_unshared_artifacts([provider], seen)
+            role.require_unshared_artifacts([provider], seen)
             other_role = root / "other-role" / host
             other_role.mkdir(parents=True)
             alias = other_role / "alias.rlib"
             os.link(library_file, alias)
-            shared = [{"name": "leto_ops", "files": [qr.artifact_file(str(alias), (other_role,))]}]
+            shared = [{"name": "leto_ops", "files": [role.artifact_file(str(alias), (other_role,))]}]
             # Different role directory, different path, same actual provider file.
             with self.assertRaisesRegex(AssertionError, "share file identity"):
-                qr.require_unshared_artifacts(shared, seen)
+                role.require_unshared_artifacts(shared, seen)
             library_file.write_bytes(b"tampered")
             with self.assertRaisesRegex(AssertionError, "artifact changed"):
-                qr.require_unshared_artifacts(provenance, set())
+                role.require_unshared_artifacts(provenance, set())
 
     def test_role_directories_bind_and_verify_actual_metadata(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -196,21 +197,21 @@ class ProfileIdentityTests(unittest.TestCase):
             env = {"CARGO_BUILD_BUILD_DIR": "/foreign", "CARGO_TARGET_DIR": "/other"}
             metadata = {"workspace_root": str(root), "target_directory": str(target),
                         "build_directory": str(build_dir)}
-            with patch.object(qr, "invoke", return_value=json.dumps(metadata)) as command:
-                effective = qr.role_directories(root, target, build_dir, env, "1.95.0")
+            with patch.object(role, "invoke", return_value=json.dumps(metadata)) as command:
+                effective = role.role_directories(root, target, build_dir, env, "1.95.0")
             self.assertEqual(effective["CARGO_BUILD_BUILD_DIR"], str(build_dir.resolve()))
             self.assertEqual(effective["CARGO_TARGET_DIR"], str(target.resolve()))
             self.assertIn("+1.95.0", command.call_args.args[0])
             with self.assertRaises(FileExistsError):
-                qr.role_directories(root, target, build_dir, env, "1.95.0")
+                role.role_directories(root, target, build_dir, env, "1.95.0")
             other_target, other_build = root / "other-target", root / "other-build"
             # Cargo reports the original foreign build root despite explicit bind.
-            with patch.object(qr, "invoke", return_value=json.dumps({
+            with patch.object(role, "invoke", return_value=json.dumps({
                 "workspace_root": str(root), "target_directory": str(other_target),
                 "build_directory": str(build_dir),
             })):
                 with self.assertRaisesRegex(AssertionError, "metadata build_directory"):
-                    qr.role_directories(root, other_target, other_build, env, "1.95.0")
+                    role.role_directories(root, other_target, other_build, env, "1.95.0")
 
 
 
@@ -221,8 +222,8 @@ class ProfileIdentityTests(unittest.TestCase):
                   "successes:\n---- qr_q_cost_test_role stdout ----\n"
                   f"elapsed_ns=7000000\n{summary}\n")
         args = ["sample", "63", "5", "/fixture", "64"]
-        with patch.object(qr, "invoke", return_value=report) as command:
-            self.assertEqual(qr.invoke_role(Path("role"), args, Path("."), "test"),
+        with patch.object(role, "invoke", return_value=report) as command:
+            self.assertEqual(role.invoke_role(Path("role"), args, Path("."), "test"),
                              "elapsed_ns=7000000")
         call = command.call_args
         self.assertIn("qr_q_cost_test_role", call.args[0])
@@ -232,12 +233,12 @@ class ProfileIdentityTests(unittest.TestCase):
         for bad in (report.replace("elapsed_ns=7000000", "elapsed_ns=7\nelapsed_ns=8"),
                     report.replace("qr_q_cost_test_role ... ok", "different ... ok"),
                     report.replace("elapsed_ns=7000000", "trace: elapsed_ns=7000000")):
-            with self.subTest(bad=bad), patch.object(qr, "invoke", return_value=bad):
+            with self.subTest(bad=bad), patch.object(role, "invoke", return_value=bad):
                 with self.assertRaises(AssertionError):
-                    qr.invoke_role(Path("role"), args, Path("."), "test")
-        with patch.object(qr, "invoke", return_value=report):
+                    role.invoke_role(Path("role"), args, Path("."), "test")
+        with patch.object(role, "invoke", return_value=report):
             with self.assertRaisesRegex(AssertionError, "non-sample"):
-                qr.invoke_role(Path("role"), ["verify", "63", "5", "/fixture", "/out"],
+                role.invoke_role(Path("role"), ["verify", "63", "5", "/fixture", "/out"],
                                Path("."), "test")
 
 
@@ -245,17 +246,17 @@ class HarnessOwnershipTests(unittest.TestCase):
     def test_preexisting_file_is_never_removed(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            example = root / qr.EXAMPLE
+            example = root / role.EXAMPLE
             example.parent.mkdir(parents=True)
             example.write_bytes(b"owner")
             with self.assertRaises(FileExistsError):
-                qr.build(root, root / "target", b"candidate", {})
+                role.build(root, root / "target", b"candidate", {})
             self.assertEqual(example.read_bytes(), b"owner")
 
     def test_dangling_symlink_is_never_followed_or_removed(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            example = root / qr.EXAMPLE
+            example = root / role.EXAMPLE
             example.parent.mkdir(parents=True)
             missing = root / "missing"
             try:
@@ -263,24 +264,24 @@ class HarnessOwnershipTests(unittest.TestCase):
             except OSError as error:
                 self.skipTest(f"host does not support symlink creation: {error}")
             with self.assertRaises(FileExistsError):
-                qr.build(root, root / "target", b"candidate", {})
+                role.build(root, root / "target", b"candidate", {})
             self.assertTrue(example.is_symlink())
             self.assertFalse(missing.exists())
 
     def test_failed_build_removes_only_its_own_harness(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            example = root / qr.EXAMPLE
+            example = root / role.EXAMPLE
             example.parent.mkdir(parents=True)
-            with patch.object(qr, "invoke", side_effect=RuntimeError("build failed")):
+            with patch.object(role, "invoke", side_effect=RuntimeError("build failed")):
                 with self.assertRaisesRegex(RuntimeError, "build failed"):
-                    qr.build(root, root / "target", b"candidate", {})
+                    role.build(root, root / "target", b"candidate", {})
             self.assertFalse(example.exists())
 
     def test_replaced_harness_is_not_deleted(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            example = root / qr.EXAMPLE
+            example = root / role.EXAMPLE
             example.parent.mkdir(parents=True)
 
             def replace(*args, **kwargs):
@@ -289,9 +290,9 @@ class HarnessOwnershipTests(unittest.TestCase):
                 replacement.replace(example)
                 raise RuntimeError("build failed")
 
-            with patch.object(qr, "invoke", side_effect=replace):
+            with patch.object(role, "invoke", side_effect=replace):
                 with self.assertRaisesRegex(AssertionError, "refusing to remove replacement"):
-                    qr.build(root, root / "target", b"candidate", {})
+                    role.build(root, root / "target", b"candidate", {})
             self.assertEqual(example.read_bytes(), b"owner")
 
 
