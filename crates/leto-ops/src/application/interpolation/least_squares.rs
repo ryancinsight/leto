@@ -7,7 +7,7 @@ use crate::application::linalg::scaling::hypot;
 use leto::{LetoError, Result};
 
 impl BSpline {
-    /// Minimize sum (w[i] * (s(x[i])-y[i]))² by orthogonal rotations.
+    /// Minimize `sum (w[i] * (s(x[i])-y[i]))²` by orthogonal rotations.
     /// Sorted abscissae may repeat. Zero weights remove samples. An
     /// unsupported or numerically dependent column is a breakdown.
     pub fn least_squares(

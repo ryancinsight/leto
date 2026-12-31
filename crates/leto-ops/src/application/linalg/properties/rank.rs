@@ -34,7 +34,7 @@ use leto::{ArrayView2, LetoError, Result};
 /// is no second SVD path.
 ///
 /// # Errors
-/// Propagates [`LetoError`](leto::LetoError) for empty or non-finite input
+/// Propagates [`LetoError`] for empty or non-finite input
 /// (from the singular-value kernel).
 #[inline]
 pub fn matrix_rank_with_tolerance<T: RealScalar>(
@@ -50,7 +50,7 @@ pub fn matrix_rank_with_tolerance<T: RealScalar>(
 /// See [`matrix_rank_with_tolerance`] for the criterion and proof.
 ///
 /// # Errors
-/// Propagates [`LetoError`](leto::LetoError) for empty or non-finite input.
+/// Propagates [`LetoError`] for empty or non-finite input.
 #[inline]
 pub fn matrix_rank<T: RealScalar>(matrix: &ArrayView2<'_, T>) -> Result<usize> {
     matrix_rank_with_tolerance(matrix, default_rank_tolerance::<T>())

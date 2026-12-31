@@ -43,7 +43,7 @@ pub(crate) fn lu_uses_blocked_path(
 /// success with a solution that is not backward stable at all (componentwise
 /// backward error 0.34 at `n = 64`, measured pre-safeguard). When the
 /// measured growth makes the classical backward-error bound `n·ε·growth`
-/// exceed `1e-6` ([`growth_limit`]), the pristine input is re-factored with
+/// exceed `1e-6` (the growth limit), the pristine input is re-factored with
 /// complete pivoting — growth `O(n)` on the adversarial family — and the
 /// returned decomposition carries the column permutation
 /// ([`LuDecomposition::col_pivots`]). Ordinary inputs sit orders of

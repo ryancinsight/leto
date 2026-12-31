@@ -179,10 +179,10 @@ impl Problem<'_> {
     }
 }
 impl BSpline {
-    /// Natural cubic minimizing sum w[i]*(y[i]-s(x[i]))² plus lambda
+    /// Natural cubic minimizing `sum w[i]*(y[i]-s(x[i]))²` plus lambda
     /// times the integrated squared curvature. Weights must be positive
     /// and are *not* squared. None selects lambda by generalized cross-
-    /// validation on [0,n]. Returns the spline and the penalty used.
+    /// validation on `[0,n]`. Returns the spline and the penalty used.
     pub fn smoothing(
         x: &[f64],
         y: &[f64],
