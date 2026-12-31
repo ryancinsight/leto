@@ -293,3 +293,58 @@ class HarnessOwnershipTests(unittest.TestCase):
                 with self.assertRaisesRegex(AssertionError, "refusing to remove replacement"):
                     qr.build(root, root / "target", b"candidate", {})
             self.assertEqual(example.read_bytes(), b"owner")
+
+
+class HistoricalScopeTests(unittest.TestCase):
+    def test_external_graph_digest_separates_version_only_workspace_edits(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "Cargo.lock"
+            text = (
+                'version = 4\n[[package]]\nname = "leto-ops"\nversion = "0.65.0"\n'
+                'dependencies = ["external"]\n[[package]]\nname = "external"\nversion = "1.0.0"\n'
+                'source = "registry+https://github.com/rust-lang/crates.io-index"\nchecksum = "a"\n'
+            )
+            path.write_text(text)
+            old = qr.lock_graph(path)
+            path.write_text(text.replace("0.65.0", "0.65.1"))
+            version_only = qr.lock_graph(path)
+            self.assertEqual(old["external_graph_sha256"], version_only["external_graph_sha256"])
+            self.assertNotEqual(old["workspace_lock_entries"], version_only["workspace_lock_entries"])
+            path.write_text(text.replace("1.0.0", "1.1.0"))
+            self.assertNotEqual(old["external_graph_sha256"], qr.lock_graph(path)["external_graph_sha256"])
+
+    def test_manifest_drift_refuses_historical_comparison_before_build(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            old, new = root / "old", root / "new"
+            old.mkdir()
+            new.mkdir()
+            for checkout in (old, new):
+                (checkout / "Cargo.lock").write_bytes(b"same lock")
+            (old / "Cargo.toml").write_bytes(b"old version")
+            (new / "Cargo.toml").write_bytes(b"new version")
+            with patch.dict("os.environ", {"GITHUB_SHA": "new-sha"}), \
+                 patch.object(qr, "checkout_sha", side_effect=[qr.BASELINE, "new-sha"]), \
+                 patch.object(qr, "build") as build:
+                with self.assertRaisesRegex(AssertionError, "different build input: Cargo.toml"):
+                    qr.compare(new, old, root)
+            build.assert_not_called()
+
+    def assert_gate(self, workflow, *, historical):
+        matrix = workflow.split("  qr-q-qualification:", 1)[1].split("\n  verify:", 1)[0]
+        gate = workflow.split("\n  verify:", 1)[1].split("\n  python-wheel:", 1)[0]
+        self.assertIn("verify_qr_q.py correctness", matrix)
+        self.assertIn("needs: qr-q-qualification", gate)
+        self.assertIn("if: always()", gate)
+        self.assertIn("needs.qr-q-qualification.result != 'success'", gate)
+        self.assertIn("run: exit 1", gate)
+        if historical:
+            self.assertIn(qr.BASELINE, matrix)
+            self.assertIn("verify_qr_q.py compare", matrix)
+            self.assertIn("toolchain: 1.95.0", matrix)
+            self.assertIn("explicitly disarm it before a release bump", matrix)
+        else:
+            self.assertNotIn(qr.BASELINE, matrix)
+            self.assertNotIn("verify_qr_q.py compare", matrix)
+            self.assertNotIn("path: old-q", matrix)
+            self.assertNotIn("toolchain: 1.95.0", matrix)
