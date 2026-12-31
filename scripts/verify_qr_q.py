@@ -163,5 +163,199 @@ def correctness(root: Path) -> None:
         exact_test(root, ["--test", "complex_transpose_allocations"], name, ignored, env)
 
 
+def profile_env(env: dict[str, str], profile: str) -> dict[str, str]:
+    settings = dict(env)
+    if profile == "test":
+        # Match the existing Hephaestus default nextest optimization profile.
+        # Its Linux linker flag and adapter are not part of this CPU-only
+        # comparison; the consumer's actual default gate remains mandatory.
+        settings.update({
+            "CARGO_PROFILE_TEST_OPT_LEVEL": "0", "CARGO_PROFILE_TEST_DEBUG": "0",
+            "CARGO_PROFILE_TEST_DEBUG_ASSERTIONS": "true",
+            "CARGO_PROFILE_TEST_OVERFLOW_CHECKS": "true",
+            "CARGO_PROFILE_TEST_INCREMENTAL": "false",
+        })
+    return settings
+
+
+def artifact_file(name: str, roots: tuple[Path, ...]) -> dict:
+    path = Path(name)
+    if not path.is_absolute():
+        raise AssertionError(f"artifact path is not absolute: {path}")
+    resolved = path.resolve(strict=True)
+    if not any(resolved.is_relative_to(root.resolve()) for root in roots):
+        raise AssertionError(f"artifact outside dedicated role roots: {resolved}")
+    info = resolved.stat()
+    if stat.S_ISDIR(info.st_mode):
+        # Cargo may list a platform debug bundle alongside an executable.
+        # Record its confined path without claiming directory content identity.
+        return {"path": str(resolved), "kind": "directory"}
+    if not stat.S_ISREG(info.st_mode) or info.st_ino == 0:
+        raise AssertionError(f"artifact lacks regular-file identity: {resolved}")
+    return {"path": str(resolved), "kind": "file", "sha256": digest(resolved),
+            "bytes": info.st_size, "device": info.st_dev, "inode": info.st_ino}
+
+
+def role_directories(root: Path, target: Path, build_dir: Path,
+                     env: dict[str, str], channel: str) -> dict[str, str]:
+    # Fresh non-nested roots prevent Cargo from inheriting artifacts under
+    # CARGO_BUILD_BUILD_DIR or sharing a build directory across measured roles.
+    if target.resolve() == build_dir.resolve() or target.resolve().is_relative_to(build_dir.resolve()) or build_dir.resolve().is_relative_to(target.resolve()):
+        raise AssertionError("role target and build roots must be distinct")
+    target.mkdir()
+    build_dir.mkdir()
+    settings = {**env, "CARGO_TARGET_DIR": str(target.resolve()),
+                "CARGO_BUILD_TARGET_DIR": str(target.resolve()),
+                "CARGO_BUILD_BUILD_DIR": str(build_dir.resolve())}
+    metadata = json.loads(invoke(["cargo", f"+{channel}", "metadata", "--locked",
+                                  "--no-deps", "--format-version", "1"], root, settings))
+    for field, expected in (("workspace_root", root), ("target_directory", target),
+                            ("build_directory", build_dir)):
+        if Path(metadata[field]).resolve() != expected.resolve():
+            raise AssertionError(f"Cargo metadata {field} does not match exact role root")
+    print(json.dumps({"kind": "qr-q-role-directories", "toolchain": channel,
+                      "workspace": str(root.resolve()), "target": str(target.resolve()),
+                      "build": str(build_dir.resolve())}, sort_keys=True), flush=True)
+    return settings
+
+
+def role_artifacts(output: str, root: Path, target: Path, build_dir: Path,
+                   profile: str, host: str) -> tuple[Path, list[dict], list[dict]]:
+    records = []
+    for line in output.splitlines():
+        if not line.strip():
+            continue
+        message = json.loads(line)
+        if message["reason"] == "compiler-artifact":
+            kind = message["target"]["kind"]
+            name = message["target"]["name"]
+            if (name == "qr_q_cost" and "example" in kind
+                    or name == "leto_ops" and "lib" in kind):
+                records.append(message)
+    if sorted(record["target"]["name"] for record in records) != ["leto_ops", "qr_q_cost"]:
+        raise AssertionError("missing or ambiguous exact example/provider compiler-artifact")
+    for record in records:
+        if record.get("fresh") is not False:
+            raise AssertionError("role compiler-artifact was not built fresh")
+        if Path(record["manifest_path"]).resolve() != (root / "crates/leto-ops/Cargo.toml").resolve():
+            raise AssertionError("compiler artifact not from the exact role's workspace package")
+        actual = record["profile"]
+        release = profile == "release"
+        expected = {"opt_level": "3" if release else "0",
+                    "debug_assertions": not release, "overflow_checks": not release,
+                    "test": not release and record["target"]["name"] == "qr_q_cost"}
+        if any(type(actual.get(key)) is not type(value) or actual[key] != value
+               for key, value in expected.items()):
+            raise AssertionError(f"wrong actual {profile} artifact profile: {actual}")
+        if not release and (
+            "debuginfo" not in actual or not (
+                actual["debuginfo"] is None
+                or type(actual["debuginfo"]) is int and actual["debuginfo"] == 0)
+        ):
+            raise AssertionError(f"unexpected test-profile debuginfo: {actual}")
+        if not release and set(HEPH_FEATURES) != set(record["features"]):
+            raise AssertionError(f"unexpected Hephaestus-direct features: {record['features']}")
+    provenance = []
+    binary = None
+    for record in records:
+        name = record["target"]["name"]
+        files = [artifact_file(path, (target / host, build_dir / host)) for path in record["filenames"]]
+        if not files:
+            raise AssertionError(f"compiler-artifact filenames absent: {name}")
+        if name == "leto_ops" and not any(
+            row["kind"] == "file" and Path(row["path"]).suffix == ".rlib" for row in files
+        ):
+            raise AssertionError("provider compiler-artifact does not include a role-local rlib")
+        if name == "qr_q_cost":
+            executable = artifact_file(record["executable"], (target / host, build_dir / host))
+            binary = Path(executable["path"])
+            if executable["kind"] != "file" or executable not in files:
+                raise AssertionError("native role executable absent from compiler-artifact filenames")
+        provenance.append({"name": name, "files": files})
+    if binary is None:
+        raise AssertionError("native role executable missing")
+    descriptors = [{"name": record["target"]["name"], "profile": record["profile"],
+                    "features": sorted(record["features"])} for record in records]
+    return binary, sorted(descriptors, key=lambda row: row["name"]), sorted(provenance, key=lambda row: row["name"])
+
+
+def require_unshared_artifacts(provenance: list[dict], seen: set[tuple[int, int]]) -> None:
+    identities = set()
+    for artifact in provenance:
+        for row in artifact["files"]:
+            if row["kind"] != "file":
+                continue
+            path = Path(row["path"])
+            current = path.stat()
+            identity = (row["device"], row["inode"])
+            if ((current.st_dev, current.st_ino) != identity or current.st_size != row["bytes"]
+                    or digest(path) != row["sha256"]):
+                raise AssertionError(f"role artifact changed since build: {path}")
+            identities.add(identity)
+    if not identities or identities & seen:
+        raise AssertionError("role artifacts share file identity with a previous role")
+    seen.update(identities)
+
+
+def build(root: Path, target: Path, harness: bytes, env: dict[str, str],
+          profile: str = "release") -> tuple[Path, list[dict], list[dict]]:
+    example = root / EXAMPLE
+    # Exclusive creation also rejects an existing dangling symlink. Only
+    # remove a file whose identity is still the one created by this invocation.
+    output = example.open("xb")
+    owned = os.fstat(output.fileno())
+    try:
+        with output:
+            output.write(harness)
+            output.flush()
+        channel = TOOLCHAIN if profile == "release" else HEPH_TOOLCHAIN
+        features = [] if profile == "release" else [
+            "--no-default-features", "--features", ",".join(HEPH_FEATURES)]
+        build_dir = target.with_name(f"{target.name}-build")
+        settings = role_directories(root, target, build_dir, profile_env(env, profile), channel)
+        result = invoke(
+            ["cargo", f"+{channel}", *(["build", "--release"] if profile == "release"
+                                       else ["test", "--no-run"]),
+             "--color", "never", "--locked", "--target-dir", str(target),
+             "--target", settings["CARGO_BUILD_TARGET"], "-p", "leto-ops", "--example", "qr_q_cost", *features,
+             "--message-format=json-render-diagnostics"], root, settings)
+        if example.read_bytes() != harness:
+            raise AssertionError("role harness changed during build")
+        # Rendered compiler diagnostics remain in the actual hosted log.
+        print(result, flush=True)
+        return role_artifacts(result, root, target, build_dir, profile, settings["CARGO_BUILD_TARGET"])
+    finally:
+        remove_owned(example, owned)
+
+
+def remove_owned(path: Path, owned: os.stat_result) -> None:
+    present = path.lstat()
+    if not stat.S_ISREG(present.st_mode) or not os.path.samestat(owned, present):
+        raise AssertionError(f"refusing to remove replacement harness: {path}")
+    path.unlink()
+
+
+def invoke_role(binary: Path, args: list[str], workspace: Path, profile: str = "release") -> str:
+    if profile == "release":
+        return invoke([str(binary), *args], workspace, quiet_stderr=True, ceiling_seconds=180)
+    # Actual Cargo test-profile example binary has a libtest harness. Execute
+    # the one exact role test and take its sole elapsed record from stdout.
+    names = ("MODE", "ROWS", "COLS", "FACTOR", "OUTPUT_OR_REPEAT")
+    env = {**os.environ, **{f"QR_Q_ROLE_{k}": v for k, v in zip(names, args, strict=True)}}
+    selected = "qr_q_cost_test_role"
+    output = invoke([str(binary), "--exact", selected, "--show-output", "--format", "pretty",
+                     "--color", "never", "--test-threads=1"], workspace, env,
+                    quiet_stderr=True, ceiling_seconds=180)
+    require_one_test(output, selected)
+    elapsed = [line for line in output.splitlines() if line.startswith("elapsed_ns=")]
+    if args[0] == "sample":
+        if len(elapsed) != 1 or not re.fullmatch(r"elapsed_ns=[1-9][0-9]*", elapsed[0]):
+            raise AssertionError("test-profile role lacks one exact elapsed record")
+        return elapsed[0]
+    if elapsed:
+        raise AssertionError("non-sample test-profile role emitted a timing")
+    return ""
+
+
 if __name__ == "__main__":
     raise SystemExit("QR qualification prerequisites incomplete: CLI not active")

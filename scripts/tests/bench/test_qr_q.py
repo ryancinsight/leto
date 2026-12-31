@@ -22,6 +22,12 @@ class RunnerTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "timeout=True[\\s\\S]*last case[\\s\\S]*deadline"):
                 qr.invoke(["cargo", "test"], Path("."))
 
+    def test_role_cannot_accept_timing_from_stderr(self):
+        result = ProcessResult(0, "elapsed_ns=123", "unexpected", False)
+        with patch.object(qr, "run_process", return_value=result):
+            with self.assertRaisesRegex(RuntimeError, "unexpected role stderr"):
+                qr.invoke_role(Path("role"), [], Path("."))
+
     def test_post_capture_report_retains_both_tails_and_counts(self):
         result = ProcessResult(0, "abcdef", "1234567", False)
         with patch.object(qr, "run_process", return_value=result), patch.object(qr, "MAX_CAPTURE_CHARS", 4):
@@ -100,3 +106,190 @@ class RunnerTests(unittest.TestCase):
                          "x86_64-pc-windows-msvc")
         with self.assertRaises(AssertionError):
             qr.native_host("host: aarch64-apple-darwin\nhost: x86_64-apple-darwin", "arm64", "Darwin")
+
+
+class ProfileIdentityTests(unittest.TestCase):
+    def test_test_profile_overrides_and_actual_artifact_identity(self):
+        env = qr.profile_env({"CARGO_PROFILE_TEST_OPT_LEVEL": "3"}, "test")
+        self.assertEqual(env["CARGO_PROFILE_TEST_OPT_LEVEL"], "0")
+        self.assertEqual(env["CARGO_PROFILE_TEST_DEBUG"], "0")
+        self.assertEqual(env["CARGO_PROFILE_TEST_DEBUG_ASSERTIONS"], "true")
+        self.assertEqual(env["CARGO_PROFILE_TEST_OVERFLOW_CHECKS"], "true")
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            target, build_dir = root / "target", root / "build"
+            host = "aarch64-apple-darwin"
+            (target / host).mkdir(parents=True)
+            (build_dir / host).mkdir(parents=True)
+            executable = target / host / "qr_q_cost"
+            library_file = build_dir / host / "libleto_ops.rlib"
+            executable.write_bytes(b"example")
+            library_file.write_bytes(b"library")
+            profile = {"opt_level": "0", "debug_assertions": True, "overflow_checks": True,
+                       "debuginfo": 0, "test": False}
+            library = {"reason": "compiler-artifact", "target": {"name": "leto_ops", "kind": ["lib"]},
+                       "manifest_path": str(root / "crates/leto-ops/Cargo.toml"),
+                       "features": list(qr.HEPH_FEATURES), "profile": dict(profile), "executable": None,
+                       "fresh": False, "filenames": [str(library_file)]}
+            example = {**library, "target": {"name": "qr_q_cost", "kind": ["example"]},
+                       "profile": {**profile, "test": True}, "executable": str(executable),
+                       "filenames": [str(executable)]}
+            wire = lambda rows: "\n".join(json.dumps(row) for row in rows)
+            parse = lambda rows: qr.role_artifacts(wire(rows), root, target, build_dir, "test", host)
+            binary, actual, provenance = parse([library, example])
+            self.assertEqual(binary, executable.resolve())
+            self.assertEqual(len(actual), 2)
+            self.assertEqual(len(provenance), 2)
+            null_debug = {**library, "profile": {**profile, "debuginfo": None}}
+            parse([null_debug, example])
+            for wrong in (False, True, "0", 2):
+                with self.subTest(wrong=wrong), self.assertRaisesRegex(AssertionError, "unexpected test-profile debuginfo"):
+                    parse([{**library, "profile": {**profile, "debuginfo": wrong}}, example])
+            missing_debug = dict(profile)
+            del missing_debug["debuginfo"]
+            with self.assertRaisesRegex(AssertionError, "unexpected test-profile debuginfo"):
+                parse([{**library, "profile": missing_debug}, example])
+            with self.assertRaisesRegex(AssertionError, "wrong actual test artifact profile"):
+                parse([library, {**example, "profile": {**profile, "test": True, "opt_level": "3"}}])
+            with self.assertRaisesRegex(AssertionError, "wrong actual test artifact profile"):
+                parse([{**library, "profile": {**profile, "overflow_checks": 1}}, example])
+            with self.assertRaisesRegex(AssertionError, "unexpected Hephaestus-direct features"):
+                parse([library, {**example, "features": [*qr.HEPH_FEATURES, "parallel"]}])
+            with self.assertRaisesRegex(AssertionError, "missing or ambiguous"):
+                parse([library, example, example])
+            with self.assertRaisesRegex(AssertionError, "not built fresh"):
+                parse([{**library, "fresh": True}, example])
+            with self.assertRaisesRegex(AssertionError, "not built fresh"):
+                parse([library, {key: value for key, value in example.items() if key != "fresh"}])
+            outside = root / "outside.rlib"
+            outside.touch()
+            with self.assertRaisesRegex(AssertionError, "outside dedicated role roots"):
+                parse([{**library, "filenames": [str(outside)]}, example])
+            with self.assertRaisesRegex(AssertionError, "outside dedicated role roots"):
+                parse([library, {**example, "executable": str(outside)}])
+            wrong_target = target / "x86_64-apple-darwin" / "qr_q_cost"
+            wrong_target.parent.mkdir()
+            wrong_target.touch()
+            with self.assertRaisesRegex(AssertionError, "outside dedicated role roots"):
+                parse([library, {**example, "executable": str(wrong_target), "filenames": [str(wrong_target)]}])
+            with self.assertRaisesRegex(AssertionError, "native role executable absent"):
+                parse([library, {**example, "filenames": [str(library_file)]}])
+            seen = set()
+            provider = next(row for row in provenance if row["name"] == "leto_ops")
+            qr.require_unshared_artifacts([provider], seen)
+            other_role = root / "other-role" / host
+            other_role.mkdir(parents=True)
+            alias = other_role / "alias.rlib"
+            os.link(library_file, alias)
+            shared = [{"name": "leto_ops", "files": [qr.artifact_file(str(alias), (other_role,))]}]
+            # Different role directory, different path, same actual provider file.
+            with self.assertRaisesRegex(AssertionError, "share file identity"):
+                qr.require_unshared_artifacts(shared, seen)
+            library_file.write_bytes(b"tampered")
+            with self.assertRaisesRegex(AssertionError, "artifact changed"):
+                qr.require_unshared_artifacts(provenance, set())
+
+    def test_role_directories_bind_and_verify_actual_metadata(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            target, build_dir = root / "target", root / "build"
+            env = {"CARGO_BUILD_BUILD_DIR": "/foreign", "CARGO_TARGET_DIR": "/other"}
+            metadata = {"workspace_root": str(root), "target_directory": str(target),
+                        "build_directory": str(build_dir)}
+            with patch.object(qr, "invoke", return_value=json.dumps(metadata)) as command:
+                effective = qr.role_directories(root, target, build_dir, env, "1.95.0")
+            self.assertEqual(effective["CARGO_BUILD_BUILD_DIR"], str(build_dir.resolve()))
+            self.assertEqual(effective["CARGO_TARGET_DIR"], str(target.resolve()))
+            self.assertIn("+1.95.0", command.call_args.args[0])
+            with self.assertRaises(FileExistsError):
+                qr.role_directories(root, target, build_dir, env, "1.95.0")
+            other_target, other_build = root / "other-target", root / "other-build"
+            # Cargo reports the original foreign build root despite explicit bind.
+            with patch.object(qr, "invoke", return_value=json.dumps({
+                "workspace_root": str(root), "target_directory": str(other_target),
+                "build_directory": str(build_dir),
+            })):
+                with self.assertRaisesRegex(AssertionError, "metadata build_directory"):
+                    qr.role_directories(root, other_target, other_build, env, "1.95.0")
+
+
+
+    def test_actual_test_harness_requires_exact_role_and_one_elapsed_record(self):
+        summary = ("test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; "
+                   "0 filtered out; finished in 0.01s")
+        report = ("running 1 test\ntest qr_q_cost_test_role ... ok\n"
+                  "successes:\n---- qr_q_cost_test_role stdout ----\n"
+                  f"elapsed_ns=7000000\n{summary}\n")
+        args = ["sample", "63", "5", "/fixture", "64"]
+        with patch.object(qr, "invoke", return_value=report) as command:
+            self.assertEqual(qr.invoke_role(Path("role"), args, Path("."), "test"),
+                             "elapsed_ns=7000000")
+        call = command.call_args
+        self.assertIn("qr_q_cost_test_role", call.args[0])
+        self.assertEqual(call.args[2]["QR_Q_ROLE_FACTOR"], "/fixture")
+        self.assertEqual(call.args[2]["QR_Q_ROLE_OUTPUT_OR_REPEAT"], "64")
+        self.assertTrue(call.kwargs["quiet_stderr"])
+        for bad in (report.replace("elapsed_ns=7000000", "elapsed_ns=7\nelapsed_ns=8"),
+                    report.replace("qr_q_cost_test_role ... ok", "different ... ok"),
+                    report.replace("elapsed_ns=7000000", "trace: elapsed_ns=7000000")):
+            with self.subTest(bad=bad), patch.object(qr, "invoke", return_value=bad):
+                with self.assertRaises(AssertionError):
+                    qr.invoke_role(Path("role"), args, Path("."), "test")
+        with patch.object(qr, "invoke", return_value=report):
+            with self.assertRaisesRegex(AssertionError, "non-sample"):
+                qr.invoke_role(Path("role"), ["verify", "63", "5", "/fixture", "/out"],
+                               Path("."), "test")
+
+
+class HarnessOwnershipTests(unittest.TestCase):
+    def test_preexisting_file_is_never_removed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            example = root / qr.EXAMPLE
+            example.parent.mkdir(parents=True)
+            example.write_bytes(b"owner")
+            with self.assertRaises(FileExistsError):
+                qr.build(root, root / "target", b"candidate", {})
+            self.assertEqual(example.read_bytes(), b"owner")
+
+    def test_dangling_symlink_is_never_followed_or_removed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            example = root / qr.EXAMPLE
+            example.parent.mkdir(parents=True)
+            missing = root / "missing"
+            try:
+                example.symlink_to(missing)
+            except OSError as error:
+                self.skipTest(f"host does not support symlink creation: {error}")
+            with self.assertRaises(FileExistsError):
+                qr.build(root, root / "target", b"candidate", {})
+            self.assertTrue(example.is_symlink())
+            self.assertFalse(missing.exists())
+
+    def test_failed_build_removes_only_its_own_harness(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            example = root / qr.EXAMPLE
+            example.parent.mkdir(parents=True)
+            with patch.object(qr, "invoke", side_effect=RuntimeError("build failed")):
+                with self.assertRaisesRegex(RuntimeError, "build failed"):
+                    qr.build(root, root / "target", b"candidate", {})
+            self.assertFalse(example.exists())
+
+    def test_replaced_harness_is_not_deleted(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            example = root / qr.EXAMPLE
+            example.parent.mkdir(parents=True)
+
+            def replace(*args, **kwargs):
+                replacement = root / "replacement"
+                replacement.write_bytes(b"owner")
+                replacement.replace(example)
+                raise RuntimeError("build failed")
+
+            with patch.object(qr, "invoke", side_effect=replace):
+                with self.assertRaisesRegex(AssertionError, "refusing to remove replacement"):
+                    qr.build(root, root / "target", b"candidate", {})
+            self.assertEqual(example.read_bytes(), b"owner")
