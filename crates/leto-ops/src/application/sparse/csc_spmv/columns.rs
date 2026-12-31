@@ -2,7 +2,7 @@
 //!
 //! CSC SpMV is gather-free: a column's `x` value is one scalar reused across
 //! the column, and each stored entry scatters into `y`. One walk serves the
-//! serial and the strided entry; [`scatter_column_window`] is the row-range form
+//! serial and the strided entry; `scatter_column_window` is the row-range form
 //! the parallel driver hands each task, so both paths scatter with the same
 //! `y[i] = y[i] + value * xj` update and the same rounding.
 
@@ -157,6 +157,7 @@ pub(super) fn scatter_column<T: Scalar>(
 /// the serial kernel because the serial walk would then pay those searches per
 /// column for nothing. Both fold the window's entries in ascending row order, so
 /// a column contributes to `y` in the same order either way.
+#[cfg(any(feature = "parallel", test))]
 #[inline]
 pub(super) fn scatter_column_window<T: Scalar>(
     values: &[T],

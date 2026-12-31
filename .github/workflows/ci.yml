@@ -141,6 +141,8 @@ jobs:
         run: cargo fmt --all -- --check
 
       - name: Check minimal features
+        env:
+          RUSTFLAGS: "-D warnings"
         run: |
           cargo check --locked -p leto --no-default-features
           cargo check --locked -p leto --no-default-features --features serde
@@ -156,6 +158,8 @@ jobs:
         run: cargo test --locked --workspace --doc
 
       - name: Build documentation
+        env:
+          RUSTDOCFLAGS: "-D warnings"
         run: cargo doc --locked --workspace --no-deps
 
       - name: Check rigid maps and fits against SciPy and measure heap traffic and time

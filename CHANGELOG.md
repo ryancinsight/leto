@@ -1,5 +1,13 @@
 # Changelog
 
+## [leto-ops 0.64.3] - Unreleased
+
+### Fixed
+
+- [patch] Correct public mathematical and intra-doc references, and compile
+  the CSC row-window helper only for its parallel driver or tests (#627).
+  CI rejects rustdoc and minimal-feature warnings. Numerical behavior is unchanged.
+
 ## [leto-ops 0.61.0] - Unreleased
 
 ### Added
