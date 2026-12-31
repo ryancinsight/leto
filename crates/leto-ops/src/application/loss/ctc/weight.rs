@@ -33,15 +33,12 @@ impl<T: RealScalar> Weight<T> {
         self.high + self.low
     }
 
-    // Knuth's TwoSum, Ogita et al. (2005), slide 7:
-    // https://ogilab.w.waseda.jp/ogita/math/presen/Dag2005_Ogita.pdf
+    // Delegates to Eunomia's generic Knuth TwoSum (Ogita et al. 2005).
     // Round-to-nearest with gradual underflow retains the sum's residual
     // when intermediates do not overflow. No widening occurs. Combining
     // residuals still rounds; this is not an exact arbitrary-length expansion.
     fn sum(a: T, b: T) -> Self {
-        let high = a + b;
-        let virtual_b = high - a;
-        let low = (a - (high - virtual_b)) + (b - virtual_b);
+        let (high, low) = eunomia::eft::two_sum_scalar(a, b);
         Self { high, low }
     }
 
