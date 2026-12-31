@@ -82,11 +82,79 @@ jobs:
     permissions:
       contents: read
 
+  qr-q-qualification:
+    name: QR Q native qualification (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    env:
+      ATLAS_TOOLING_CHECKOUT: ${{ github.workspace }}/atlas-tooling
+      PYTHONUTF8: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - name: Check out exact candidate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: candidate
+          persist-credentials: false
+      - name: Check out pinned Atlas process-tree tooling
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ryancinsight/atlas
+          ref: b94ee304b83fbdc1a1542af66ba4668ebda2ae15
+          path: atlas-tooling
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/process_tree.py
+            scripts/windows_process.py
+          sparse-checkout-cone-mode: false
+      - name: Install pinned Rust
+        uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: "3.11"
+      - uses: Swatinem/rust-cache@23869a5bd66c73db3c0ac40331f3206eb23791dc
+        with:
+          workspaces: candidate
+      - name: Execute real Q accuracy and allocation tests including large target
+        run: python candidate/scripts/verify_qr_q.py correctness --candidate candidate
+      # TEMPORARY exact historical comparison for the #709 QR-locality slice.
+      # Record exact qualified candidate run/attempt, source/fixture/binary
+      # receipts and all OS/profile results; explicitly disarm it before a release bump.
+      # If the bump guard requires it, qualify in draft first, then review the
+      # source-identical version-only/disarm revision and rerun all final gates.
+      # Never merge an unbumped revision to bypass a guard. Historical version
+      # and lock equality applies only to the comparison, not future releases.
+      # Keep the mandatory correctness job above.
+      - name: Check out immutable pre-tiling Q implementation
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 8f97cd9f9723a6557b300f6febbb9ae85d69121a
+          path: old-q
+          persist-credentials: false
+      - name: Install exact Hephaestus test-profile Rust
+        uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4
+        with:
+          toolchain: 1.95.0
+      - name: Compare exact historical and candidate production Q binaries
+        run: python candidate/scripts/verify_qr_q.py compare --candidate candidate --baseline old-q
+
   verify:
     name: Rust verification
+    needs: qr-q-qualification
+    if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
+      - name: Require every QR Q qualification lane to pass
+        if: needs.qr-q-qualification.result != 'success'
+        run: exit 1
+
       - name: Check out the tested revision
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

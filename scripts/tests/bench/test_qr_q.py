@@ -348,3 +348,20 @@ class HistoricalScopeTests(unittest.TestCase):
             self.assertNotIn("verify_qr_q.py compare", matrix)
             self.assertNotIn("path: old-q", matrix)
             self.assertNotIn("toolchain: 1.95.0", matrix)
+
+    def test_temporary_route_does_not_bypass_permanent_gate(self):
+        workflow = (SCRIPTS.parent / ".github/workflows/ci.yml").read_text()
+        self.assert_gate(workflow, historical=True)
+
+    def test_disarm_removes_historical_route_but_preserves_permanent_gate(self):
+        workflow = (SCRIPTS.parent / ".github/workflows/ci.yml").read_text()
+        start = workflow.index("      # TEMPORARY exact historical comparison")
+        end = workflow.index("\n  verify:", start)
+        disarmed = workflow[:start] + workflow[end:]
+        self.assert_gate(disarmed, historical=False)
+        with self.assertRaises(AssertionError):
+            self.assert_gate(workflow, historical=False)
+        with self.assertRaises(AssertionError):
+            self.assert_gate(disarmed.replace("verify_qr_q.py correctness", "echo skipped"), historical=False)
+        with self.assertRaises(AssertionError):
+            self.assert_gate(disarmed.replace("if: always()", "if: success()"), historical=False)

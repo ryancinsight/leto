@@ -523,4 +523,4 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    raise SystemExit("QR qualification prerequisites incomplete: CLI not active")
+    main()
