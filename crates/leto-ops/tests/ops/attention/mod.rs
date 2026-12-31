@@ -25,13 +25,8 @@ fn array2<T: Clone>(shape: [usize; 2], values: Vec<T>) -> Array<T, VecStorage<T>
 
 fn assert_close<T: NumericElement>(actual: &[T], expected: &[f64], tolerance: f64) {
     assert_eq!(actual.len(), expected.len());
-    for (index, (&actual, &expected)) in actual.iter().zip(expected).enumerate() {
-        let error = (actual.to_f64() - expected).abs();
-        assert!(
-            error <= tolerance,
-            "index {index}: actual {}, expected {expected}, error {error}, tolerance {tolerance}",
-            actual.to_f64()
-        );
+    for (&actual, &expected) in actual.iter().zip(expected) {
+        eunomia::assert_close!(actual.to_f64(), expected, eunomia::Tol::abs(tolerance));
     }
 }
 

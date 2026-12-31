@@ -49,14 +49,7 @@ fn naive(a: &CsrMatrix<f64>, x: &[f64]) -> Vec<f64> {
 }
 
 fn assert_close(actual: &[f64], expected: &[f64], epsilon: f64) {
-    assert_eq!(actual.len(), expected.len());
-    for (row, (a, e)) in actual.iter().zip(expected).enumerate() {
-        let bound = epsilon * e.abs().max(1.0);
-        assert!(
-            (a - e).abs() <= bound,
-            "row {row}: {a} differs from the naive sum {e} by more than {bound:e}"
-        );
-    }
+    eunomia::assert_slice_close!(actual, expected, eunomia::Tol::rel(epsilon, epsilon));
 }
 
 #[test]

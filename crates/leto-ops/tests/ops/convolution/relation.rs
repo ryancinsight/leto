@@ -223,9 +223,9 @@ fn reference<T: Scalar + FloatElement, const D: usize, const R: usize>(
 fn assert_close<T: Scalar + FloatElement>(actual: &[T], expected: &[T], terms: usize, eps: f64) {
     let scale = 1.0 + 0.25 * terms as f64;
     let bound = eps * (terms as f64 / 16.0 + 8.0) * scale;
+    assert_eq!(actual.len(), expected.len());
     for (&actual, &expected) in actual.iter().zip(expected) {
-        let error = (actual.to_f64() - expected.to_f64()).abs();
-        assert!(error <= bound, "{error:e} > {bound:e}");
+        eunomia::assert_close!(actual.to_f64(), expected.to_f64(), eunomia::Tol::abs(bound));
     }
 }
 

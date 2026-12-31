@@ -26,14 +26,9 @@ fn assert_close<T: NumericElement + RealField>(actual: &[T], expected: &[f64]) {
     const ROUNDING_UNITS: f64 = 32.0;
     let epsilon = <T as RealField>::EPSILON.to_f64();
     assert_eq!(actual.len(), expected.len());
-    for (index, (&actual, &expected)) in actual.iter().zip(expected).enumerate() {
-        let error = (actual.to_f64() - expected).abs();
+    for (&actual, &expected) in actual.iter().zip(expected) {
         let tolerance = ROUNDING_UNITS * epsilon * (1.0 + expected.abs());
-        assert!(
-            error <= tolerance,
-            "index {index}: actual {}, expected {expected}, error {error}, tolerance {tolerance}",
-            actual.to_f64()
-        );
+        eunomia::assert_close!(actual.to_f64(), expected, eunomia::Tol::abs(tolerance));
     }
 }
 

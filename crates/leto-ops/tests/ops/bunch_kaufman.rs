@@ -10,10 +10,7 @@ use leto_ops::{bunch_kaufman, det as lu_det, solve as lu_solve, MatrixDecompose}
 
 #[track_caller]
 fn assert_close(actual: f64, expected: f64) {
-    assert!(
-        (actual - expected).abs() <= 1.0e-9 * expected.abs().max(1.0),
-        "actual {actual} expected {expected}"
-    );
+    eunomia::assert_close!(actual, expected, eunomia::Tol::rel(1.0e-9, 1.0e-9));
 }
 
 fn mat(n: usize, data: Vec<f64>) -> Array2<f64> {

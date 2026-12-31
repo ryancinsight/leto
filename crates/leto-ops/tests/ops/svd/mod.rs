@@ -7,10 +7,7 @@ use leto::{Array2, SliceArg, Storage};
 use leto_ops::{pinv, singular_values, svd_decompose, MatrixProduct};
 
 fn assert_close(lhs: f64, rhs: f64, epsilon: f64) {
-    assert!(
-        (lhs - rhs).abs() <= epsilon,
-        "left {lhs} differs from right {rhs}"
-    );
+    eunomia::assert_close!(lhs, rhs, eunomia::Tol::abs(epsilon));
 }
 
 fn reconstruct(decomposition: &leto_ops::SvdDecomposition<f64>, output_cols: usize) -> Vec<f64> {
