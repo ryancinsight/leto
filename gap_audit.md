@@ -14,8 +14,8 @@ Compute the rank once per operation. Integer carry determines brackets,
 then Eunomia evaluates the weighted difference in the input format.
 
 Review reproduced premature product rounding for DoubleWord subnormal
-midpoints (ryancinsight/eunomia#407). Sum two subnormals exactly before
-halving. Other DoubleWord fused products remain subject to that upstream
+midpoints (ryancinsight/eunomia#407). Sum before halving for opposite signs
+and endpoints bounded by unity, including the normal boundary. Other DoubleWord fused products remain subject to that upstream
 contract. Signed-zero formulas are checked bitwise.
 
 The hook fixture measures 16,392 requested bytes for 17 lanes instead

@@ -219,16 +219,18 @@ fn adjacent_probabilities_straddle_the_tie() {
 fn tiny_exact_midpoint_preserves_both_components() {
     use eunomia::DoubleWord;
     let _trace = trace();
-    let a = info_span!("arrange").in_scope(|| {
-        Array2::from_shape_fn([1, 2], |[_, i]| {
-            DoubleWord::from_f64(f64::from_bits(1 + 2 * i as u64))
-        })
-    });
-    let values = info_span!("act").in_scope(|| {
-        [Midpoint, Linear].map(|m| quantile_all(&a, DoubleWord::from_f64(0.5), m).unwrap())
-    });
-    info_span!("assert")
-        .in_scope(|| assert_eq!(values, [DoubleWord::from_f64(f64::from_bits(2)); 2]));
+    for start in [0, (1 << 52) - 2, 1 << 52] {
+        let a = info_span!("arrange").in_scope(|| {
+            Array2::from_shape_fn([1, 2], |[_, i]| {
+                DoubleWord::from_f64(f64::from_bits(start + 1 + 2 * i as u64))
+            })
+        });
+        let values = info_span!("act").in_scope(|| {
+            [Midpoint, Linear].map(|m| quantile_all(&a, DoubleWord::from_f64(0.5), m).unwrap())
+        });
+        info_span!("assert")
+            .in_scope(|| assert_eq!(values, [DoubleWord::from_f64(f64::from_bits(start + 2)); 2]));
+    }
 }
 
 #[test]

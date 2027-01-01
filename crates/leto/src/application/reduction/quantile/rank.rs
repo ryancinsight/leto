@@ -115,11 +115,16 @@ impl<T: FloatElement> Rank<T> {
         if !low.is_finite() || !high.is_finite() {
             return low + high;
         }
-        if weight == half && !low.is_normal() && !high.is_normal() {
-            // A sum of two subnormals is an exact integer multiple
-            // of the smallest quantum below twice the normal threshold.
-            // Halve once to avoid rounding each product (Eunomia #407).
-            // This also preserves the sign of a pair of negative zeros.
+        if weight == half
+            && ((low <= T::ZERO && high >= T::ZERO)
+                || (low.abs() <= T::ONE && high.abs() <= T::ONE))
+        {
+            // Opposite signs cannot overflow. Within the unit interval
+            // the sum is bounded by two in every supported format.
+            // This includes the normal/subnormal boundary where
+            // independently halving endpoints can lose a bit (#407).
+            // A sum smaller than twice the normal threshold is exact
+            // in minimum quanta. Above that, scaling by 1/2 is exact.
             return (low + high).scale_binary(-1);
         }
         let (base, other) = if reverse { (high, low) } else { (low, high) };
