@@ -4,6 +4,7 @@
 - [patch] #682 verify published Leto 0.59.7 reduction allocation counts.
 - [patch] #683 and #684 verify 0.59.8 provider releases and exact ranks after publication.
 
+- [patch] #688 verify hosted 0.59.8 agreement between both public manifests and the release cohort.
 - [patch] #681 verify the modular allocation harness on both CI revisions.
 
 - [patch] #674–677 consolidate structural joins in Leto 0.59.6. Verify

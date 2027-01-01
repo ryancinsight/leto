@@ -22,6 +22,12 @@ The hook fixture measures 16,392 requested bytes for 17 lanes instead
 of the former 278,664-byte full scratch. It also checks release when a
 later lane contains NaN. Recheck these contracts in the published package.
 
+## Publisher selection (#688) [patch]
+
+The reduction branch retained the structural join version 0.59.6.
+The existing release test rejects that stale selection. Match the
+manifest at 0.59.7 and retain leto-ops 0.65.5. The quantile branch advances only Leto to 0.59.8. Publication remains pending.
+
 ## Axis extrema (#685) [patch]
 
 At af786fe all four public reductions panic on unrepresentable output.

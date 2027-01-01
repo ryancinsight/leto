@@ -10,6 +10,7 @@
 - [x] [patch] #682 reject output byte overflow and verify exact value and
   allocation counts across reversed lanes and empty complements.
 
+- [x] [patch] #688 match the release cohort to Leto 0.59.8 and leto-ops 0.65.5.
 - [x] [patch] Exercise the subview comparison across the harness split (#681).
 
 - [x] [patch] Verify allocation counts, output order and unchanged destinations after short-source rejection (#674–677).

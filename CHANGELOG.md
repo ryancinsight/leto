@@ -4,6 +4,8 @@
 
 ### Fixed
 
+- [patch] #688 select Leto 0.59.8 in the automatic release cohort.
+
 - [patch] #683 validate probability and byte counts before gathering.
   Use one reusable quantile lane through Mnemosyne when enabled.
 - [patch] #684 select exact rank brackets before rounding the weight.
@@ -13,6 +15,8 @@
 ## [leto 0.59.7] - Unreleased
 
 ### Fixed
+
+- [patch] #688 select Leto 0.59.7 in the automatic release cohort.
 
 - [patch] #685 validate extremum result bytes and retain only the output
   allocation, including when returning first winning indices.
