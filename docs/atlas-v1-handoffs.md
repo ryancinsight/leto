@@ -2,6 +2,8 @@
 
 **Active patch targets 0.59.6 and leto-ops 0.65.5** · Structural joins and finite spacing admission
 
+- [x] [patch] Exercise the subview comparison across the harness split (#681).
+
 - [x] [patch] Verify allocation counts, output order and unchanged destinations after short-source rejection (#674–677).
 - [ ] [patch] Verify hosted integration, package receipts and fresh consumer behavior before closing the sprint.
 
