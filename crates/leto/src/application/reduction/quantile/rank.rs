@@ -120,9 +120,7 @@ impl<T: FloatElement> Rank<T> {
         // A DoubleWord sum can lose a low-word bit before scaling,
         // even for two normal endpoints below one. Keep the single-word
         // shortcut below. This type check folds away per instantiation.
-        if weight == half
-            && core::any::TypeId::of::<T>() == core::any::TypeId::of::<eunomia::DoubleWord>()
-        {
+        if weight == half && super::is_double_word::<T>() {
             return T::fused_product_sum([low, high], [half, half], T::from_f64(-0.0));
         }
         if weight == half

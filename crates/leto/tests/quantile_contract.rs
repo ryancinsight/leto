@@ -380,3 +380,37 @@ fn double_word_infinite_brackets_preserve_classification() {
         }
     }
 }
+
+#[test]
+fn double_word_probability_is_validated_as_one_number() {
+    use eunomia::DoubleWord as D;
+    let _trace = trace();
+    let first = D::from_f64(2.);
+    let last = D::from_f64(7.);
+    let lane = info_span!("arrange")
+        .in_scope(|| Array2::from_shape_vec([1, 2], vec![first, last]).unwrap());
+    for (q, expected) in [
+        (D::from_raw(0.5, 0.5), Some(last)),
+        (D::from_raw(1f64.next_down(), 2f64.powi(-53)), Some(last)),
+        (D::from_raw(1f64.next_up(), -2f64.powi(-52)), Some(last)),
+        (D::from_raw(0.25, -0.25), Some(first)),
+        (D::from_raw(0.75, 0.75), None),
+        (D::from_raw(0.25, -0.5), None),
+    ] {
+        let (whole, axis) = info_span!("act").in_scope(|| {
+            (
+                quantile_all(&lane, q, Lower),
+                quantile_axis::<_, _, 2, 1>(&lane, 1, q, Lower),
+            )
+        });
+        info_span!("assert").in_scope(|| {
+            if let Some(want) = expected {
+                assert_eq!(whole.unwrap(), want);
+                assert_eq!(axis.unwrap()[[0]], want);
+            } else {
+                assert!(matches!(whole, Err(LetoError::StorageError { .. })));
+                assert!(matches!(axis, Err(LetoError::StorageError { .. })));
+            }
+        });
+    }
+}
