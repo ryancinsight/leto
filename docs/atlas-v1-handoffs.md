@@ -2,6 +2,10 @@
 
 **Active patch targets 0.59.6 and leto-ops 0.65.5** · Structural joins and finite spacing admission
 
+- [x] [patch] Measure generated and imported allocation routes (#679).
+  [ADR 0043](adr/0043-owned-storage.md) awaits sign-off. Implementation
+  remains outside this patch.
+
 - [x] [patch] Exercise the subview comparison across the harness split (#681).
 
 - [x] [patch] Verify allocation counts, output order and unchanged destinations after short-source rejection (#674–677).

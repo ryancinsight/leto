@@ -1,5 +1,9 @@
 # Leto backlog
 
+- [arch] #679 review ADR 0043 before changing default array ownership.
+  Qualify typed Mnemosyne regions and alloc-only support upstream, then
+  coordinate the breaking migration with explicit storage consumers.
+
 - [patch] #681 verify the modular allocation harness on both CI revisions.
 
 - [patch] #674–677 consolidate structural joins in Leto 0.59.6. Verify
