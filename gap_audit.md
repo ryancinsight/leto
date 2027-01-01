@@ -1,3 +1,9 @@
+## Publisher selection (#688) [patch]
+
+The reduction branch retained the structural join version 0.59.6.
+The existing release test rejects that stale selection. Match the
+manifest at 0.59.7 and retain leto-ops 0.65.5. Publication remains pending.
+
 ## Axis extrema (#685) [patch]
 
 At af786fe all four public reductions panic on unrepresentable output.

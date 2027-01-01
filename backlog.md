@@ -5,6 +5,7 @@
 - [patch] #683 bound quantile scratch and validate probability before gathering.
 - [patch] #684 protect quantile ranks and interpolation at finite extremes.
 
+- [patch] #688 verify hosted agreement between both public manifests and the release cohort.
 - [patch] #681 verify the modular allocation harness on both CI revisions.
 
 - [patch] #674–677 consolidate structural joins in Leto 0.59.6. Verify
