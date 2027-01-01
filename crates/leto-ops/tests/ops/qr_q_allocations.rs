@@ -18,9 +18,8 @@ fn check_q_allocation(m: usize, n: usize) {
     // Construct the same output representation as Q, excluding factorization
     // from both measured sections. Both paths include the
     // m*m Vec and the actual Array constructor used by the configured backend.
-    let (baseline, allocations, reallocations) = measured(|| {
-        Array2::from_shape_vec([m, m], vec![0.0_f32; m * m]).expect("dense output")
-    });
+    let (baseline, allocations, reallocations) =
+        measured(|| Array2::from_shape_vec([m, m], vec![0.0_f32; m * m]).expect("dense output"));
     drop(baseline);
     let (q, q_allocations, q_reallocations) = measured(|| qr.q());
     assert_eq!(q.shape(), [m, m]);

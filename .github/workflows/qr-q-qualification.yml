@@ -57,23 +57,6 @@ jobs:
           workspaces: candidate
       - name: Execute real Q accuracy and allocation tests including large target
         run: python candidate/scripts/verify_qr_q.py correctness --candidate candidate
-      # TEMPORARY exact historical comparison for the #709 QR-locality slice.
-      # Record exact qualified candidate run/attempt, source/fixture/binary
-      # receipts and all OS/profile results; explicitly disarm it before a release bump.
-      # If the bump guard requires it, qualify in draft first, then review the
-      # source-identical version-only/disarm revision and rerun all final gates.
-      # Never merge an unbumped revision to bypass a guard. Historical version
-      # and lock equality applies only to the comparison, not future releases.
-      # Keep the mandatory correctness job above.
-      - name: Check out immutable pre-tiling Q implementation
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: 8f97cd9f9723a6557b300f6febbb9ae85d69121a
-          path: old-q
-          persist-credentials: false
-      - name: Install exact Hephaestus test-profile Rust
-        uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4
-        with:
-          toolchain: 1.95.0
-      - name: Compare exact historical and candidate production Q binaries
-        run: python candidate/scripts/verify_qr_q.py compare --candidate candidate --baseline old-q
+      # Historical comparison disarmed after the independently reviewed
+      # draft qualification receipt (docs/qualification/qr-q-655.md). Exact
+      # current-version native accuracy and allocation checks remain mandatory.

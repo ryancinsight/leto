@@ -46,7 +46,10 @@ fn check_qr(m: usize, n: usize, full_gram: bool) {
         }
     }
     let reconstruction = (reconstruction_sq / input_sq).sqrt();
-    assert!(reconstruction <= tol, "{m}x{n}: reconstruction {reconstruction}");
+    assert!(
+        reconstruction <= tol,
+        "{m}x{n}: reconstruction {reconstruction}"
+    );
 
     // Check every column norm; accumulate in f64 independent of Q's f32 path.
     let mut norms = vec![0.0_f64; m];
@@ -59,7 +62,10 @@ fn check_qr(m: usize, n: usize, full_gram: bool) {
         .iter()
         .map(|x| (x - 1.0).abs())
         .fold(0.0_f64, f64::max);
-    assert!(norm_residual <= tol, "{m}x{n}: column norms {norm_residual}");
+    assert!(
+        norm_residual <= tol,
+        "{m}x{n}: column norms {norm_residual}"
+    );
 
     if full_gram {
         let mut max_residual = 0.0_f64;
@@ -73,10 +79,7 @@ fn check_qr(m: usize, n: usize, full_gram: bool) {
                 max_residual = max_residual.max((dot - expected).abs());
             }
         }
-        assert!(
-            max_residual <= tol,
-            "{m}x{n}: full Gram {max_residual}"
-        );
+        assert!(max_residual <= tol, "{m}x{n}: full Gram {max_residual}");
         println!("qr-q {m}x{n} full_gram_max={max_residual:e}");
     } else {
         // Three independent dense probes of (Q^T Q-I)x cover the large
