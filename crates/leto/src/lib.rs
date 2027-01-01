@@ -1,4 +1,5 @@
 #![deny(missing_docs)]
+#![cfg_attr(doctest, doc = include_str!("../README.md"))]
 //! Leto is a systems-optimized N-dimensional strided array library.
 
 /// Application-level array and view types.
@@ -23,7 +24,8 @@ pub use domain::remove_axis::{RankMarker, RemoveAxis};
 pub use domain::slice::SliceArg;
 pub use domain::window::WindowParameters;
 /// Complex number — re-exported from `eunomia`, the Atlas datatype SSOT
-/// ([ADR 0024](../docs/adr/0024-num-complex-removal.md ; see also eunomia ADR 0001)).
+/// ([ADR 0024](https://github.com/ryancinsight/leto/blob/main/docs/adr/0024-num-complex-removal.md)).
+/// See also Eunomia ADR 0001.
 pub use eunomia::Complex;
 pub use geometry::{
     CoordinateFrame, Isometry3, Kji, Lps, Point, Point2, Point3, Quaternion, Ras,

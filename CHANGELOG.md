@@ -1,5 +1,12 @@
 # Changelog
 
+## [leto 0.59.5, leto-ops 0.65.2] - Unreleased
+
+### Fixed
+
+- [patch] Declare each package's own README, link to repository files
+  from outside the checkout and run both Rust examples as doctests (#660).
+
 ## [leto 0.59.4] - Unreleased
 
 ### Fixed
