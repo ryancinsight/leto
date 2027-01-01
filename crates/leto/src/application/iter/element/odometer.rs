@@ -4,7 +4,7 @@
 use crate::domain::layout::Layout;
 
 #[inline]
-pub(super) fn odometer_step<const N: usize>(
+pub(crate) fn odometer_step<const N: usize>(
     index: &mut [usize; N],
     shape: &[usize; N],
     strides: &[isize; N],

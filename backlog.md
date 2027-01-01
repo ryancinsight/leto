@@ -1,5 +1,11 @@
 # Leto backlog
 
+- [patch] #681 verify the modular allocation harness on both CI revisions.
+
+- [patch] #674–677 consolidate structural joins in Leto 0.59.6. Verify
+  the released crate without path overrides. The public VecStorage boundary
+  remains in the Atlas memory migration (ryancinsight/atlas#1050).
+
 - [patch] #485 limits vector extraction to the logical shape in Leto 0.59.4.
   Verify the published package after #659 and the ownership tests land.
 - [patch] #660 selects package-local READMEs. Verify both on crates.io after release.
