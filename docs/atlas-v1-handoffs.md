@@ -1,5 +1,7 @@
 # leto Atlas v1 release handoffs
 
+**Active patch target 0.59.3** · Mnemosyne storage ownership (#658)
+
 Atlas audited [`488e1ce6`](https://github.com/ryancinsight/leto/commit/488e1ce650c24e4adaa7021bb2c9ff6e85703d92) on 2026-12-02. Default [`beebc302`](https://github.com/ryancinsight/leto/commit/beebc302c3e6b676860e21c6184bd5ebffbe03c3) is a separate candidate (Merge pull request #448 from ryancinsight/test/leto-coverage-vacuity-threshold-2026-11-16). Compare its manifest changes before moving Atlas. Start with **0.52.x → 0.53.x** and choose exact package candidate numbers through the local release plan.
 
 [Atlas provider and consumer contracts](https://github.com/ryancinsight/atlas/blob/a126c0e81cb5838f98be61808035f0dcd23b8423/docs/coordination/v1-release/README.md#provider-changes-and-consumer-acceptance) · [Atlas patch sprint checklist](https://github.com/ryancinsight/atlas/blob/a126c0e81cb5838f98be61808035f0dcd23b8423/docs/coordination/v1-release/sprints.md) · [Full crate dependency inventory](https://github.com/ryancinsight/atlas/blob/a126c0e81cb5838f98be61808035f0dcd23b8423/docs/coordination/v1-release/dependencies.tsv)
@@ -10,6 +12,10 @@ Atlas audited [`488e1ce6`](https://github.com/ryancinsight/leto/commit/488e1ce65
 - Outgoing gates **F06**. Run pivot orientation, residual and resource comparisons on Athena, Apollo, Coeus and Electra with the actual enabled layouts and held baselines.
 
 ## Release checklist
+
+- [x] [patch] Verify all three destructor panic positions, normal cleanup,
+  initialized prefixes, vector transfers and zero-sized elements under Miri.
+- [ ] [patch] Verify hosted checks and the 0.59.3 registry archive (#658).
 
 - [ ] Select the next local patch or an existing artifact for evidence-only work. Record the source, resolved crate graph and acceptance target for sparse storage, views, scalar ops and non-dense pivoting.
 - [ ] Close the required incoming gates for the selected crate and run the normal product path. Record native target/device, independent oracle and clean consumer evidence where required.

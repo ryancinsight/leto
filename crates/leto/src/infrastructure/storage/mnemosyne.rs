@@ -2,67 +2,13 @@ use super::traits::{Storage, StorageMut};
 
 /// Aligned, owned array storage allocated via the Mnemosyne systems allocator.
 pub struct MnemosyneStorage<T> {
-    ptr: *mut T,
+    region: Region<T>,
+    // Exactly the initialized prefix, including during construction.
     len: usize,
-    layout: std::alloc::Layout,
 }
 
-impl<T> MnemosyneStorage<T> {
-    fn allocate_raw(len: usize) -> Self {
-        use std::alloc::{GlobalAlloc, Layout as AllocLayout};
-
-        let size = len
-            .checked_mul(std::mem::size_of::<T>())
-            .expect("MnemosyneStorage allocation size overflow");
-        let align = std::mem::align_of::<T>();
-        let layout = AllocLayout::from_size_align(size, align)
-            .expect("Invalid layout construction for MnemosyneStorage");
-
-        if size == 0 {
-            return Self {
-                ptr: std::ptr::NonNull::<T>::dangling().as_ptr(),
-                len,
-                layout,
-            };
-        }
-
-        // SAFETY: `layout` is constructible and verified above.
-        let ptr = unsafe { mnemosyne::Mnemosyne.alloc(layout) } as *mut T;
-        if ptr.is_null() {
-            panic!("Mnemosyne allocation failed");
-        }
-
-        Self { ptr, len, layout }
-    }
-}
-
-struct MnemosyneInitGuard<T> {
-    ptr: *mut T,
-    initialized: usize,
-    layout: std::alloc::Layout,
-}
-
-impl<T> Drop for MnemosyneInitGuard<T> {
-    fn drop(&mut self) {
-        if self.initialized > 0 && std::mem::needs_drop::<T>() {
-            for idx in 0..self.initialized {
-                // SAFETY: indices below `initialized` were written exactly once
-                // by the guarded constructor and have not yet been dropped.
-                unsafe {
-                    std::ptr::drop_in_place(self.ptr.add(idx));
-                }
-            }
-        }
-        if self.layout.size() > 0 {
-            use std::alloc::GlobalAlloc;
-            // SAFETY: the guard exclusively owns the allocation after a
-            // constructor panic and deallocates it with its original layout.
-            unsafe {
-                mnemosyne::Mnemosyne.dealloc(self.ptr as *mut u8, self.layout);
-            }
-        }
-    }
-}
+mod region;
+use region::Region;
 
 impl<T: Default> MnemosyneStorage<T> {
     /// Allocate storage via Mnemosyne and initialize each element with `T::default()`.
@@ -82,89 +28,57 @@ impl<T> MnemosyneStorage<T> {
     where
         F: FnMut(usize) -> T,
     {
-        let storage = std::mem::ManuallyDrop::new(Self::allocate_raw(len));
-        let mut guard = MnemosyneInitGuard {
-            ptr: storage.ptr,
-            initialized: 0,
-            layout: storage.layout,
+        let mut storage = Self {
+            region: Region::allocate(len),
+            len: 0,
         };
         for index in 0..len {
             let value = generate(index);
-            // SAFETY: `index < len`; this slot is in the exclusive allocation
-            // and has not previously been initialized.
-            unsafe {
-                guard.ptr.add(index).write(value);
-            }
-            guard.initialized += 1;
+            // SAFETY: index is the next unwritten slot in the exclusive region.
+            // Publish the new prefix only after initialization succeeds.
+            unsafe { storage.region.ptr.add(index).write(value) };
+            storage.len += 1;
         }
-
-        let initialized = Self {
-            ptr: guard.ptr,
-            len,
-            layout: guard.layout,
-        };
-        std::mem::forget(guard);
-        initialized
+        storage
     }
 
-    /// Allocate storage and copy elements from a slice.
+    /// Copy a slice into a new Mnemosyne region.
     pub fn from_slice(slice: &[T]) -> Self
     where
         T: Copy,
     {
-        let storage = Self::allocate_raw(slice.len());
-        if !storage.ptr.is_null() {
-            // SAFETY: source and destination are valid for `slice.len()` non-overlapping elements.
-            unsafe {
-                std::ptr::copy_nonoverlapping(slice.as_ptr(), storage.ptr, slice.len());
-            }
+        let region = Region::allocate(slice.len());
+        // SAFETY: fresh storage is disjoint, aligned and sized for the slice.
+        unsafe { std::ptr::copy_nonoverlapping(slice.as_ptr(), region.ptr, slice.len()) };
+        Self {
+            region,
+            len: slice.len(),
         }
-        storage
     }
 
-    /// Allocate storage via Mnemosyne and move elements from a vector.
-    pub fn from_vec(vec: Vec<T>) -> Self {
+    /// Move elements from a vector, releasing its capacity through its allocator.
+    pub fn from_vec(mut vec: Vec<T>) -> Self {
         let len = vec.len();
-        let capacity = vec.capacity();
-        let storage = Self::allocate_raw(len);
-        let mut vec = std::mem::ManuallyDrop::new(vec);
-        if !storage.ptr.is_null() && len > 0 {
-            // SAFETY: source has `len` initialized elements, destination has
-            // room for `len` elements, and the regions do not overlap.
-            unsafe {
-                std::ptr::copy_nonoverlapping(vec.as_ptr(), storage.ptr, len);
-            }
-        }
-
-        // SAFETY: the elements were moved into Mnemosyne storage above. The
-        // reconstructed vector has length zero, so it releases only capacity.
+        let region = Region::allocate(len);
+        // SAFETY: both buffers cover len elements and are disjoint. Clear
+        // the source length before either owner can drop the moved elements.
         unsafe {
-            let _ = Vec::from_raw_parts(vec.as_mut_ptr(), 0, capacity);
+            std::ptr::copy_nonoverlapping(vec.as_ptr(), region.ptr, len);
+            vec.set_len(0);
         }
-        storage
+        Self { region, len }
     }
 
     /// Move initialized elements from Mnemosyne storage into a vector.
-    pub fn into_vec(self) -> Vec<T> {
+    pub fn into_vec(mut self) -> Vec<T> {
         let mut vec = Vec::with_capacity(self.len);
-        let storage = std::mem::ManuallyDrop::new(self);
-        if !storage.ptr.is_null() && storage.len > 0 {
-            // SAFETY: source has `len` initialized elements, destination has
-            // capacity for `len` elements, and the regions do not overlap.
-            unsafe {
-                std::ptr::copy_nonoverlapping(storage.ptr, vec.as_mut_ptr(), storage.len);
-                vec.set_len(storage.len);
-            }
+        // SAFETY: the new vector has sufficient capacity. The move and
+        // length updates cannot unwind. Only the vector drops the elements.
+        unsafe {
+            std::ptr::copy_nonoverlapping(self.region.ptr, vec.as_mut_ptr(), self.len);
+            vec.set_len(self.len);
         }
-
-        if storage.layout.size() > 0 {
-            use std::alloc::GlobalAlloc;
-            // SAFETY: `storage.ptr` was allocated by Mnemosyne with this layout.
-            unsafe {
-                mnemosyne::Mnemosyne.dealloc(storage.ptr as *mut u8, storage.layout);
-            }
-        }
-
+        self.len = 0;
         vec
     }
 }
@@ -172,27 +86,17 @@ impl<T> MnemosyneStorage<T> {
 impl<T> Drop for MnemosyneStorage<T> {
     #[inline]
     fn drop(&mut self) {
-        if !self.ptr.is_null() {
-            if std::mem::needs_drop::<T>() {
-                for index in 0..self.len {
-                    // SAFETY: all public constructors initialize every element.
-                    unsafe {
-                        std::ptr::drop_in_place(self.ptr.add(index));
-                    }
-                }
-            }
-            if self.layout.size() > 0 {
-                use std::alloc::GlobalAlloc;
-                // SAFETY: `self.ptr` was previously allocated with this layout.
-                unsafe {
-                    mnemosyne::Mnemosyne.dealloc(self.ptr as *mut u8, self.layout);
-                }
-            }
-        }
+        // SAFETY: exactly the prefix 0..len is initialized and exclusively
+        // owned. Slice drop cleans up the remaining tail on a single panic.
+        // Rust then drops the region field on both return and unwind.
+        unsafe { std::ptr::drop_in_place(self.as_mut_slice()) };
     }
 }
 
+// SAFETY: the region is uniquely owned and can be released on any thread.
+// Moving the storage transfers every initialized element with it.
 unsafe impl<T: Send> Send for MnemosyneStorage<T> {}
+// SAFETY: shared access exposes only shared references to T.
 unsafe impl<T: Sync> Sync for MnemosyneStorage<T> {}
 
 impl<T> Storage<T> for MnemosyneStorage<T> {
@@ -201,8 +105,8 @@ impl<T> Storage<T> for MnemosyneStorage<T> {
         if self.len == 0 {
             &[]
         } else {
-            // SAFETY: `self.ptr` points to valid memory of `self.len` elements.
-            unsafe { std::slice::from_raw_parts(self.ptr, self.len) }
+            // SAFETY: `self.region.ptr` points to valid memory of `self.len` elements.
+            unsafe { std::slice::from_raw_parts(self.region.ptr, self.len) }
         }
     }
 }
@@ -213,8 +117,8 @@ impl<T> StorageMut<T> for MnemosyneStorage<T> {
         if self.len == 0 {
             &mut []
         } else {
-            // SAFETY: `self.ptr` points to valid mutable memory of `self.len` elements.
-            unsafe { std::slice::from_raw_parts_mut(self.ptr, self.len) }
+            // SAFETY: `self.region.ptr` points to valid mutable memory of `self.len` elements.
+            unsafe { std::slice::from_raw_parts_mut(self.region.ptr, self.len) }
         }
     }
 }
