@@ -12,6 +12,10 @@ use crate::infrastructure::storage::VecStorage;
 /// Output is C-contiguous, written in logical row-major order. The output rank
 /// `M` is resolved at compile time through [`InsertAxis`]; call as
 /// `stack::<T, N, M>(..)` where `M == N + 1`.
+///
+/// # Errors
+/// Invalid shapes, axes or source spans are rejected. An unrepresentable
+/// output byte count returns [`LetoError::Overflow`] before allocation.
 pub fn stack<T, const N: usize, const M: usize>(
     inputs: &[ArrayView<'_, T, N>],
     axis: usize,

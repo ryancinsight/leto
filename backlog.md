@@ -1,6 +1,6 @@
 # Leto backlog
 
-- [patch] #674–676 consolidate structural joins in Leto 0.59.6. Verify
+- [patch] #674–677 consolidate structural joins in Leto 0.59.6. Verify
   the released crate without path overrides. The public VecStorage boundary
   remains in the Atlas memory migration (ryancinsight/atlas#1050).
 

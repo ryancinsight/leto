@@ -5,7 +5,7 @@
 ### Fixed
 
 - [patch] Validate source spans before writes in `concat_into` and `stack_into`
-  (#676). Share row-major assembly with `concat` and `stack` and eliminate
+  (#676). Reject unrepresentable output byte counts (#677). Share row-major assembly with `concat` and `stack` and eliminate
   per-input scratch vectors and manual prefix destruction (#674, #675).
 
 ## [leto-ops 0.65.5] - Unreleased

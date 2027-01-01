@@ -8,6 +8,10 @@ use crate::infrastructure::storage::VecStorage;
 /// Every input must share the same shape on all axes except `axis`. The output
 /// axis length is the sum of the inputs' lengths along `axis`. Output values
 /// are written exactly once in row-major order.
+///
+/// # Errors
+/// Invalid shapes, axes or source spans are rejected. An unrepresentable
+/// output byte count returns [`LetoError::Overflow`] before allocation.
 pub fn concat<T: Clone, const N: usize>(
     inputs: &[ArrayView<'_, T, N>],
     axis: usize,

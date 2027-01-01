@@ -135,3 +135,25 @@ fn short_source_cannot_partially_write_the_destination() {
         ));
     });
 }
+
+#[test]
+fn broadcast_extent_fits_but_owned_byte_count_overflows() {
+    use leto::{ArrayView, Layout, LetoError};
+    let _trace = tracing::subscriber::set_default(
+        tracing_subscriber::fmt()
+            .without_time()
+            .with_test_writer()
+            .with_span_events(tracing_subscriber::fmt::format::FmtSpan::FULL)
+            .finish(),
+    );
+    let v = info_span!("arrange").in_scope(|| {
+        let layout = Layout::try_new([isize::MAX as usize], [0], 0).unwrap();
+        ArrayView::try_new(layout, &[17u16]).unwrap()
+    });
+    let (joined, stacked) =
+        info_span!("act").in_scope(|| (concat(&[v], 0), stack::<_, 1, 2>(&[v], 0)));
+    info_span!("assert").in_scope(|| {
+        assert!(matches!(joined, Err(LetoError::Overflow { .. })));
+        assert!(matches!(stacked, Err(LetoError::Overflow { .. })));
+    });
+}

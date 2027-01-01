@@ -26,7 +26,7 @@ All sums are exactly representable dyadic values. For interior slopes
 the adjacent samples. The previous quadratic could not distinguish a
 second-order replacement in the interior.
 
-## Structural joins [patch] (#674, #675, #676)
+## Structural joins [patch] (#674, #675, #676, #677)
 
 At f131e017 the allocation oracle observes five requests for owned concat
 and two for owned stack. Both require only the final VecStorage allocation.
@@ -34,6 +34,9 @@ The caller-owned dense, reversed/transposed and stacked cases each request
 one temporary vector. All three now request none. The short second source
 also overwrote three of four destination elements before returning an error.
 Source span validation now precedes output allocation and mutation.
+A zero-stride view with isize::MAX two-byte elements passes shape checks
+but causes a capacity panic at f131e017. Validate the output byte layout
+before allocating and return the typed overflow error (#677).
 
 The shared traversal emits logical blocks in prefix, input, suffix order.
 Typed ranks distinguish the inserted axis from concatenation. Dense blocks
