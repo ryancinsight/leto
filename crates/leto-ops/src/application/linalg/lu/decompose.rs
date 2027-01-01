@@ -56,8 +56,8 @@ pub(crate) fn lu_uses_blocked_path(
 /// matrix is singular to working precision).
 pub fn lu_decompose<T: RealScalar>(matrix: &ArrayView2<'_, T>) -> Result<LuDecomposition<T>> {
     let n = square_order(matrix.shape())?;
-    let source = matrix.to_contiguous().into_vec();
-    factor_in_place(source.clone(), n, &source[..n * n])
+    let working = matrix.to_contiguous().into_vec();
+    factor_recoverable(working, n, || matrix.to_contiguous().into_vec())
 }
 
 /// Compute the LU decomposition of a square matrix, consuming it.

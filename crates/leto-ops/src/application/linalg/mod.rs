@@ -92,7 +92,7 @@ pub use norms::{
     l2_normalize, l2_normalize_into, norm, norm_l1, norm_l2, norm_max, NormKind, NormL1, NormL2,
     NormMax,
 };
-pub use products::kron;
+pub use products::{kron, kron_into};
 pub use properties::{
     matrix_rank, matrix_rank_diagnostics, matrix_rank_with_tolerance, trace, MatrixRankDiagnostics,
 };

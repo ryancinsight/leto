@@ -267,11 +267,14 @@ fn owned_dense_lu_factors_in_the_matrix_storage() -> Result<()> {
     let (expected, actual) = (expected?, actual?);
     assert_eq!(actual.factors(), expected.factors());
     assert_eq!(actual.pivots(), expected.pivots());
-    // The pivots and the group buffer remain. The matrix copy does not.
-    assert_eq!(copied.calls, reused.calls + 1);
+    // Both paths now allocate a single working buffer on the ordinary
+    // (non-growth-recovery) path; `lu_decompose` allocates one fresh buffer
+    // while `lu_decompose_owned` reuses the caller's matrix storage.
+    assert_eq!(copied.calls, reused.calls);
+    assert_eq!(copied.peak, reused.peak);
     assert_eq!(
-        copied.peak.cast_unsigned(),
-        reused.peak.cast_unsigned() + matrix_bytes
+        copied.live.cast_unsigned(),
+        reused.live.cast_unsigned() + matrix_bytes
     );
     Ok(())
 }

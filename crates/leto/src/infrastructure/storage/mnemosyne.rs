@@ -8,17 +8,25 @@ pub struct MnemosyneStorage<T> {
 }
 
 impl<T> MnemosyneStorage<T> {
-    fn allocate_raw(len: usize) -> Self {
-        use std::alloc::{GlobalAlloc, Layout as AllocLayout};
-
+    fn compute_layout(len: usize) -> std::alloc::Layout {
         let size = len
             .checked_mul(std::mem::size_of::<T>())
             .expect("MnemosyneStorage allocation size overflow");
-        let align = std::mem::align_of::<T>();
-        let layout = AllocLayout::from_size_align(size, align)
-            .expect("Invalid layout construction for MnemosyneStorage");
+        // Cache-line align non-ZST buffers for optimal SIMD / accelerator transfers.
+        let align = if std::mem::size_of::<T>() > 0 {
+            std::mem::align_of::<T>().max(64)
+        } else {
+            std::mem::align_of::<T>()
+        };
+        std::alloc::Layout::from_size_align(size, align)
+            .expect("Invalid layout construction for MnemosyneStorage")
+    }
 
-        if size == 0 {
+    fn allocate_raw(len: usize) -> Self {
+        use std::alloc::GlobalAlloc;
+
+        let layout = Self::compute_layout(len);
+        if layout.size() == 0 {
             return Self {
                 ptr: std::ptr::NonNull::<T>::dangling().as_ptr(),
                 len,
@@ -26,10 +34,42 @@ impl<T> MnemosyneStorage<T> {
             };
         }
 
-        // SAFETY: `layout` is constructible and verified above.
+        // SAFETY: `layout` is constructible and verified non-zero above.
         let ptr = unsafe { mnemosyne::Mnemosyne.alloc(layout) } as *mut T;
         if ptr.is_null() {
             panic!("Mnemosyne allocation failed");
+        }
+
+        Self { ptr, len, layout }
+    }
+
+    /// Allocate cache-line-aligned zero-initialized storage via Mnemosyne
+    /// using `alloc_zeroed`.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the allocation size overflows or Mnemosyne cannot satisfy
+    /// the request.
+    pub fn zeroed(len: usize) -> Self
+    where
+        T: eunomia::Zeroable,
+    {
+        use std::alloc::GlobalAlloc;
+
+        let layout = Self::compute_layout(len);
+        if layout.size() == 0 {
+            return Self {
+                ptr: std::ptr::NonNull::<T>::dangling().as_ptr(),
+                len,
+                layout,
+            };
+        }
+
+        // SAFETY: `layout` is non-zero and valid; `T: Zeroable` permits an
+        // all-zero bit pattern for every initialized element.
+        let ptr = unsafe { mnemosyne::Mnemosyne.alloc_zeroed(layout) } as *mut T;
+        if ptr.is_null() {
+            panic!("Mnemosyne zeroed allocation failed");
         }
 
         Self { ptr, len, layout }
@@ -216,5 +256,26 @@ impl<T> StorageMut<T> for MnemosyneStorage<T> {
             // SAFETY: `self.ptr` points to valid mutable memory of `self.len` elements.
             unsafe { std::slice::from_raw_parts_mut(self.ptr, self.len) }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn non_zst_allocations_are_cache_line_aligned() {
+        let storage = MnemosyneStorage::<f32>::zeroed(17);
+        assert_eq!(storage.as_slice().len(), 17);
+        assert_eq!(storage.as_slice().as_ptr() as usize % 64, 0);
+        assert!(storage.as_slice().iter().all(|&v| v == 0.0));
+    }
+
+    #[test]
+    fn zero_len_and_zst_zeroed_do_not_allocate() {
+        let empty = MnemosyneStorage::<f64>::zeroed(0);
+        assert!(empty.as_slice().is_empty());
+        let zst = MnemosyneStorage::<[f32; 0]>::zeroed(8);
+        assert_eq!(zst.as_slice().len(), 8);
     }
 }

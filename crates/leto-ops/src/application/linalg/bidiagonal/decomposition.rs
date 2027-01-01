@@ -28,6 +28,12 @@ impl<T: RealScalar> BidiagonalDecomposition<T> {
     pub fn v(&self) -> &Array2<T> {
         &self.v
     }
+
+    /// Consume the decomposition and return `(U, B, V)` without copying.
+    #[must_use]
+    pub fn into_parts(self) -> (Array2<T>, Array2<T>, Array2<T>) {
+        (self.u, self.b, self.v)
+    }
 }
 
 /// Golub–Kahan bidiagonalization of a tall-or-square matrix (`m ≥ n`).
