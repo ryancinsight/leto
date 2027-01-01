@@ -1,4 +1,4 @@
-use super::super::super::super::Spacing3;
+use super::super::super::super::{spacing::finite_positive, Spacing3};
 use super::super::super::coefficients::staggered_first_derivative_coefficients;
 use super::{count, InvalidYeeLayout, RealField, YeeCurl, YeeWall};
 
@@ -65,8 +65,7 @@ impl<T: RealField, const PERIODIC: bool, const HALF_ORDER: usize, const REFLECTE
         spacing: [T; 3],
         walls: [[YeeWall; 2]; 3],
     ) -> Result<Self, InvalidYeeLayout> {
-        let zero = T::from_f64(0.0);
-        if cells.contains(&0) || spacing.iter().any(|s| !s.is_finite() || *s <= zero) {
+        if cells.contains(&0) || !finite_positive(&spacing) {
             return Err(InvalidYeeLayout);
         }
         let taps = if HALF_ORDER == 1 {
@@ -97,9 +96,7 @@ impl<T: RealField, const PERIODIC: bool, const HALF_ORDER: usize, const REFLECTE
             )
         };
         let inv = spacing.map(T::recip);
-        if edges.iter().chain(&faces).any(|s| count(*s).is_none())
-            || inv.iter().any(|v| !v.is_finite() || *v <= zero)
-        {
+        if edges.iter().chain(&faces).any(|s| count(*s).is_none()) || !finite_positive(&inv) {
             return Err(InvalidYeeLayout);
         }
         Ok(Self {

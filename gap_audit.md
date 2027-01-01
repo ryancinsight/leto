@@ -1,3 +1,11 @@
+## Finite spacing admission (#665) [patch]
+
+On f1d18a2 the CentralSecondOrder constructor accepted NaN on axis x.
+All five schemes now validate the original SI triple without arithmetic.
+Leapfrog and Yee retain their existing checks, including Yee reciprocal
+validation. The leapfrog reconstruction contract (#667), scaled denominators
+(#670) and one-dimensional geometry (#671) remain separate.
+
 ## Staggered axis admission (#666) [patch]
 
 At f1d18a2 and 2243b92 an empty forward axis panics in debug before validation.

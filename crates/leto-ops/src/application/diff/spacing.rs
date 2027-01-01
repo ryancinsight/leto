@@ -5,6 +5,18 @@
 //! base-unit scalar they already used.
 
 use aequitas::systems::si::quantities::{Length, ReciprocalLength};
+use eunomia::{NumericElement, RealField};
+
+/// A physical spacing or inverse must be ordered, positive and finite.
+/// Comparing with zero alone admits positive infinity, and a rejection
+/// test using only `<=` also admits NaN. Preserve supplied bits by
+/// validating directly in the operator's scalar precision.
+#[inline]
+pub(super) fn finite_positive<T: RealField>(values: &[T; 3]) -> bool {
+    values
+        .iter()
+        .all(|&v| v.is_finite() && v > <T as NumericElement>::ZERO)
+}
 
 /// Per-axis spacing of a 3-D Cartesian grid, in frame order x, y, z.
 ///

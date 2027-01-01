@@ -7,8 +7,8 @@
 
 use core::ops::Range;
 
-use super::super::Spacing3;
-use eunomia::{NumericElement, RealField};
+use super::super::{spacing::finite_positive, Spacing3};
+use eunomia::RealField;
 use leto::{ArrayView3, ArrayViewMut3, LetoError, Result};
 
 use super::central::{
@@ -48,16 +48,16 @@ impl<T: RealField> FiniteDifference3D<T> {
     /// the stencils still multiply by that raw scalar.
     ///
     /// # Errors
-    /// - [`LetoError::InvalidInput`] when any axis spacing is not strictly
-    ///   positive.
+    /// - [`LetoError::InvalidInput`] unless all spacings are finite and
+    ///   strictly positive.
     pub fn new(scheme: FiniteDifference3DScheme, spacing: Spacing3<T>) -> Result<Self> {
-        let [dx, dy, dz] = spacing.metres();
-        let zero = <T as NumericElement>::ZERO;
-        if dx <= zero || dy <= zero || dz <= zero {
+        let metres = spacing.metres();
+        if !finite_positive(&metres) {
             return Err(LetoError::InvalidInput(
-                "FiniteDifference3D: dx, dy, dz must all be strictly positive".into(),
+                "FiniteDifference3D: dx, dy, dz must all be finite and positive".into(),
             ));
         }
+        let [dx, dy, dz] = metres;
         Ok(Self { scheme, dx, dy, dz })
     }
 

@@ -5,7 +5,9 @@
 - [patch] #660 selects package-local READMEs. Verify both on crates.io after release.
 - [patch] #663 exercises the dimensioned derivative and boundary values.
 - [patch] #666 checks staggered extents before reduction. Verify published Ops.
-- [patch] Reject invalid 3D spacing (#665) and validate reciprocals (#667).
+- [patch] #665 checks finite positive lengths. Verify published Ops 0.65.5.
+- [major] Review leapfrog reconstruction at reciprocal overflow (#667).
+- [patch] Protect scaled stencil denominators (#670) and 1D spacing arithmetic (#671).
 
 - [patch] #658 covers single-panic cleanup in Leto 0.59.3. Verify the
   packaged storage regression after release. Provider alignment remains
