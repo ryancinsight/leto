@@ -27,7 +27,7 @@ import sys
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Sequence
+from typing import Mapping, Sequence
 
 TIMEOUT_EXIT_CODE = 124
 
@@ -136,6 +136,7 @@ def run_process(
     deadline: Deadline,
     termination_grace_seconds: float,
     capture: bool,
+    env: Mapping[str, str] | None = None,
 ) -> ProcessResult:
     """Run a benchmark command through the pinned Atlas tree-owning runner.
 
@@ -151,7 +152,7 @@ def run_process(
         raise ProcessDeadlineError("process start is past its deadline")
     runner = _load_runner(atlas_checkout())
     try:
-        completed = runner.run(list(command), cwd=working_directory, timeout=remaining)
+        completed = runner.run(list(command), cwd=working_directory, env=env, timeout=remaining)
     except runner.ProcessTreeTimeout as timeout:
         # Atlas stopped the child tree. Keep the completed results and the
         # last reported case available to the caller.

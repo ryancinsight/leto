@@ -82,11 +82,23 @@ jobs:
     permissions:
       contents: read
 
+  qr-q-qualification:
+    # Local reusable workflow resolves from this same caller commit.
+    uses: ./.github/workflows/qr-q-qualification.yml
+    permissions:
+      contents: read
+
   verify:
     name: Rust verification
+    needs: qr-q-qualification
+    if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
+      - name: Require every QR Q qualification lane to pass
+        if: needs.qr-q-qualification.result != 'success'
+        run: exit 1
+
       - name: Check out the tested revision
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

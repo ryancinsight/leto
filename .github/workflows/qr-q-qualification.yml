@@ -1,0 +1,62 @@
+name: QR Q native qualification
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+# Reusable workflows do not inherit caller workflow-level env. Match the
+# existing CI's pinned settings here; the caller owns run concurrency.
+env:
+  ATLAS_PIN: b94ee304b83fbdc1a1542af66ba4668ebda2ae15
+  CARGO_INCREMENTAL: "0"
+  CARGO_TERM_COLOR: always
+  RUST_TOOLCHAIN: 1.97.0
+
+jobs:
+  qualify:
+    name: QR Q native qualification (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    env:
+      ATLAS_TOOLING_CHECKOUT: ${{ github.workspace }}/atlas-tooling
+      PYTHONUTF8: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - name: Check out exact candidate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          path: candidate
+          persist-credentials: false
+      - name: Check out pinned Atlas process-tree tooling
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ryancinsight/atlas
+          ref: b94ee304b83fbdc1a1542af66ba4668ebda2ae15
+          path: atlas-tooling
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/process_tree.py
+            scripts/windows_process.py
+          sparse-checkout-cone-mode: false
+      - name: Install pinned Rust
+        uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: "3.11"
+      - uses: Swatinem/rust-cache@23869a5bd66c73db3c0ac40331f3206eb23791dc
+        with:
+          workspaces: candidate
+      - name: Execute real Q accuracy and allocation tests including large target
+        run: python candidate/scripts/verify_qr_q.py correctness --candidate candidate
+      # Historical comparison disarmed after the independently reviewed
+      # draft qualification receipt (docs/qualification/qr-q-655.md). Exact
+      # current-version native accuracy and allocation checks remain mandatory.

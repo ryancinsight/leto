@@ -29,10 +29,12 @@ class FakeRunner:
         self._returncode = returncode
         self.commands: list[list[str]] = []
         self.timeouts: list[float] = []
+        self.environments: list[dict[str, str] | None] = []
 
     def run(self, command, *, cwd=None, env=None, input=None, timeout):
         self.commands.append(list(command))
         self.timeouts.append(timeout)
+        self.environments.append(env)
         if self._timeout:
             raise self.ProcessTreeTimeout(
                 command,
@@ -88,6 +90,18 @@ class PinnedConsumerTests(unittest.TestCase):
         self.assertEqual(result.stdout, "out")
         self.assertEqual(result.stderr, "err")
         self.assertFalse(result.timed_out)
+        self.assertEqual(fake.environments, [None])
+
+    def test_explicit_child_environment_is_forwarded(self) -> None:
+        fake = FakeRunner()
+        env = {"RUSTC": "verified-compiler", "CARGO_TERM_COLOR": "never"}
+        with mock.patch.object(process, "_load_runner", return_value=fake):
+            process.run_process(
+                ["cargo", "test"], working_directory=Path("/repo"),
+                deadline=process.Deadline.after(30.0), termination_grace_seconds=1.0,
+                capture=True, env=env,
+            )
+        self.assertEqual(fake.environments, [env])
 
     def test_the_runner_timeout_preserves_partial_output(self) -> None:
         fake = FakeRunner(timeout=True)

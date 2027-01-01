@@ -95,6 +95,11 @@ impl<T: RealScalar> QrDecomposition<T> {
             q[i * m + i] = T::ONE;
         }
 
+        // Tile independent columns so both the dot and update traverse
+        // contiguous row-major storage. Preserve each column's row order and
+        // operation sequence; the bounded stack scratch needs no allocation.
+        const Q_COLUMN_TILE: usize = 64;
+        let mut dots = [T::ZERO; Q_COLUMN_TILE];
         let limit = n.min(m);
         for k in (0..limit).rev() {
             let beta = self.betas[k];
@@ -102,21 +107,33 @@ impl<T: RealScalar> QrDecomposition<T> {
                 continue;
             }
 
-            for col_idx in 0..m {
-                let mut dot = self.heads[k].mul(q[k * m + col_idx]);
-                for offset in 1..(m - k) {
-                    let r = k + offset;
-                    let v_val = self.packed[r * n + k];
-                    dot = dot.add(v_val.mul(q[r * m + col_idx]));
+            let head = self.heads[k];
+            for first in (0..m).step_by(Q_COLUMN_TILE) {
+                let width = (m - first).min(Q_COLUMN_TILE);
+                let dots = &mut dots[..width];
+                let offset = k * m + first;
+                for (dot, &value) in dots.iter_mut().zip(&q[offset..offset + width]) {
+                    *dot = head.mul(value);
                 }
-
-                let bs = beta.mul(dot);
-
-                q[k * m + col_idx] = q[k * m + col_idx].sub(bs.mul(self.heads[k]));
-                for offset in 1..(m - k) {
-                    let r = k + offset;
+                for r in (k + 1)..m {
                     let v_val = self.packed[r * n + k];
-                    q[r * m + col_idx] = q[r * m + col_idx].sub(bs.mul(v_val));
+                    let offset = r * m + first;
+                    for (dot, &value) in dots.iter_mut().zip(&q[offset..offset + width]) {
+                        *dot = dot.add(v_val.mul(value));
+                    }
+                }
+                for dot in dots.iter_mut() {
+                    *dot = beta.mul(*dot);
+                }
+                for (value, &scaled) in q[offset..offset + width].iter_mut().zip(dots.iter()) {
+                    *value = value.sub(scaled.mul(head));
+                }
+                for r in (k + 1)..m {
+                    let v_val = self.packed[r * n + k];
+                    let offset = r * m + first;
+                    for (value, &scaled) in q[offset..offset + width].iter_mut().zip(dots.iter()) {
+                        *value = value.sub(scaled.mul(v_val));
+                    }
                 }
             }
         }
@@ -208,3 +225,7 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "q_tile_tests.rs"]
+mod q_tile_tests;

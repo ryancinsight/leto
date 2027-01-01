@@ -1,5 +1,15 @@
 # Changelog
 
+## [leto-ops 0.65.1] - Unreleased
+
+### Improved
+
+- [patch] Tile full Householder Q accumulation over contiguous row storage
+  while preserving each column's scalar operation order and the existing
+  output allocation. This accelerates the host reference used in Hephaestus
+  QR qualification (Hephaestus #709, Leto #655). See the
+  [native qualification receipt](docs/qualification/qr-q-655.md).
+
 ## [leto-ops 0.65.0] - Unreleased
 
 ### Added
