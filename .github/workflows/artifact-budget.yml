@@ -14,7 +14,7 @@ name: Artifact budget
 on:
   pull_request:
     branches: [main]
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
   push:
     branches: [main]
 
@@ -28,8 +28,8 @@ permissions:
 jobs:
   artifact-budget:
     name: Artifact budget
-    uses: ryancinsight/atlas/.github/workflows/artifact-budget.yml@9233e1b3d9daa398b33f9b2a66a4380465a5859e
+    uses: ryancinsight/atlas/.github/workflows/artifact-budget.yml@750560c0e3a98d4080e8cd559b0618fa29931bae
     with:
-      atlas-ref: 9233e1b3d9daa398b33f9b2a66a4380465a5859e
+      atlas-ref: 750560c0e3a98d4080e8cd559b0618fa29931bae
     permissions:
       contents: read
