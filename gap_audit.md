@@ -1,3 +1,15 @@
+## Dimensioned stencil example (#663) [patch]
+
+Enabling the old example exposed four compiler errors, including the
+obsolete constructor and missing apply_x. The replacement verifies all
+28 derivatives of x³ + y − z. At h = 1/4 m the fourth-order stencil
+is exact on cubics while the three-point stencil adds h² = 1/16.
+All sums are exactly representable dyadic values. For interior slopes
+0.75, 1.6875 and 3 the rounded reciprocal 1/3 incurs relative error
+2⁻⁵⁴, less than half an ulp at each result. Both outer secants use
+the adjacent samples. The previous quadratic could not distinguish a
+second-order replacement in the interior.
+
 ## Package documentation [patch] (#660)
 
 At 9f7396a both manifests resolved the workspace README while Cargo
