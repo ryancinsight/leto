@@ -6,6 +6,8 @@
   [ADR 0043](adr/0043-owned-storage.md) awaits sign-off. Implementation
   remains outside this patch.
 
+- [x] [patch] Exercise the subview comparison across the harness split (#681).
+
 - [x] [patch] Verify allocation counts, output order and unchanged destinations after short-source rejection (#674–677).
 - [ ] [patch] Verify hosted integration, package receipts and fresh consumer behavior before closing the sprint.
 

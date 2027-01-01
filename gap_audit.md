@@ -7,6 +7,14 @@ import and export with the same pointer. Debug and release agree.
 See the [qualification matrix](docs/design/owned-storage.md) for scope,
 consumer revisions and pending tests. ADR 0043 remains proposed.
 
+## Subview CI (#681) [patch]
+
+The baseline failed to compile when CI copied the allocation test root
+without its modules. Compare both paths before skipping. Mirror the module
+tree in the disposable baseline even for equal sizes and timestamps.
+Reproduce with the subview-cost script on f131e017 and 76fb94b. Run both
+throughput measurements and the candidate zero-allocation assertion.
+
 ## Finite spacing admission (#665) [patch]
 
 On f1d18a2 the CentralSecondOrder constructor accepted NaN on axis x.
