@@ -3,7 +3,9 @@
 - [patch] #485 limits vector extraction to the logical shape in Leto 0.59.4.
   Verify the published package after #659 and the ownership tests land.
 - [patch] #660 selects package-local READMEs. Verify both on crates.io after release.
-- [patch] #663 replaces the ignored stencil example with a dimensioned example.
+- [patch] #663 exercises the dimensioned derivative and boundary values.
+- [patch] Reject invalid 3D spacing (#665), check empty staggered axes (#666)
+  and validate reciprocal representability (#667).
 
 - [patch] #658 covers single-panic cleanup in Leto 0.59.3. Verify the
   packaged storage regression after release. Provider alignment remains

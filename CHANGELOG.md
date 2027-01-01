@@ -1,5 +1,11 @@
 # Changelog
 
+## [leto-ops 0.65.3] - Unreleased
+
+### Fixed
+
+- [patch] Run the fourth-order derivative example with Aequitas lengths and a borrowed output view (#663).
+
 ## [leto 0.59.5, leto-ops 0.65.2] - Unreleased
 
 ### Fixed

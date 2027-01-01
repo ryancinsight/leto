@@ -16,14 +16,39 @@
 //! | [`FiniteDifference3DScheme::StaggeredForward`] | O(Δx) Yee face | one cell smaller |
 //! | [`FiniteDifference3DScheme::StaggeredBackward`] | O(Δx) cell-on-integer-grid | matches `field` |
 //!
-//! All stencils are explicit, allocation-free, and operate on caller-supplied
-//! `ArrayView3<T>` slices writing into pre-allocated `&mut Array3<T>` buffers.
+//! Stencils read a borrowed field and write to a caller-owned mutable view.
+//! For `x³ + y − z`, the fourth-order interior recovers `3x²`. At the two
+//! adjacent points the centered second-order difference gives `3x² + Δx²`.
+//! The endpoints use one-sided secants, giving `3x² ± 3x Δx + Δx²`
+//! with the plus sign on the left.
 //!
-//! ```rust,ignore
-//! use leto_ops::{FiniteDifference3D, FiniteDifference3DScheme};
+//! ```rust
+//! use aequitas::systems::si::{quantities::Length, units::Millimeter};
+//! use leto::Array3;
+//! use leto_ops::{FiniteDifference3D, Spacing3};
 //!
-//! let op = FiniteDifference3D::central_fourth_order(0.001, 0.001, 0.001)?;
-//! let grad_x = op.apply_x(field.view());
+//! let spacing = Spacing3::new(
+//!     Length::from_unit::<Millimeter>(250.0_f64),
+//!     Length::from_base(0.5),
+//!     Length::from_base(2.0),
+//! );
+//! let op = FiniteDifference3D::central_fourth_order(spacing)?;
+//! let shape = [7, 2, 2];
+//! let field = Array3::from_shape_fn(shape, |[i, j, k]| {
+//!     let x = [0.0, 0.25, 0.5, 0.75, 1.0, 1.25, 1.5][i];
+//!     x * x * x + [0.0, 0.5][j] - [0.0, 2.0][k]
+//! });
+//! let mut gradient = Array3::from_elem(shape, f64::NAN);
+//! op.apply_x_into(field.view(), &mut gradient.view_mut())?;
+//! let expected = [0.0625, 0.25, 0.75, 1.6875, 3.0, 4.75, 5.6875];
+//! for (i, slope) in expected.into_iter().enumerate() {
+//!     for j in 0..2 {
+//!         for k in 0..2 {
+//!             assert_eq!(gradient[[i, j, k]], slope);
+//!         }
+//!     }
+//! }
+//! # Ok::<(), leto::LetoError>(())
 //! ```
 
 use eunomia::FloatElement;

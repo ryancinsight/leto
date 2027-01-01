@@ -1,6 +1,6 @@
 # leto Atlas v1 release handoffs
 
-**Active patch targets 0.59.5 and leto-ops 0.65.2** · Package documentation (#660)
+**Active patch targets 0.59.5 and leto-ops 0.65.3** · Dimensioned stencil example (#663)
 
 Atlas audited [`488e1ce6`](https://github.com/ryancinsight/leto/commit/488e1ce650c24e4adaa7021bb2c9ff6e85703d92) on 2026-12-02. Default [`beebc302`](https://github.com/ryancinsight/leto/commit/beebc302c3e6b676860e21c6184bd5ebffbe03c3) is a separate candidate (Merge pull request #448 from ryancinsight/test/leto-coverage-vacuity-threshold-2026-11-16). Compare its manifest changes before moving Atlas. Start with **0.52.x → 0.53.x** and choose exact package candidate numbers through the local release plan.
 
@@ -12,6 +12,9 @@ Atlas audited [`488e1ce6`](https://github.com/ryancinsight/leto/commit/488e1ce65
 - Outgoing gates **F06**. Run pivot orientation, residual and resource comparisons on Athena, Apollo, Coeus and Electra with the actual enabled layouts and held baselines.
 
 ## Release checklist
+
+- [x] [patch] Verify all three stencil regions and 250 mm to 0.25 m conversion (#663).
+- [ ] [patch] Verify integrated CI and published Ops 0.65.3 consumers.
 
 - [x] [patch] Check Cargo metadata and run both package README examples (#660).
 - [ ] [patch] Verify published README selection and links for both archives (#660).
