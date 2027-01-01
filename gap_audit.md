@@ -1,3 +1,12 @@
+## Leapfrog reconstruction [major] — #667
+
+At f1d18a2 the public order-two constructor accepts the largest binary64
+length. Rebuilding from its inverse succeeds with infinite reported length.
+Independent review rejected a patch that would make reconstruction fail
+for that accepted input. ADR 0042 proposes checking reconstructibility
+at initial admission as well. This documentation commit leaves behavior unchanged.
+Implementing the proposal would narrow admission.
+
 ## Finite spacing admission (#665) [patch]
 
 On f1d18a2 the CentralSecondOrder constructor accepted NaN on axis x.
