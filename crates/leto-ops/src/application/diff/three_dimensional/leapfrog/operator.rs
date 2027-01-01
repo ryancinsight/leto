@@ -1,9 +1,9 @@
 //! Staggered leapfrog operator type, constructors, and entry points.
 
-use eunomia::{NumericElement, RealField};
+use eunomia::RealField;
 use leto::{ArrayView3, ArrayViewMut3, LetoError, Result};
 
-use super::super::super::{InverseSpacing3, Spacing3};
+use super::super::super::{spacing::finite_positive, InverseSpacing3, Spacing3};
 use super::super::coefficients::{staggered_first_derivative_coefficients, TapCoefficients};
 use super::kernels;
 
@@ -223,11 +223,7 @@ impl<T: RealField> StaggeredLeapfrog3D<T> {
 /// Reject a spacing triple unless every value is finite and positive; a
 /// `NaN` passes a bare `<= 0` test and would poison every swept value.
 fn require_finite_positive<T: RealField>(values: [T; 3], names: &str) -> Result<()> {
-    let zero = <T as NumericElement>::ZERO;
-    if values
-        .iter()
-        .all(|&value| value.is_finite() && value > zero)
-    {
+    if finite_positive(&values) {
         Ok(())
     } else {
         Err(LetoError::InvalidInput(format!(

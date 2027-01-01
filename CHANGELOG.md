@@ -1,5 +1,11 @@
 # Changelog
 
+## [leto-ops 0.65.5] - Unreleased
+
+### Fixed
+
+- [patch] Reject nonfinite 3D finite-difference spacings and share the predicate with leapfrog and Yee (#665).
+
 ## [leto-ops 0.65.4] - Unreleased
 
 ### Fixed
