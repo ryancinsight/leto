@@ -328,13 +328,9 @@ where
 }
 
 /// Consume Leto task partitions through Moirai's adaptive global runtime.
-///
-/// Use [`for_each_task_partition_mut_with`] when the caller owns a runtime or
-/// must choose a compile-time execution policy explicitly.
-///
+/// Use [`for_each_task_partition_mut_with`] for an explicit runtime or policy.
 /// # Errors
-/// Returns the Moirai executor error for shutdown, admission, or a panicking
-/// scoped task.
+/// Returns Moirai's executor error for shutdown, admission, or task panic.
 #[cfg(feature = "parallel")]
 pub fn for_each_task_partition_mut<'scope, T, F, const N: usize>(
     partitions: TaskPartitionsMut<'scope, T, N>,
