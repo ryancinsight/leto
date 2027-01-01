@@ -223,3 +223,6 @@ fn mutable_subview_cost() {
 
 #[path = "operator_allocations/structural.rs"]
 mod structural;
+
+#[path = "operator_allocations/reduction.rs"]
+mod reduction;

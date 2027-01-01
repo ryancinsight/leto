@@ -29,12 +29,8 @@ pub(super) fn owned<T: Clone, const N: usize, const M: usize>(
         return Array::new(layout, VecStorage::new(Vec::new()));
     }
     let dense = validate_sources(inputs)?;
-    // A single broadcast element can describe a valid input even when
-    // materializing the output would exceed the isize byte limit.
-    std::alloc::Layout::array::<T>(layout.size()).map_err(|_| LetoError::Overflow {
-        reason: "structural join output byte count",
-    })?;
-    let mut values = Vec::with_capacity(layout.size());
+    let count = layout.buffer_len::<T>("structural join output byte count")?;
+    let mut values = Vec::with_capacity(count);
     visit(inputs, axis, shape, dense, |block| match block {
         [only] => values.push(only.clone()),
         _ => values.extend_from_slice(block),

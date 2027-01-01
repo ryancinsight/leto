@@ -1,6 +1,9 @@
 # leto Atlas v1 release handoffs
 
-**Active patch targets 0.59.6 and leto-ops 0.65.5** · Structural joins and finite spacing admission
+**Active patch targets 0.59.7 and leto-ops 0.65.5** · Axis reduction storage and finite spacing admission
+
+- [x] [patch] #682 reject output byte overflow and verify exact value and
+  allocation counts across reversed lanes and empty complements.
 
 - [x] [patch] Exercise the subview comparison across the harness split (#681).
 

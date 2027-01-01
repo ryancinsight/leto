@@ -1,5 +1,9 @@
 # Leto backlog
 
+- [patch] #682 verify published Leto 0.59.7 reduction allocation counts.
+- [patch] #683 bound quantile scratch and validate probability before gathering.
+- [patch] #684 protect quantile ranks and interpolation at finite extremes.
+
 - [patch] #681 verify the modular allocation harness on both CI revisions.
 
 - [patch] #674–677 consolidate structural joins in Leto 0.59.6. Verify

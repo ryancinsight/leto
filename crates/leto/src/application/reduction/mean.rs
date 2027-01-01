@@ -6,9 +6,8 @@ use crate::application::array::Array;
 use crate::application::reduction::iter_elements;
 use crate::application::reduction::sum::sum_axis;
 use crate::domain::error::{LetoError, Result};
-use crate::domain::layout::Layout;
 use crate::domain::remove_axis::{RankMarker, RemoveAxis};
-use crate::infrastructure::storage::{Storage, VecStorage};
+use crate::infrastructure::storage::{Storage, StorageMut, VecStorage};
 
 /// Mean of all elements of `arr`.
 ///
@@ -36,7 +35,7 @@ where
 /// Mean along `axis`, reducing rank by one.
 ///
 /// # Errors
-/// Returns `Err` if `axis >= N` or the axis has length 0.
+/// Returns `Err` for an invalid or empty axis or unrepresentable output storage.
 pub fn mean_axis<T, S, const N: usize, const M: usize>(
     arr: &Array<T, S, N>,
     axis: usize,
@@ -59,24 +58,12 @@ where
     }
     let count = T::from_count(axis_len);
 
-    let sum: Array<T, VecStorage<T>, M> = sum_axis::<T, S, N, M>(arr, axis)?;
-
-    let sum_view = sum.view();
-    let sum_size = sum_view.size();
-    let sum_shape = sum_view.shape();
-
-    let mut buf: Vec<T> = Vec::with_capacity(sum_size);
-    if let Some(slice) = sum_view.as_slice() {
-        for &val in slice {
-            buf.push(val / count);
-        }
-    } else {
-        for val in sum_view.iter() {
-            buf.push(*val / count);
-        }
+    // sum_axis owns exactly one dense value per output coordinate. Division
+    // reads only that coordinate, so the last use of each sum can replace it
+    // without changing the accumulation order or the precision of division.
+    let mut sums = sum_axis::<T, S, N, M>(arr, axis)?;
+    for value in sums.storage_mut().as_mut_slice() {
+        *value = *value / count;
     }
-
-    let out_layout = Layout::c_contiguous(sum_shape)?;
-    let storage = VecStorage::new(buf);
-    Array::new(out_layout, storage)
+    Ok(sums)
 }

@@ -1,3 +1,13 @@
+## Axis reduction storage (#682) [patch]
+
+At 68d0f9a, reducing a single broadcast source panicked when its output
+exceeded the byte limit by one element. The mean used two allocations,
+and variance and standard deviation each used three. The same public
+regressions now reject oversized storage before reservation and count
+one, two and two respectively. The two-pass estimator still needs means
+while accumulating deviations. This change preserves arithmetic order
+and does not resolve large-count precision issues #478 and #553.
+
 ## Subview CI (#681) [patch]
 
 The baseline failed to compile when CI copied the allocation test root

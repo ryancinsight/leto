@@ -1,5 +1,12 @@
 # Changelog
 
+## [leto 0.59.7] - Unreleased
+
+### Fixed
+
+- [patch] #682 check axis reduction output storage before allocation.
+  Normalize the owned sum in place and reuse its layout for variance.
+
 ## [leto 0.59.6] - Unreleased
 
 ### Fixed
