@@ -1,6 +1,9 @@
 # leto Atlas v1 release handoffs
 
-**Active patch targets 0.59.5 and leto-ops 0.65.5** · Finite spacing admission (#665)
+**Active patch targets 0.59.6 and leto-ops 0.65.5** · Structural joins and finite spacing admission
+
+- [x] [patch] Verify allocation counts, output order and unchanged destinations after short-source rejection (#674–676).
+- [ ] [patch] Verify hosted integration, package receipts and fresh consumer behavior before closing the sprint.
 
 Atlas audited [`488e1ce6`](https://github.com/ryancinsight/leto/commit/488e1ce650c24e4adaa7021bb2c9ff6e85703d92) on 2026-12-02. Default [`beebc302`](https://github.com/ryancinsight/leto/commit/beebc302c3e6b676860e21c6184bd5ebffbe03c3) is a separate candidate (Merge pull request #448 from ryancinsight/test/leto-coverage-vacuity-threshold-2026-11-16). Compare its manifest changes before moving Atlas. Start with **0.52.x → 0.53.x** and choose exact package candidate numbers through the local release plan.
 

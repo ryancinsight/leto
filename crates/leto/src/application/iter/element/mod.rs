@@ -18,6 +18,7 @@ mod element_iter;
 mod indexed_iter;
 mod into_iter;
 mod odometer;
+pub(crate) use odometer::odometer_step;
 mod task_partition;
 
 pub use element_iter::{ElementIter, ElementIterMut};

@@ -220,3 +220,6 @@ fn mutable_subview_cost() {
         }
     }
 }
+
+#[path = "operator_allocations/structural.rs"]
+mod structural;

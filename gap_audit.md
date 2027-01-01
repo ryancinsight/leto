@@ -26,6 +26,30 @@ All sums are exactly representable dyadic values. For interior slopes
 the adjacent samples. The previous quadratic could not distinguish a
 second-order replacement in the interior.
 
+## Structural joins [patch] (#674, #675, #676)
+
+At f131e017 the allocation oracle observes five requests for owned concat
+and two for owned stack. Both require only the final VecStorage allocation.
+The caller-owned dense, reversed/transposed and stacked cases each request
+one temporary vector. All three now request none. The short second source
+also overwrote three of four destination elements before returning an error.
+Source span validation now precedes output allocation and mutation.
+
+The shared traversal emits logical blocks in prefix, input, suffix order.
+Typed ranks distinguish the inserted axis from concatenation. Dense blocks
+borrow their source. Strided blocks advance the existing offset odometer.
+For a trailing binary stack, two inline cursors avoid recomputing offsets.
+Vec tracks its initialized prefix through clone unwind. The borrowed path
+uses the existing checked mutable iterator for strided destinations.
+
+Local arm64 release probe, 128 × 128 usize arrays, 11 batches of 100
+calls per median, base/candidate/candidate/base. With a transposed first
+input, axis-1 concat measured 36–38 vs 15–16 microseconds, trailing stack
+31–32 vs 23–24 and axis-1 concat_into 81–83 vs 10–12. Dense trailing stack
+varied between runs. These timings are diagnostic. The allocation and
+logical-value tests are the acceptance criteria. No change to VecStorage
+or the process allocator is implied.
+
 ## Package documentation [patch] (#660)
 
 At 9f7396a both manifests resolved the workspace README while Cargo

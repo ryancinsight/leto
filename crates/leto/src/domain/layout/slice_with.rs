@@ -4,6 +4,20 @@ use crate::domain::slice::{normalize_index, normalize_range, SliceArg};
 use super::Layout;
 
 impl<const N: usize> Layout<N> {
+    /// Offset after validating the complete storage span and logical index.
+    /// Every partial sum denotes the offset at a prefix with remaining
+    /// coordinates zero. Hence each is in the validated span. Modular
+    /// arithmetic recovers that exact offset even for negative strides.
+    #[inline]
+    pub(crate) fn validated_offset(&self, index: [usize; N]) -> usize {
+        self.strides
+            .iter()
+            .zip(index)
+            .fold(self.offset, |offset, (&stride, i)| {
+                offset.wrapping_add_signed(stride.wrapping_mul(i.cast_signed()))
+            })
+    }
+
     /// Compute the physical element offset for a given multi-dimensional index.
     pub fn offset_of(&self, index: [usize; N]) -> Result<usize> {
         crate::domain::layout::kernels::physical_offset(

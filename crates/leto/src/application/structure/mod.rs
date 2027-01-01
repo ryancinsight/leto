@@ -5,6 +5,7 @@
 //! rank-`N` subviews; `stack` is rank-increasing (`N` in, `N + 1` out) via the
 //! `InsertAxis` rank helper.
 
+mod assemble;
 mod concat;
 mod pad;
 mod split;
