@@ -13,6 +13,11 @@ Signed zeros recover their stable ordinal from the unchanged source.
 Compute the rank once per operation. Integer carry determines brackets,
 then Eunomia evaluates the weighted difference in the input format.
 
+Review reproduced premature product rounding for DoubleWord subnormal
+midpoints (ryancinsight/eunomia#407). Sum two subnormals exactly before
+halving. Other DoubleWord fused products remain subject to that upstream
+contract. Signed-zero formulas are checked bitwise.
+
 The hook fixture measures 16,392 requested bytes for 17 lanes instead
 of the former 278,664-byte full scratch. It also checks release when a
 later lane contains NaN. Recheck these contracts in the published package.

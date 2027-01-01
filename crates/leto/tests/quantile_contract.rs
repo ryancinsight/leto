@@ -214,3 +214,41 @@ fn adjacent_probabilities_straddle_the_tie() {
         });
     }
 }
+
+#[test]
+fn tiny_exact_midpoint_preserves_both_components() {
+    use eunomia::DoubleWord;
+    let _trace = trace();
+    let a = info_span!("arrange").in_scope(|| {
+        Array2::from_shape_fn([1, 2], |[_, i]| {
+            DoubleWord::from_f64(f64::from_bits(1 + 2 * i as u64))
+        })
+    });
+    let values = info_span!("act").in_scope(|| {
+        [Midpoint, Linear].map(|m| quantile_all(&a, DoubleWord::from_f64(0.5), m).unwrap())
+    });
+    info_span!("assert")
+        .in_scope(|| assert_eq!(values, [DoubleWord::from_f64(f64::from_bits(2)); 2]));
+}
+
+#[test]
+fn interpolated_zero_signs_follow_the_declared_formulas() {
+    let _trace = trace();
+    for l in [-0f64, 0.] {
+        for h in [-0f64, 0.] {
+            let a = info_span!("arrange")
+                .in_scope(|| Array2::from_shape_vec([1, 2], vec![l, h]).unwrap());
+            for q in [0.25, 0.5, 0.75] {
+                let actual = info_span!("act").in_scope(|| {
+                    [Midpoint, Linear].map(|m| quantile_all(&a, q, m).unwrap().to_bits())
+                });
+                info_span!("assert").in_scope(|| {
+                    assert_eq!(
+                        actual,
+                        [((l + h) / 2.).to_bits(), (l + q * (h - l)).to_bits()]
+                    )
+                });
+            }
+        }
+    }
+}

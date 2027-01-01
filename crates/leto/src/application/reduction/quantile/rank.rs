@@ -11,18 +11,21 @@ const WORDS: usize = 1074usize.div_ceil(64);
 #[derive(Clone, Copy)]
 pub(super) struct Rank<T> {
     pub(super) index: usize,
-    pub(super) upper: bool,
-    weight: T,
-    reverse: bool,
+    blend: Blend<T>,
+}
+
+#[derive(Clone, Copy)]
+enum Blend<T> {
+    Exact,
+    Midpoint,
+    Linear { weight: T, reverse: bool },
 }
 
 impl<T: FloatElement> Rank<T> {
     pub(super) fn new(mut q: T, last: usize, method: Interpolation) -> Self {
         let exact = |index| Self {
             index,
-            upper: false,
-            weight: T::ZERO,
-            reverse: false,
+            blend: Blend::Exact,
         };
         if last == 0 || q == T::ZERO {
             return exact(0);
@@ -30,7 +33,6 @@ impl<T: FloatElement> Rank<T> {
         if q == T::ONE {
             return exact(last);
         }
-        let half = T::ONE / T::from_integer(2);
         let mut words = [0u64; WORDS];
         // Doubling is exact and subtracting one from [1,2) is exact by Sterbenz.
         for word in &mut words {
@@ -71,9 +73,7 @@ impl<T: FloatElement> Rank<T> {
             }
             Interpolation::Midpoint => Self {
                 index,
-                upper: true,
-                weight: half,
-                reverse: false,
+                blend: Blend::Midpoint,
             },
             Interpolation::Linear => {
                 // Use the distance from the nearer end to avoid cancellation
@@ -86,29 +86,45 @@ impl<T: FloatElement> Rank<T> {
                 }
                 Self {
                     index,
-                    upper: true,
-                    weight: fraction(words),
-                    reverse,
+                    blend: Blend::Linear {
+                        weight: fraction(words),
+                        reverse,
+                    },
                 }
             }
         }
     }
 
+    pub(super) fn needs_neighbor(self) -> bool {
+        !matches!(self.blend, Blend::Exact)
+    }
+
     pub(super) fn interpolate(self, low: T, high: T) -> T {
-        if !self.upper {
-            return low;
-        }
-        let (base, other) = if self.reverse {
-            (high, low)
-        } else {
-            (low, high)
+        let half = T::ONE / T::from_integer(2);
+        let (weight, reverse) = match self.blend {
+            Blend::Exact => return low,
+            Blend::Midpoint => (half, false),
+            Blend::Linear { weight, reverse } => {
+                if low == T::ZERO && high == T::ZERO {
+                    // Preserve the signed-zero result of the documented expression.
+                    return low + weight * (high - low);
+                }
+                (weight, reverse)
+            }
         };
-        if !base.is_finite() || !other.is_finite() {
-            return base + other;
+        if !low.is_finite() || !high.is_finite() {
+            return low + high;
         }
-        // base + weight * other - weight * base, without first forming
-        // a possibly overflowing difference or rounding either product.
-        T::fused_product_difference([other, base], [self.weight, self.weight], base)
+        if weight == half && !low.is_normal() && !high.is_normal() {
+            // A sum of two subnormals is an exact integer multiple
+            // of the smallest quantum below twice the normal threshold.
+            // Halve once to avoid rounding each product (Eunomia #407).
+            // This also preserves the sign of a pair of negative zeros.
+            return (low + high).scale_binary(-1);
+        }
+        let (base, other) = if reverse { (high, low) } else { (low, high) };
+        // Avoid forming a possibly overflowing endpoint difference.
+        T::fused_product_difference([other, base], [weight, weight], base)
     }
 }
 

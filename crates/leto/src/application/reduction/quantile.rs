@@ -199,7 +199,7 @@ fn quantile_of_slice<T: FloatElement, I: Iterator<Item = T>>(
     let compare = |a: &T, b: &T| a.partial_cmp(b).expect("NaN rejected");
     let (_, pivot, right) = values.select_nth_unstable_by(lo_idx, compare);
     let low = *pivot;
-    let high = if rank.upper {
+    let high = if rank.needs_neighbor() {
         *right
             .iter()
             .min_by(|a, b| compare(a, b))
@@ -222,7 +222,7 @@ fn quantile_of_slice<T: FloatElement, I: Iterator<Item = T>>(
         let lower = stable(low, lo_idx);
         (
             lower,
-            if rank.upper {
+            if rank.needs_neighbor() {
                 stable(high, lo_idx + 1)
             } else {
                 lower
