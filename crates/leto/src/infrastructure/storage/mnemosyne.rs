@@ -69,6 +69,23 @@ impl<T> MnemosyneStorage<T> {
         Self { region, len }
     }
 
+    /// Discard the unaddressed suffix before allocating a destination.
+    pub(crate) fn into_prefix(mut self, size: usize) -> Vec<T> {
+        if size < self.len {
+            let tail = self.len - size;
+            self.len = size;
+            // SAFETY: the original initialized range partitions into [0, size)
+            // and [size, size + tail). Self now owns only the first range.
+            // Slice drop cleans the remaining suffix if a destructor unwinds,
+            // then self drops the prefix and releases the original region.
+            unsafe {
+                let suffix = std::ptr::slice_from_raw_parts_mut(self.region.ptr.add(size), tail);
+                std::ptr::drop_in_place(suffix);
+            }
+        }
+        self.into_vec()
+    }
+
     /// Move initialized elements from Mnemosyne storage into a vector.
     pub fn into_vec(mut self) -> Vec<T> {
         let mut vec = Vec::with_capacity(self.len);

@@ -1,5 +1,13 @@
 # Changelog
 
+## [leto 0.59.4] - Unreleased
+
+### Fixed
+
+- [patch] Return only the logical row-major elements from `Array::into_vec`
+  after construction or reshape over longer Vec or Mnemosyne storage (#485).
+  Contiguous conversion drops unused elements without cloning.
+
 ## [leto 0.59.3] - Unreleased
 
 ### Fixed
