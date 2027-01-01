@@ -113,7 +113,15 @@ impl<T: FloatElement> Rank<T> {
             }
         };
         if !low.is_finite() || !high.is_finite() {
-            return low + high;
+            // A finite-only error-free addition can turn an infinite endpoint
+            // into NaN. Classify the logical operands before arithmetic.
+            return T::fused_sum(&[low, high]);
+        }
+        // A DoubleWord sum can lose a low-word bit before scaling,
+        // even for two normal endpoints below one. Keep the single-word
+        // shortcut below. This type check folds away per instantiation.
+        if weight == half && super::is_double_word::<T>() {
+            return T::fused_product_sum([low, high], [half, half], T::from_f64(-0.0));
         }
         if weight == half
             && ((low <= T::ZERO && high >= T::ZERO)

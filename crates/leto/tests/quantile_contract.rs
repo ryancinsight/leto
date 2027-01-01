@@ -254,3 +254,163 @@ fn interpolated_zero_signs_follow_the_declared_formulas() {
         }
     }
 }
+
+#[test]
+fn double_word_linear_quarters_round_the_total_on_both_axes() {
+    use eunomia::DoubleWord as D;
+    let _trace = trace();
+    // For a two-element lane the exact position in minimum binary64
+    // quanta is ((4-k)*lo + k*hi)/4. Integer ties go to the even tick.
+    let tick = |n: i64| D::from_f64(f64::from_bits(n.unsigned_abs()).copysign(n as f64));
+    for start in [0, (1_i64 << 52) - 4, 1_i64 << 52] {
+        for (a, b) in [(1, 3), (1, 4), (2, 6), (3, 7), (1, 7)] {
+            for (l, h) in [
+                (start + a, start + b),
+                (-start - b, -start - a),
+                (-start - a, start + b),
+            ] {
+                let array = info_span!("arrange").in_scope(|| {
+                    Array2::from_shape_vec([2, 2], vec![tick(h), tick(l), tick(l), tick(h)])
+                        .unwrap()
+                });
+                for k in [1, 3] {
+                    let num = (4 - k) * l + k * h;
+                    let floor = num.div_euclid(4);
+                    let rem = num.rem_euclid(4);
+                    let even = floor + i64::from(rem > 2 || rem == 2 && floor % 2 != 0);
+                    let want = if even == 0 && num < 0 {
+                        D::from_f64(-0.0)
+                    } else {
+                        tick(even)
+                    };
+                    let q = D::from_f64(k as f64 / 4.);
+                    let _act = info_span!("act").entered();
+                    let two = Array2::from_shape_vec([1, 2], vec![tick(h), tick(l)]).unwrap();
+                    let whole = quantile_all(&two, q, Linear).unwrap();
+                    let axes = [0, 1]
+                        .map(|axis| quantile_axis::<_, _, 2, 1>(&array, axis, q, Linear).unwrap());
+                    drop(_act);
+                    let _assert = info_span!("assert").entered();
+                    for value in [
+                        whole,
+                        axes[0][[0]],
+                        axes[0][[1]],
+                        axes[1][[0]],
+                        axes[1][[1]],
+                    ] {
+                        assert_eq!(
+                            (value.hi.to_bits(), value.lo.to_bits()),
+                            (want.hi.to_bits(), 0),
+                            "{l} {h} {k}/4"
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn double_word_midpoint_retains_the_bit_above_a_head_tie() {
+    use eunomia::DoubleWord as D;
+    let _trace = trace();
+    let hi = 0.5_f64.next_up();
+    let lane = info_span!("arrange").in_scope(|| {
+        Array2::from_shape_vec(
+            [1, 2],
+            vec![D::from_f64(0.5), D::from_raw(hi, 2f64.powi(-106))],
+        )
+        .unwrap()
+    });
+    // Exact midpoint is 1/2 + 2^-54 + 2^-107. The upper head wins,
+    // leaving exactly -2^-54 + 2^-107 as the correction.
+    for method in [Midpoint, Linear] {
+        let value =
+            info_span!("act").in_scope(|| quantile_all(&lane, D::from_f64(0.5), method).unwrap());
+        info_span!("assert")
+            .in_scope(|| assert_eq!(value, D::from_raw(hi, (-2f64.powi(-54)).next_up())));
+    }
+}
+
+#[test]
+fn double_word_sparse_weight_survives_rank_reconstruction() {
+    use eunomia::DoubleWord as D;
+    let _trace = trace();
+    for last in [1_u32, 3, 7] {
+        let lane = info_span!("arrange").in_scope(|| {
+            Array2::from_shape_fn([1, last as usize + 1], |[_, i]| D::from_f64(i as f64))
+        });
+        for tiny in [2f64.powi(-200), f64::from_bits(1)] {
+            for tail in [-tiny, tiny] {
+                let q = D::from_raw(0.5, tail);
+                let value = info_span!("act").in_scope(|| quantile_all(&lane, q, Linear).unwrap());
+                let scale = f64::from(last);
+                info_span!("assert").in_scope(|| {
+                    assert_eq!(value, D::from_raw(scale * 0.5, scale * tail));
+                });
+            }
+        }
+    }
+}
+
+#[test]
+fn double_word_infinite_brackets_preserve_classification() {
+    use eunomia::{DoubleWord as D, NumericElement};
+    let _trace = trace();
+    let inf = D::INFINITY;
+    for (lo, hi, expected) in [
+        (D::ZERO, inf, inf),
+        (-inf, D::ONE, -inf),
+        (inf, inf, inf),
+        (-inf, -inf, -inf),
+        (-inf, inf, D::NAN),
+    ] {
+        let a = info_span!("arrange")
+            .in_scope(|| Array2::from_shape_vec([1, 2], vec![lo, hi]).unwrap());
+        for method in [Midpoint, Linear] {
+            let got =
+                info_span!("act").in_scope(|| quantile_all(&a, D::from_f64(0.25), method).unwrap());
+            info_span!("assert").in_scope(|| {
+                if expected.is_nan() {
+                    assert!(got.is_nan());
+                } else {
+                    assert_eq!(got, expected);
+                }
+            });
+        }
+    }
+}
+
+#[test]
+fn double_word_probability_is_validated_as_one_number() {
+    use eunomia::DoubleWord as D;
+    let _trace = trace();
+    let first = D::from_f64(2.);
+    let last = D::from_f64(7.);
+    let lane = info_span!("arrange")
+        .in_scope(|| Array2::from_shape_vec([1, 2], vec![first, last]).unwrap());
+    for (q, expected) in [
+        (D::from_raw(0.5, 0.5), Some(last)),
+        (D::from_raw(1f64.next_down(), 2f64.powi(-53)), Some(last)),
+        (D::from_raw(1f64.next_up(), -2f64.powi(-52)), Some(last)),
+        (D::from_raw(0.25, -0.25), Some(first)),
+        (D::from_raw(0.75, 0.75), None),
+        (D::from_raw(0.25, -0.5), None),
+    ] {
+        let (whole, axis) = info_span!("act").in_scope(|| {
+            (
+                quantile_all(&lane, q, Lower),
+                quantile_axis::<_, _, 2, 1>(&lane, 1, q, Lower),
+            )
+        });
+        info_span!("assert").in_scope(|| {
+            if let Some(want) = expected {
+                assert_eq!(whole.unwrap(), want);
+                assert_eq!(axis.unwrap()[[0]], want);
+            } else {
+                assert!(matches!(whole, Err(LetoError::StorageError { .. })));
+                assert!(matches!(axis, Err(LetoError::StorageError { .. })));
+            }
+        });
+    }
+}

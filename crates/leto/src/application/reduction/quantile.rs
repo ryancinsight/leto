@@ -67,7 +67,7 @@ where
     T: FloatElement,
     S: Storage<T>,
 {
-    validate(q)?;
+    let q = validated_probability(q)?;
     arr.layout().validate_storage_len(arr.storage().len())?;
     let n = arr
         .layout()
@@ -128,7 +128,7 @@ where
             reason: format!("axis {axis} has length 0; quantile is undefined"),
         });
     }
-    validate(q)?;
+    let q = validated_probability(q)?;
     let out_layout = Layout::c_contiguous(RankMarker::<N>.remove_shape(arr.shape(), axis)?)?;
     let count = out_layout.buffer_len::<T>("quantile output byte count")?;
     let mut lanes = arr.lanes::<M>(axis)?;
@@ -172,13 +172,25 @@ where
     quantile_axis(arr, axis, half, Interpolation::Linear)
 }
 
-fn validate<T: FloatElement>(q: T) -> Result<()> {
+fn is_double_word<T: FloatElement>() -> bool {
+    core::any::TypeId::of::<T>() == core::any::TypeId::of::<eunomia::DoubleWord>()
+}
+
+fn validated_probability<T: FloatElement>(q: T) -> Result<T> {
+    // Raw DoubleWord pairs compare lexicographically. Normalize once per
+    // reduction so validation, endpoint shortcuts and rank extraction all
+    // see the same exact probability, including cancelling words.
+    let q = if is_double_word::<T>() {
+        T::fused_sum(&[q])
+    } else {
+        q
+    };
     if !q.is_finite() || q < T::ZERO || q > T::ONE {
         return Err(LetoError::StorageError {
             reason: "quantile q must be finite and within [0, 1]".to_string(),
         });
     }
-    Ok(())
+    Ok(q)
 }
 
 /// Selection partitions a lane in place. Its right partition has the
