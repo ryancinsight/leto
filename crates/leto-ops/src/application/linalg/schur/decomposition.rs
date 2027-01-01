@@ -5,7 +5,7 @@ use crate::application::linalg::scaling::{self, GateBound};
 use crate::application::linalg::thresholds;
 use crate::domain::real::RealScalar;
 use leto::Complex;
-use leto::{Array2, ArrayView2, LetoError, Result, Storage};
+use leto::{Array2, ArrayView2, LetoError, Result};
 
 /// The matrix-tier gate for the Francis family (`schur`, `eigenvalues`):
 /// degree 2, bound `2^(2r)`, `r = ⌈log₂(‖A‖_F/‖A‖_max)⌉`
@@ -90,8 +90,9 @@ pub fn schur<T: RealScalar>(matrix: &ArrayView2<'_, T>) -> Result<RealSchur<T>> 
 
     // Reduce to Hessenberg (validates finiteness; reused — SSOT). `H = Qᴴᵀ A Qᴴ`.
     let hess = crate::hessenberg(&view)?;
-    let mut t: Vec<T> = hess.h().storage().as_slice().to_vec();
-    let mut q: Vec<T> = hess.q().storage().as_slice().to_vec();
+    let (q_arr, h_arr) = hess.into_parts();
+    let mut q: Vec<T> = q_arr.into_vec();
+    let mut t: Vec<T> = h_arr.into_vec();
 
     francis::run::<T, true>(&mut t, &mut q, n)?;
     standardize::standardize(&mut t, &mut q, n);
@@ -210,9 +211,52 @@ impl<T: RealScalar> RealSchur<T> {
         Array2::from_shape_vec([self.n, self.n], self.t.clone()).expect("T shape matches storage")
     }
 
+    /// Consume the decomposition and return `(Q, T)` without copying.
+    #[must_use]
+    pub fn into_parts(self) -> (Array2<T>, Array2<T>) {
+        let q = Array2::from_shape_vec([self.n, self.n], self.q).expect("Q shape matches storage");
+        let t = Array2::from_shape_vec([self.n, self.n], self.t).expect("T shape matches storage");
+        (q, t)
+    }
+
     /// Eigenvalues read off the diagonal blocks of `T` (real and complex).
     #[must_use]
     pub fn eigenvalues(&self) -> Vec<Complex<T>> {
         eigenvalues_from_quasi_triangular(&self.t, self.n)
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, reason = "test scope")]
+mod bidi_tests {
+    use super::*;
+    use leto::Storage;
+
+    #[test]
+    fn orthogonal_decompositions_into_parts_preserve_factors() {
+        let a = Array2::from_shape_vec(
+            [3, 3],
+            vec![4.0_f64, 1.0, -2.0, 1.0, 2.0, 0.0, -2.0, 0.0, 3.0],
+        )
+        .unwrap();
+
+        let hess = crate::hessenberg(&a.view()).unwrap();
+        let h_ref = hess.h().clone();
+        let (hq, hh) = hess.into_parts();
+        assert_eq!(hq.shape(), [3, 3]);
+        assert_eq!(hh.storage().as_slice(), h_ref.storage().as_slice());
+
+        let bidi = crate::bidiagonalize(&a.view()).unwrap();
+        let b_ref = bidi.b().clone();
+        let (bu, bb, bv) = bidi.into_parts();
+        assert_eq!(bu.shape(), [3, 3]);
+        assert_eq!(bv.shape(), [3, 3]);
+        assert_eq!(bb.storage().as_slice(), b_ref.storage().as_slice());
+
+        let s = schur(&a.view()).unwrap();
+        let t_ref = s.t();
+        let (sq, st) = s.into_parts();
+        assert_eq!(sq.shape(), [3, 3]);
+        assert_eq!(st.storage().as_slice(), t_ref.storage().as_slice());
     }
 }

@@ -344,7 +344,11 @@ where
     T: Send + 'scope,
     F: Fn(TaskPartitionMut<'scope, T, N>) + Send + Sync + 'scope,
 {
-    for_each_task_partition_mut_with::<moirai::Adaptive, _, _, _>(moirai::global(), partitions, f)
+    for_each_task_partition_mut_with::<moirai::AdaptiveWithThreshold<2>, _, _, _>(
+        moirai::global(),
+        partitions,
+        f,
+    )
 }
 
 #[cfg(all(test, feature = "parallel"))]

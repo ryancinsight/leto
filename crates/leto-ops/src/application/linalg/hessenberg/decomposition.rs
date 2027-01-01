@@ -21,6 +21,12 @@ impl<T: RealScalar> HessenbergDecomposition<T> {
     pub fn h(&self) -> &Array2<T> {
         &self.h
     }
+
+    /// Consume the decomposition and return `(Q, H)` without copying.
+    #[must_use]
+    pub fn into_parts(self) -> (Array2<T>, Array2<T>) {
+        (self.q, self.h)
+    }
 }
 
 /// Validate square shape, returning the dimension `n`. Finiteness is checked in

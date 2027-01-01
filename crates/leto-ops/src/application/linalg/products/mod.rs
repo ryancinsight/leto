@@ -7,4 +7,4 @@
 /// Kronecker (tensor) product.
 pub mod kronecker;
 
-pub use kronecker::kron;
+pub use kronecker::{kron, kron_into};
