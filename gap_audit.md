@@ -1,3 +1,12 @@
+## Mnemosyne storage cleanup [patch] (#658)
+
+At f1d18a25 a panic on the first of three elements left the observed
+drop counts at [1, 0, 0] with no matching free. Leto 0.59.3 stores the
+allocation separately from its initialized prefix. Slice drop handles
+the tail, then field cleanup returns the original pointer and layout.
+The same test observes [1, 1, 1] and one matching free on normal return
+and each single unwind. Abort and double panic cannot guarantee cleanup.
+The dependency migration in #652 remains separate.
 
 ## Incremental release baseline
 

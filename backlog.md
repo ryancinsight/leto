@@ -1,5 +1,9 @@
 # Leto backlog
 
+- [patch] #658 covers single-panic cleanup in Leto 0.59.3. Verify the
+  packaged storage regression after release. Provider alignment remains
+  tracked separately in #652.
+
 [Atlas v1 dependency backlog and release checklist](docs/atlas-v1-handoffs.md)
 
 <a id="leto-stable-qualification"></a>

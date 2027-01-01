@@ -1,5 +1,12 @@
 # Changelog
 
+## [leto 0.59.3] - Unreleased
+
+### Fixed
+
+- [patch] Drop the rest of a Mnemosyne storage slice and return its region
+  to the allocator when one element destructor unwinds (#658).
+
 ## [leto-ops 0.65.1] - Unreleased
 
 ### Improved

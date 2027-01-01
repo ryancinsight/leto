@@ -221,7 +221,8 @@ assert_eq!(view.shape(), [1, 2]);
 - `VecStorage<T>` for owned heap-backed storage.
 - `MnemosyneStorage<T>` behind `mnemosyne-alloc` for optional aligned
   allocation. `new(len)` requires `T: Default` and initializes elements before
-  exposing safe slices.
+  exposing safe slices. If one destructor unwinds, the remaining elements
+  drop before Mnemosyne reclaims the allocation.
 
 ### Operation Features
 

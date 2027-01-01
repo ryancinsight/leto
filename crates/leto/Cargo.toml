@@ -35,6 +35,8 @@ mnemosyne-memory = ["mnemosyne-alloc"]
 serde = ["dep:serde", "serde/alloc"]
 
 [dev-dependencies]
+tracing.workspace = true
+tracing-subscriber.workspace = true
 proptest = { workspace = true }
 serde_json = { workspace = true }
 
