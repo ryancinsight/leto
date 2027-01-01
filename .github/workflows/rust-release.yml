@@ -71,4 +71,4 @@ jobs:
       semver-baseline-source: locked-registry
       tag-prefix: crate-
       maintenance-branch: release/leto-ops-0.63.x
-      cohort-json: '{"leto-ops":"0.63.1"}'
+      cohort-json: '{"leto-ops":"0.63.2"}'

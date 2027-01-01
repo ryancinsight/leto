@@ -64,7 +64,7 @@ jobs:
         with:
           command: plan
           owner: ryancinsight
-          cohort-json: '{"leto-ops":"0.63.1"}'
+          cohort-json: '{"leto-ops":"0.63.2"}'
 
   adr-index:
     name: ADR index is current

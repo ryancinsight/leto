@@ -1,5 +1,13 @@
 # Changelog
 
+## [leto-ops 0.63.2] - Unreleased
+
+### Performance
+
+- [patch] Tile full Householder Q materialization in row-major storage
+  while retaining each column's scalar arithmetic and the single dense
+  output allocation (#654).
+
 ## [leto-ops 0.61.0] - Unreleased
 
 ### Added
