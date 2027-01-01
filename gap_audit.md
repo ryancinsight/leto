@@ -1,3 +1,22 @@
+## Quantile scratch and rank (#683, #684) [patch]
+
+At f89c5fd the axis path gathered the complete logical volume. Invalid
+probabilities escaped empty outputs and a broadcast caused capacity
+overflow. A binary32 endpoint selected index 16,777,220 for that length.
+The direct midpoint and difference formulas overflowed finite brackets.
+
+The default path now owns one Mnemosyne region of axis length. With the
+provider feature disabled the same selection kernel uses VecStorage.
+The public output remains VecStorage pending the Atlas ownership migration.
+One in-place selection and a suffix minimum replace stable sorting.
+Signed zeros recover their stable ordinal from the unchanged source.
+Compute the rank once per operation. Integer carry determines brackets,
+then Eunomia evaluates the weighted difference in the input format.
+
+The hook fixture measures 16,392 requested bytes for 17 lanes instead
+of the former 278,664-byte full scratch. It also checks release when a
+later lane contains NaN. Recheck these contracts in the published package.
+
 ## Axis extrema (#685) [patch]
 
 At af786fe all four public reductions panic on unrepresentable output.

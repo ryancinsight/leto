@@ -1,5 +1,15 @@
 # Changelog
 
+## [leto 0.59.8] - Unreleased
+
+### Fixed
+
+- [patch] #683 validate probability and byte counts before gathering.
+  Use one reusable quantile lane through Mnemosyne when enabled.
+- [patch] #684 select exact rank brackets before rounding the weight.
+  Preserve first-to-last signed-zero order and interpolate finite extrema
+  without overflowing their difference.
+
 ## [leto 0.59.7] - Unreleased
 
 ### Fixed

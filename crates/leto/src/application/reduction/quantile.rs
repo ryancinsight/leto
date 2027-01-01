@@ -9,13 +9,16 @@
 
 use eunomia::FloatElement;
 
+mod rank;
+mod scratch;
+
 use crate::application::array::Array;
-use crate::application::iter::AxisIter;
 use crate::application::reduction::iter_elements;
 use crate::domain::error::{LetoError, Result};
 use crate::domain::layout::Layout;
 use crate::domain::remove_axis::{RankMarker, RemoveAxis};
-use crate::infrastructure::storage::{Storage, VecStorage};
+use crate::infrastructure::storage::{Storage, StorageMut, VecStorage};
+use rank::Rank;
 
 /// Strategy for interpolating between the two order statistics that bracket a
 /// fractional rank `h = q·(n−1)`.
@@ -25,7 +28,7 @@ use crate::infrastructure::storage::{Storage, VecStorage};
 ///   default; the unique method that is continuous in `q`.
 /// - [`Lower`](Interpolation::Lower): `v[lo]`.
 /// - [`Higher`](Interpolation::Higher): `v[⌈h⌉]`.
-/// - [`Nearest`](Interpolation::Nearest): `v[round(h)]`.
+/// - [`Nearest`](Interpolation::Nearest): `v[round_ties_even(h)]`.
 /// - [`Midpoint`](Interpolation::Midpoint): `(v[lo] + v[⌈h⌉]) / 2`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Interpolation {
@@ -64,15 +67,21 @@ where
     T: FloatElement,
     S: Storage<T>,
 {
-    let n = arr.size();
+    validate(q)?;
+    arr.layout().validate_storage_len(arr.storage().len())?;
+    let n = arr
+        .layout()
+        .buffer_len::<T>("quantile scratch byte count")?;
     if n == 0 {
         return Err(LetoError::StorageError {
             reason: "quantile over empty array is undefined".to_string(),
         });
     }
     let view = arr.view();
-    let mut values: Vec<T> = iter_elements(&view).copied().collect();
-    quantile_of_slice(&mut values, q, method)
+    let mut values = scratch::gather(n, iter_elements(&view).copied());
+    quantile_of_slice(values.as_mut_slice(), Rank::new(q, n - 1, method), || {
+        view.iter().copied()
+    })
 }
 
 /// Median of all elements: `quantile_all(arr, 0.5, Linear)`.
@@ -90,8 +99,8 @@ where
 
 /// `q`-quantile along `axis` (reducing rank by one) under `method`.
 ///
-/// Gathers each output position's axis lane, sorts it, and interpolates per
-/// [`quantile_all`]. A single `out_size × axis_len` scratch buffer is reused
+/// Gathers each output position's axis lane, selects its brackets, and interpolates per
+/// [`quantile_all`]. A single `axis_len` scratch buffer is reused
 /// across all lanes — no per-lane allocation.
 ///
 /// # Errors
@@ -119,33 +128,30 @@ where
             reason: format!("axis {axis} has length 0; quantile is undefined"),
         });
     }
-    let out_shape = RankMarker::<N>.remove_shape(arr.shape(), axis)?;
-    let out_size: usize = out_shape.iter().product();
-
-    // Scatter each axis lane (index k) into column k of a row-major
-    // [out_size × axis_len] scratch buffer, then quantile each row in place.
-    let view = arr.view();
-    let iter: AxisIter<'_, T, N, M> = AxisIter::new(&view, axis, RankMarker::<N>)?;
-    let mut scratch = vec![T::ZERO; out_size * axis_len];
-    for (k, lane) in iter.enumerate() {
-        if let Some(slice) = lane.as_slice() {
-            for (flat, &lane_val) in slice.iter().enumerate() {
-                scratch[flat * axis_len + k] = lane_val;
-            }
+    validate(q)?;
+    let out_layout = Layout::c_contiguous(RankMarker::<N>.remove_shape(arr.shape(), axis)?)?;
+    let count = out_layout.buffer_len::<T>("quantile output byte count")?;
+    let mut lanes = arr.lanes::<M>(axis)?;
+    if count == 0 {
+        return Array::new(out_layout, VecStorage::new(Vec::new()));
+    }
+    let len = Layout::c_contiguous([axis_len])?.buffer_len::<T>("quantile lane byte count")?;
+    let first = lanes.next().expect("nonempty complement");
+    let mut scratch = scratch::gather(len, first.iter().copied());
+    let values = scratch.as_mut_slice();
+    let rank = Rank::new(q, len - 1, method);
+    let mut buf = Vec::with_capacity(count);
+    buf.push(quantile_of_slice(values, rank, || first.iter().copied())?);
+    for lane in lanes {
+        if let Some(data) = lane.as_slice() {
+            values.copy_from_slice(data);
         } else {
-            for (flat, &lane_val) in lane.iter().enumerate() {
-                scratch[flat * axis_len + k] = lane_val;
+            for (slot, &v) in values.iter_mut().zip(lane.iter()) {
+                *slot = v;
             }
         }
+        buf.push(quantile_of_slice(values, rank, || lane.iter().copied())?);
     }
-
-    let mut buf = vec![T::ZERO; out_size];
-    for (flat, slot) in buf.iter_mut().enumerate() {
-        let row = &mut scratch[flat * axis_len..(flat + 1) * axis_len];
-        *slot = quantile_of_slice(row, q, method)?;
-    }
-
-    let out_layout = Layout::c_contiguous(out_shape)?;
     Array::new(out_layout, VecStorage::new(buf))
 }
 
@@ -166,72 +172,64 @@ where
     quantile_axis(arr, axis, half, Interpolation::Linear)
 }
 
-/// Sort `values` in place and return its `q`-quantile under `method`.
-///
-/// Shared SSOT kernel for [`quantile_all`] and [`quantile_axis`]. `values` is
-/// non-empty by construction at both call sites.
-fn quantile_of_slice<T: FloatElement>(values: &mut [T], q: T, method: Interpolation) -> Result<T> {
+fn validate<T: FloatElement>(q: T) -> Result<()> {
     if !q.is_finite() || q < T::ZERO || q > T::ONE {
         return Err(LetoError::StorageError {
             reason: "quantile q must be finite and within [0, 1]".to_string(),
         });
     }
+    Ok(())
+}
+
+/// Selection partitions a lane in place. Its right partition has the
+/// next order statistic as its minimum. Only signed zeros can compare
+/// equal with distinct representations after excluding NaNs. Recover
+/// their stable ordinal from the original logical order on demand.
+fn quantile_of_slice<T: FloatElement, I: Iterator<Item = T>>(
+    values: &mut [T],
+    rank: Rank<T>,
+    source: impl Fn() -> I,
+) -> Result<T> {
     if values.iter().any(|v| v.is_nan()) {
         return Err(LetoError::StorageError {
             reason: "quantile over data containing NaN is undefined".to_string(),
         });
     }
-    // NaN-free, so partial_cmp is a total order here.
-    values.sort_by(|a, b| {
-        a.partial_cmp(b)
-            .expect("invariant: NaN rejected above, ordering is total")
-    });
-
-    let n = values.len();
-    if n == 1 {
-        return Ok(values[0]);
-    }
-    let len_minus_one = T::from_count(n - 1);
-    let h = q * len_minus_one;
-    let lo = h.floor();
-    // `lo` is floor-valued, so the conversion is exact for any in-range index.
-    let lo_idx = lo.to_f64() as usize;
-    let g = h - lo;
-
-    let value = match method {
-        Interpolation::Lower => values[lo_idx],
-        Interpolation::Higher => values[ceil_idx(lo_idx, g, n)],
-        Interpolation::Nearest => {
-            let half = T::ONE / T::from_integer(2);
-            if g > half || (g == half && lo_idx % 2 == 1) {
-                values[ceil_idx(lo_idx, g, n)]
-            } else {
-                values[lo_idx]
-            }
-        }
-        Interpolation::Midpoint => {
-            let hi = values[ceil_idx(lo_idx, g, n)];
-            (values[lo_idx] + hi) / T::from_integer(2)
-        }
-        Interpolation::Linear => {
-            if g == T::ZERO {
-                values[lo_idx]
-            } else {
-                let hi = values[lo_idx + 1];
-                values[lo_idx] + g * (hi - values[lo_idx])
-            }
-        }
-    };
-    Ok(value)
-}
-
-/// Index of the upper bracketing order statistic: `lo` when the rank is exact
-/// (`g = 0`), else `lo + 1`, clamped to the last valid index.
-#[inline]
-fn ceil_idx<T: FloatElement>(lo_idx: usize, g: T, n: usize) -> usize {
-    if g == T::ZERO {
-        lo_idx
+    let lo_idx = rank.index;
+    let compare = |a: &T, b: &T| a.partial_cmp(b).expect("NaN rejected");
+    let (_, pivot, right) = values.select_nth_unstable_by(lo_idx, compare);
+    let low = *pivot;
+    let high = if rank.upper {
+        *right
+            .iter()
+            .min_by(|a, b| compare(a, b))
+            .expect("fractional rank has upper neighbor")
     } else {
-        (lo_idx + 1).min(n - 1)
-    }
+        low
+    };
+    let (low, high) = if low == T::ZERO || high == T::ZERO {
+        let negatives = values.iter().filter(|&&v| v < T::ZERO).count();
+        let stable = |v: T, k: usize| {
+            if v == T::ZERO {
+                source()
+                    .filter(|&x| x == T::ZERO)
+                    .nth(k - negatives)
+                    .expect("zero rank")
+            } else {
+                v
+            }
+        };
+        let lower = stable(low, lo_idx);
+        (
+            lower,
+            if rank.upper {
+                stable(high, lo_idx + 1)
+            } else {
+                lower
+            },
+        )
+    } else {
+        (low, high)
+    };
+    Ok(rank.interpolate(low, high))
 }

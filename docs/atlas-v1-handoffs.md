@@ -1,6 +1,10 @@
 # leto Atlas v1 release handoffs
 
-**Active patch targets 0.59.7 and leto-ops 0.65.5** · Axis reduction storage and finite spacing admission
+**Active patch targets 0.59.8 and leto-ops 0.65.5** · Axis reduction storage and finite spacing admission
+
+- [x] [patch] #683 reuse one quantile lane and verify Mnemosyne releases.
+- [x] [patch] #684 separate rank selection from floating interpolation.
+- [ ] [patch] Verify 0.59.8 quantiles in the registry consumer after release.
 
 - [x] [patch] #685 check extrema storage, first ties, tile tails and index widths.
 - [x] [patch] #682 reject output byte overflow and verify exact value and
