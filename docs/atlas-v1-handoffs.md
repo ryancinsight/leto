@@ -2,6 +2,7 @@
 
 **Active patch targets 0.59.7 and leto-ops 0.65.5** · Axis reduction storage and finite spacing admission
 
+- [x] [patch] #685 check extrema storage, first ties, tile tails and index widths.
 - [x] [patch] #682 reject output byte overflow and verify exact value and
   allocation counts across reversed lanes and empty complements.
 

@@ -1,5 +1,6 @@
 # Leto backlog
 
+- [patch] #685 verify one-allocation extrema in the published consumer.
 - [patch] #682 verify published Leto 0.59.7 reduction allocation counts.
 - [patch] #683 bound quantile scratch and validate probability before gathering.
 - [patch] #684 protect quantile ranks and interpolation at finite extremes.

@@ -4,6 +4,8 @@
 
 ### Fixed
 
+- [patch] #685 validate extremum result bytes and retain only the output
+  allocation, including when returning first winning indices.
 - [patch] #682 check axis reduction output storage before allocation.
   Normalize the owned sum in place and reuse its layout for variance.
 

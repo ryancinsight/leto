@@ -1,3 +1,16 @@
+## Axis extrema (#685) [patch]
+
+At af786fe all four public reductions panic on unrepresentable output.
+Validate the projected element type before reserving. Strict comparison
+preserves the earliest winning index in logical order. Dense outer lanes
+keep at most 2,048 winning values of up to eight bytes on the stack.
+Wider elements use a scalar scan. This avoids an output-sized scratch
+allocation while bounding the tile to 16 KiB. Signed strides use lanes.
+
+Tests cover repeated winners, unordered values, trailing tiles, independent
+index overflow, both orientations and one heap allocation per result.
+Recheck these contracts after publication.
+
 ## Axis reduction storage (#682) [patch]
 
 At 68d0f9a, reducing a single broadcast source panicked when its output
