@@ -49,3 +49,4 @@
 | [0039](0039-zero-initialized-output-storage.md) | Allocating kernels zero-initialize their output storage | Proposed |
 | [0040](0040-registry-scalar-provider.md) | Share the published scalar provider in Leto | Accepted |
 | [0041](0041-canonical-sparse-storage.md) | Own compressed sparse storage in Leto and numerical kernels in Leto Ops | Proposed |
+| [0042](0042-leapfrog-reconstruction.md) | Require representable geometry for leapfrog reconstruction | Proposed |

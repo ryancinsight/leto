@@ -11,6 +11,11 @@ Atlas audited [`488e1ce6`](https://github.com/ryancinsight/leto/commit/488e1ce65
 - Incoming gates **F01, F02, F03, F04**. Inspect the actual dependency version, source and activated feature before changing a product path.
 - Outgoing gates **F06**. Run pivot orientation, residual and resource comparisons on Athena, Apollo, Coeus and Electra with the actual enabled layouts and held baselines.
 
+## Architecture review
+
+- [major] [ADR 0042](adr/0042-leapfrog-reconstruction.md) awaits sign-off
+  for #667. The implementation checklist remains unopened.
+
 ## Release checklist
 
 - [x] [patch] Verify physical units and rejection on every axis and scheme (#665).
