@@ -176,20 +176,17 @@ impl<T, const N: usize> Array<T, VecStorage<T>, N> {
 
     /// Consume the array and return its elements as a flat vector.
     ///
-    /// C-contiguous arrays return their owned vector without copying. Strided
-    /// arrays are copied in logical row-major order.
+    /// C-contiguous arrays retain the vector allocation and drop any unused tail.
+    /// Strided arrays are copied in logical row-major order.
     pub fn into_vec(self) -> Vec<T>
     where
         T: Clone,
     {
-        if self.layout.is_c_contiguous() {
-            return self.storage.into_inner();
-        }
-
-        let size = self.layout.size();
-        let mut vec: Vec<T> = Vec::with_capacity(size);
-        vec.extend(self.iter().cloned());
-        vec
+        self.into_logical_vec(|storage, size| {
+            let mut values = storage.into_inner();
+            values.truncate(size);
+            values
+        })
     }
 }
 
@@ -330,20 +327,14 @@ impl<T, const N: usize> Array<T, MnemosyneStorage<T>, N> {
 
     /// Consume the Mnemosyne-backed array and return its elements as a vector.
     ///
-    /// C-contiguous arrays move their owned storage without cloning. Strided
-    /// arrays are copied in logical row-major order.
+    /// C-contiguous arrays move only their logical prefix without cloning.
+    /// Unused elements are dropped before transfer.
+    /// Strided arrays are copied in logical row-major order.
     pub fn into_vec(self) -> Vec<T>
     where
         T: Clone,
     {
-        if self.layout.is_c_contiguous() {
-            return self.storage.into_vec();
-        }
-
-        let size = self.layout.size();
-        let mut vec: Vec<T> = Vec::with_capacity(size);
-        vec.extend(self.iter().cloned());
-        vec
+        self.into_logical_vec(MnemosyneStorage::into_prefix)
     }
 }
 

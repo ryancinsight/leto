@@ -10,6 +10,7 @@ mod accessors;
 mod assign_source;
 mod construction;
 mod equality;
+mod extraction;
 mod indexing;
 mod mutation;
 #[cfg(feature = "serde")]

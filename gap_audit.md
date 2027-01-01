@@ -1,3 +1,23 @@
+## Logical vector extraction [patch] (#485)
+
+On 8e39a7f9 the two-by-two array returned six elements. Reshaping the
+Mnemosyne array to four retained the two unrelated values. A five-element
+backing for two live elements returned five. All three regressions pass
+with the same assertions after the fix.
+
+Canonical C layouts have offset zero and row-major linear index k maps to
+physical slot k. The array owns a logical prefix even if the storage has
+additional elements. Truncating Vec storage preserves its pointer. Moving
+the entire Mnemosyne buffer before truncation would allocate and copy the
+unaddressed suffix. Instead the owner shortens its initialized range before
+dropping that suffix, so a single unwinding destructor leaves disjoint
+cleanup responsibilities. Strided and offset layouts use the iterator.
+Exact storage requirements at construction would reject valid buffer reuse.
+
+The default and all-feature suites each pass 429 active tests. The minimal
+Vec-only regression, both storage paths in release and 223 applicable
+SemVer checks pass. The package README warning remains under #660.
+
 ## Mnemosyne storage cleanup [patch] (#658)
 
 At f1d18a25 a panic on the first of three elements left the observed
