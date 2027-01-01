@@ -1,3 +1,11 @@
+## Staggered axis admission (#666) [patch]
+
+At f1d18a2 and 2243b92 an empty forward axis panics in debug before validation.
+Require n ≥ 2 before forming n − 1 adjacent pairs. One borrowed traversal
+covers all axes. Backward output repeats the first pair at the left edge.
+Test empty and singleton axes without writes and compare transposed quadratic
+fields with exact signed secants. Spacing checks remain under #665 and #667.
+
 ## Dimensioned stencil example (#663) [patch]
 
 Enabling the old example exposed four compiler errors, including the

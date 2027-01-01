@@ -1,213 +1,59 @@
-//! Yee staggered stencil kernels (forward and backward) behind
-//! [`super::FiniteDifference3D`].
+//! Adjacent-pair stencils for face-centered and cell-centered outputs.
 use eunomia::{NumericElement, RealField};
 use leto::{ArrayView3, ArrayViewMut3, LetoError, Result};
 
+use super::checks::assert_dst_shape;
+use super::leapfrog::Axis;
 use crate::application::zip::zip_mut_with;
 
-// ── Staggered forward (Yee face forward) ─────────────────────────────────────
-
-pub(super) fn staggered_forward_x_into<T>(
-    field: ArrayView3<T>,
+/// For an axis of length n ≥ 2, there are n − 1 adjacent pairs. Forward
+/// stores pair i at i. Backward stores it at i + 1 and repeats pair 0 at
+/// the left boundary. Thus both schemes read exactly the same input pairs
+/// in the same order. All other axes retain their extents and strides.
+#[inline]
+pub(super) fn staggered_into<T: RealField, const BACKWARD: bool>(
+    field: ArrayView3<'_, T>,
     dst: &mut ArrayViewMut3<'_, T>,
-    nx: usize,
-    ny: usize,
-    nz: usize,
-    hx: T,
-) -> Result<()>
-where
-    T: RealField,
-{
-    if nx < 2 {
-        return Err(LetoError::InvalidInput(
-            "StaggeredForward: need at least 2 points on the differentiated axis".into(),
-        ));
+    axis: Axis,
+    spacing: T,
+) -> Result<()> {
+    let shape = field.shape();
+    let d = axis.index();
+    let n = shape[d];
+    if n < 2 {
+        let scheme = if BACKWARD {
+            "StaggeredBackward"
+        } else {
+            "StaggeredForward"
+        };
+        return Err(LetoError::InvalidInput(format!(
+            "{scheme}: need at least 2 points on the differentiated axis"
+        )));
     }
-    let inv_h = <T as NumericElement>::ONE / hx;
-    let mut dst_slice = dst
-        .reborrow()
-        .slice_mut(&[(0, nx - 1, 1), (0, ny, 1), (0, nz, 1)])?;
-    let field_hi = field.slice(&[(1, nx, 1), (0, ny, 1), (0, nz, 1)])?;
-    let field_lo = field.slice(&[(0, nx - 1, 1), (0, ny, 1), (0, nz, 1)])?;
-    zip_mut_with(&mut dst_slice, (&field_hi, &field_lo), |r, (&hi, &lo)| {
-        *r = (hi - lo) * inv_h
-    })?;
-    Ok(())
-}
-
-pub(super) fn staggered_forward_y_into<T>(
-    field: ArrayView3<T>,
-    dst: &mut ArrayViewMut3<'_, T>,
-    nx: usize,
-    ny: usize,
-    nz: usize,
-    hy: T,
-) -> Result<()>
-where
-    T: RealField,
-{
-    if ny < 2 {
-        return Err(LetoError::InvalidInput(
-            "StaggeredForward: need at least 2 points on the differentiated axis".into(),
-        ));
+    let mut expected = shape;
+    if !BACKWARD {
+        expected[d] = n - 1;
     }
-    let inv_h = <T as NumericElement>::ONE / hy;
-    let mut dst_slice = dst
-        .reborrow()
-        .slice_mut(&[(0, nx, 1), (0, ny - 1, 1), (0, nz, 1)])?;
-    let field_hi = field.slice(&[(0, nx, 1), (1, ny, 1), (0, nz, 1)])?;
-    let field_lo = field.slice(&[(0, nx, 1), (0, ny - 1, 1), (0, nz, 1)])?;
-    zip_mut_with(&mut dst_slice, (&field_hi, &field_lo), |r, (&hi, &lo)| {
-        *r = (hi - lo) * inv_h
-    })?;
-    Ok(())
-}
+    assert_dst_shape(&dst.shape(), &expected)?;
 
-pub(super) fn staggered_forward_z_into<T>(
-    field: ArrayView3<T>,
-    dst: &mut ArrayViewMut3<'_, T>,
-    nx: usize,
-    ny: usize,
-    nz: usize,
-    hz: T,
-) -> Result<()>
-where
-    T: RealField,
-{
-    if nz < 2 {
-        return Err(LetoError::InvalidInput(
-            "StaggeredForward: need at least 2 points on the differentiated axis".into(),
-        ));
+    let inv_h = <T as NumericElement>::ONE / spacing;
+    let full = shape.map(|len| (0, len, 1));
+    let range = |start, end| {
+        let mut ranges = full;
+        ranges[d] = (start, end, 1);
+        ranges
+    };
+    let write = |out: &mut ArrayViewMut3<'_, T>, count| {
+        let hi = field.slice(&range(1, count + 1))?;
+        let lo = field.slice(&range(0, count))?;
+        zip_mut_with(out, (&hi, &lo), |r, (&upper, &lower)| {
+            *r = (upper - lower) * inv_h;
+        })
+    };
+    if BACKWARD {
+        write(&mut dst.reborrow().slice_mut(&range(1, n))?, n - 1)?;
+        write(&mut dst.reborrow().slice_mut(&range(0, 1))?, 1)
+    } else {
+        write(dst, n - 1)
     }
-    let inv_h = <T as NumericElement>::ONE / hz;
-    let mut dst_slice = dst
-        .reborrow()
-        .slice_mut(&[(0, nx, 1), (0, ny, 1), (0, nz - 1, 1)])?;
-    let field_hi = field.slice(&[(0, nx, 1), (0, ny, 1), (1, nz, 1)])?;
-    let field_lo = field.slice(&[(0, nx, 1), (0, ny, 1), (0, nz - 1, 1)])?;
-    zip_mut_with(&mut dst_slice, (&field_hi, &field_lo), |r, (&hi, &lo)| {
-        *r = (hi - lo) * inv_h
-    })?;
-    Ok(())
-}
-
-// ── Staggered backward (kwavers-side convention: dst matches field shape) ────
-
-pub(super) fn staggered_backward_x_into<T>(
-    field: ArrayView3<T>,
-    dst: &mut ArrayViewMut3<'_, T>,
-    nx: usize,
-    ny: usize,
-    nz: usize,
-    hx: T,
-) -> Result<()>
-where
-    T: RealField,
-{
-    if nx < 2 {
-        return Err(LetoError::InvalidInput(
-            "StaggeredBackward: need at least 2 points on the differentiated axis".into(),
-        ));
-    }
-    let inv_h = <T as NumericElement>::ONE / hx;
-
-    // Backward on i ∈ [1, nx-1]
-    let mut dst_int = dst
-        .reborrow()
-        .slice_mut(&[(1, nx, 1), (0, ny, 1), (0, nz, 1)])?;
-    let field_hi = field.slice(&[(1, nx, 1), (0, ny, 1), (0, nz, 1)])?;
-    let field_lo = field.slice(&[(0, nx - 1, 1), (0, ny, 1), (0, nz, 1)])?;
-    zip_mut_with(&mut dst_int, (&field_hi, &field_lo), |r, (&hi, &lo)| {
-        *r = (hi - lo) * inv_h
-    })?;
-    // Forward fall-back at i=0
-    let mut dst_left = dst
-        .reborrow()
-        .slice_mut(&[(0, 1, 1), (0, ny, 1), (0, nz, 1)])?;
-    let field_hi_left = field.slice(&[(1, 2, 1), (0, ny, 1), (0, nz, 1)])?;
-    let field_lo_left = field.slice(&[(0, 1, 1), (0, ny, 1), (0, nz, 1)])?;
-    zip_mut_with(
-        &mut dst_left,
-        (&field_hi_left, &field_lo_left),
-        |r, (&hi, &lo)| *r = (hi - lo) * inv_h,
-    )?;
-    Ok(())
-}
-
-pub(super) fn staggered_backward_y_into<T>(
-    field: ArrayView3<T>,
-    dst: &mut ArrayViewMut3<'_, T>,
-    nx: usize,
-    ny: usize,
-    nz: usize,
-    hy: T,
-) -> Result<()>
-where
-    T: RealField,
-{
-    if ny < 2 {
-        return Err(LetoError::InvalidInput(
-            "StaggeredBackward: need at least 2 points on the differentiated axis".into(),
-        ));
-    }
-    let inv_h = <T as NumericElement>::ONE / hy;
-
-    let mut dst_int = dst
-        .reborrow()
-        .slice_mut(&[(0, nx, 1), (1, ny, 1), (0, nz, 1)])?;
-    let field_hi = field.slice(&[(0, nx, 1), (1, ny, 1), (0, nz, 1)])?;
-    let field_lo = field.slice(&[(0, nx, 1), (0, ny - 1, 1), (0, nz, 1)])?;
-    zip_mut_with(&mut dst_int, (&field_hi, &field_lo), |r, (&hi, &lo)| {
-        *r = (hi - lo) * inv_h
-    })?;
-    let mut dst_bot = dst
-        .reborrow()
-        .slice_mut(&[(0, nx, 1), (0, 1, 1), (0, nz, 1)])?;
-    let field_hi_bot = field.slice(&[(0, nx, 1), (1, 2, 1), (0, nz, 1)])?;
-    let field_lo_bot = field.slice(&[(0, nx, 1), (0, 1, 1), (0, nz, 1)])?;
-    zip_mut_with(
-        &mut dst_bot,
-        (&field_hi_bot, &field_lo_bot),
-        |r, (&hi, &lo)| *r = (hi - lo) * inv_h,
-    )?;
-    Ok(())
-}
-
-pub(super) fn staggered_backward_z_into<T>(
-    field: ArrayView3<T>,
-    dst: &mut ArrayViewMut3<'_, T>,
-    nx: usize,
-    ny: usize,
-    nz: usize,
-    hz: T,
-) -> Result<()>
-where
-    T: RealField,
-{
-    if nz < 2 {
-        return Err(LetoError::InvalidInput(
-            "StaggeredBackward: need at least 2 points on the differentiated axis".into(),
-        ));
-    }
-    let inv_h = <T as NumericElement>::ONE / hz;
-
-    let mut dst_int = dst
-        .reborrow()
-        .slice_mut(&[(0, nx, 1), (0, ny, 1), (1, nz, 1)])?;
-    let field_hi = field.slice(&[(0, nx, 1), (0, ny, 1), (1, nz, 1)])?;
-    let field_lo = field.slice(&[(0, nx, 1), (0, ny, 1), (0, nz - 1, 1)])?;
-    zip_mut_with(&mut dst_int, (&field_hi, &field_lo), |r, (&hi, &lo)| {
-        *r = (hi - lo) * inv_h
-    })?;
-    let mut dst_near = dst
-        .reborrow()
-        .slice_mut(&[(0, nx, 1), (0, ny, 1), (0, 1, 1)])?;
-    let field_hi_near = field.slice(&[(0, nx, 1), (0, ny, 1), (1, 2, 1)])?;
-    let field_lo_near = field.slice(&[(0, nx, 1), (0, ny, 1), (0, 1, 1)])?;
-    zip_mut_with(
-        &mut dst_near,
-        (&field_hi_near, &field_lo_near),
-        |r, (&hi, &lo)| *r = (hi - lo) * inv_h,
-    )?;
-    Ok(())
 }

@@ -18,10 +18,7 @@ use super::central::{
 use super::checks::{assert_dst_shape, check_windows, no_destination};
 use super::fourth_order::{central4_divergence_into, central4_into, central4_map_into};
 use super::leapfrog::Axis;
-use super::staggered::{
-    staggered_backward_x_into, staggered_backward_y_into, staggered_backward_z_into,
-    staggered_forward_x_into, staggered_forward_y_into, staggered_forward_z_into,
-};
+use super::staggered::staggered_into;
 use super::window::{PlaneWindow, PlaneWindowMut};
 use super::FiniteDifference3DScheme;
 
@@ -135,12 +132,10 @@ impl<T: RealField> FiniteDifference3D<T> {
                 central6_x_into(field, dst, nx, ny, nz, self.dx)
             }
             FiniteDifference3DScheme::StaggeredForward => {
-                assert_dst_shape(&dst.shape(), &[nx - 1, ny, nz])?;
-                staggered_forward_x_into(field, dst, nx, ny, nz, self.dx)
+                staggered_into::<_, false>(field, dst, Axis::X, self.dx)
             }
             FiniteDifference3DScheme::StaggeredBackward => {
-                assert_dst_shape(&dst.shape(), &[nx, ny, nz])?;
-                staggered_backward_x_into(field, dst, nx, ny, nz, self.dx)
+                staggered_into::<_, true>(field, dst, Axis::X, self.dx)
             }
         }
     }
@@ -367,12 +362,10 @@ impl<T: RealField> FiniteDifference3D<T> {
                 central6_y_into(field, dst, nx, ny, nz, self.dy)
             }
             FiniteDifference3DScheme::StaggeredForward => {
-                assert_dst_shape(&dst.shape(), &[nx, ny - 1, nz])?;
-                staggered_forward_y_into(field, dst, nx, ny, nz, self.dy)
+                staggered_into::<_, false>(field, dst, Axis::Y, self.dy)
             }
             FiniteDifference3DScheme::StaggeredBackward => {
-                assert_dst_shape(&dst.shape(), &[nx, ny, nz])?;
-                staggered_backward_y_into(field, dst, nx, ny, nz, self.dy)
+                staggered_into::<_, true>(field, dst, Axis::Y, self.dy)
             }
         }
     }
@@ -396,12 +389,10 @@ impl<T: RealField> FiniteDifference3D<T> {
                 central6_z_into(field, dst, nx, ny, nz, self.dz)
             }
             FiniteDifference3DScheme::StaggeredForward => {
-                assert_dst_shape(&dst.shape(), &[nx, ny, nz - 1])?;
-                staggered_forward_z_into(field, dst, nx, ny, nz, self.dz)
+                staggered_into::<_, false>(field, dst, Axis::Z, self.dz)
             }
             FiniteDifference3DScheme::StaggeredBackward => {
-                assert_dst_shape(&dst.shape(), &[nx, ny, nz])?;
-                staggered_backward_z_into(field, dst, nx, ny, nz, self.dz)
+                staggered_into::<_, true>(field, dst, Axis::Z, self.dz)
             }
         }
     }

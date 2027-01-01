@@ -1,5 +1,11 @@
 # Changelog
 
+## [leto-ops 0.65.4] - Unreleased
+
+### Fixed
+
+- [patch] Reject short differentiated axes before reducing the staggered extent (#666).
+
 ## [leto-ops 0.65.3] - Unreleased
 
 ### Fixed
