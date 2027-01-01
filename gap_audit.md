@@ -1,3 +1,12 @@
+## Generated ownership (#679) [arch]
+
+On 76fb94b the default Array2 generator requests one process allocation
+and bypasses the provider. The explicit provider generator requests one
+region and export releases its base once. A contiguous Vec survives
+import and export with the same pointer. Debug and release agree.
+See the [qualification matrix](docs/design/owned-storage.md) for scope,
+consumer revisions and pending tests. ADR 0043 remains proposed.
+
 ## Finite spacing admission (#665) [patch]
 
 On f1d18a2 the CentralSecondOrder constructor accepted NaN on axis x.
