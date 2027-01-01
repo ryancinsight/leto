@@ -1,3 +1,12 @@
+## Package documentation [patch] (#660)
+
+At 9f7396a both manifests resolved the workspace README while Cargo
+archived the crate copies. The release regression reported both mismatches
+and ten links escaping their package roots. Each public manifest now selects
+its own README. The release check uses Cargo metadata and validates links
+against repository files. Rustdoc executes both examples. The separate
+ignored stencil example still uses raw spacings (#663).
+
 ## Logical vector extraction [patch] (#485)
 
 On 8e39a7f9 the two-by-two array returned six elements. Reshaping the

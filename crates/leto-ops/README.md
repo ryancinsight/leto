@@ -1,9 +1,9 @@
 # leto-ops
 
-Math, reduction, SIMD, and parallel kernels for [`leto`](../leto/README.md)
+Math, reduction, SIMD, and parallel kernels for [`leto`](https://github.com/ryancinsight/leto/blob/main/crates/leto/README.md)
 arrays.
 
-`leto-ops` is the compute half of the [Leto workspace](../../README.md). It
+`leto-ops` is the compute half of the [Leto workspace](https://github.com/ryancinsight/leto/blob/main/README.md). It
 adds elementwise arithmetic, reductions, matrix multiplication, dense linear
 algebra, sparse formats and solvers, and CPU attention on top of the layout and
 storage types `leto` defines.
@@ -14,6 +14,11 @@ use leto_ops::MatrixDecompose;
 
 let a = Array2::<f64>::from_shape_fn([3, 3], |[i, j]| if i == j { 2.0 } else { 0.5 });
 let qr = a.qr()?;
+let r = qr.r();
+assert_eq!(r.shape(), [3, 3]);
+assert_eq!((r[[1, 0]], r[[2, 0]], r[[2, 1]]), (0.0, 0.0, 0.0));
+// Strict diagonal dominance guarantees full rank.
+assert!((0..3).all(|i| r[[i, i]].abs() > 0.0));
 # Ok::<(), leto::LetoError>(())
 ```
 
@@ -72,9 +77,9 @@ API docs: <https://docs.rs/leto-ops>
 
 ## License
 
-Licensed under either of [Apache License, Version 2.0](../../LICENSE-APACHE) or
-[MIT license](../../LICENSE-MIT) at your option.
+Licensed under either of [Apache License, Version 2.0](https://github.com/ryancinsight/leto/blob/main/LICENSE-APACHE) or
+[MIT license](https://github.com/ryancinsight/leto/blob/main/LICENSE-MIT) at your option.
 
 Complex movement binds statically through `ComplexLayout`. Generic callers add
 `T: ComplexLayout` and invoke the operation on `T`; see
-[the migration contract](../../docs/adr/0027-hermes-complex-batch-transpose.md).
+[the migration contract](https://github.com/ryancinsight/leto/blob/main/docs/adr/0027-hermes-complex-batch-transpose.md).

@@ -1,4 +1,5 @@
 #![deny(missing_docs)]
+#![cfg_attr(doctest, doc = include_str!("../README.md"))]
 //! Leto Operations contains performance-tuned math and reduction kernels for Leto arrays.
 
 /// Crate-private sealing point: `Sealed` and the `OpMarker` supertrait.

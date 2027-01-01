@@ -1,13 +1,13 @@
 [package]
 name = "leto-ops"
-version = "0.65.1"
+version = "0.65.2"
 edition.workspace = true
 rust-version.workspace = true
 authors.workspace = true
 license.workspace = true
 repository.workspace = true
 description = "Math, reduction, SIMD, and parallel kernels for Leto arrays"
-readme.workspace = true
+readme = "README.md"
 documentation = "https://docs.rs/leto-ops"
 keywords = ["linear-algebra", "simd", "matrix", "kernels", "sparse"]
 categories = ["mathematics", "science", "algorithms"]

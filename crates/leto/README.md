@@ -2,12 +2,12 @@
 
 N-dimensional strided array layouts, zero-copy views, and storage backends.
 
-`leto` is the core crate of the [Leto workspace](../../README.md): it owns the
+`leto` is the core crate of the [Leto workspace](https://github.com/ryancinsight/leto/blob/main/README.md): it owns the
 type model that separates *layout* (shape, strides, offset) from *storage*
 (where the elements live), plus the slicing, transposition, broadcasting, and
 structural operations that reshape a view without touching memory. Generic
 storage copies also live here; SIMD and threaded kernels live in
-[`leto-ops`](../leto-ops/README.md).
+[`leto-ops`](https://github.com/ryancinsight/leto/blob/main/crates/leto-ops/README.md).
 
 ```rust
 use leto::{Array, Layout, SliceArg, VecStorage};
@@ -24,6 +24,8 @@ let view = array.slice_with::<2>(&[
 ])?;
 
 assert_eq!(view.shape(), [1, 2]);
+// The two source offsets are 1×12 + 1×4 + 2 and 1×12 + 2×4 + 2.
+assert_eq!((*view.get([0, 0])?, *view.get([0, 1])?), (18, 22));
 # Ok::<(), leto::LetoError>(())
 ```
 
@@ -57,10 +59,10 @@ assert_eq!(view.shape(), [1, 2]);
 
 API docs: <https://docs.rs/leto>
 
-The [Leto domain book](../../docs/book/README.md) explains the layout,
+The [Leto domain book](https://github.com/ryancinsight/leto/blob/main/docs/book/README.md) explains the layout,
 storage, view, structural, and sparse contracts with executable examples.
 
 ## License
 
-Licensed under either of [Apache License, Version 2.0](../../LICENSE-APACHE) or
-[MIT license](../../LICENSE-MIT) at your option.
+Licensed under either of [Apache License, Version 2.0](https://github.com/ryancinsight/leto/blob/main/LICENSE-APACHE) or
+[MIT license](https://github.com/ryancinsight/leto/blob/main/LICENSE-MIT) at your option.

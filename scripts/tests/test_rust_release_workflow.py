@@ -93,6 +93,34 @@ class RustReleaseWorkflowTests(unittest.TestCase):
         self.assertIn("startsWith(github.event.release.tag_name, 'crate-')", manual)
         self.assertNotIn("cohort-json", manual)
 
+    def test_public_readmes_are_local_and_portable(self) -> None:
+        metadata = run(
+            ["cargo", "metadata", "--locked", "--no-deps", "--format-version", "1"],
+            cwd=ROOT,
+        )
+        self.assertEqual(metadata.returncode, 0, metadata.stderr)
+        packages = json.loads(metadata.stdout)["packages"]
+        public = {p["name"]: p for p in packages if p["publish"] != []}
+        self.assertEqual(set(public), {"leto", "leto-ops"})
+        for name, package in public.items():
+            directory = Path(package["manifest_path"]).parent
+            readme = directory / "README.md"
+            with self.subTest(package=name):
+                self.assertEqual((directory / package["readme"]).resolve(), readme)
+            # Inline Markdown links must work when the archive is unpacked
+            # without its parent workspace. Check repository targets locally.
+            source = readme.read_text(encoding="utf-8")
+            prefix = package["repository"].removesuffix(".git") + "/blob/main/"
+            for link in re.findall(r"\]\(([^)]+)\)", source):
+                with self.subTest(package=name, link=link):
+                    if not link.startswith(("https://", "#")):
+                        target = (directory / link.split("#", 1)[0]).resolve()
+                        self.assertTrue(target.is_relative_to(directory), link)
+                        self.assertTrue(target.is_file(), link)
+                    if link.startswith(prefix):
+                        target = link.removeprefix(prefix).split("#", 1)[0]
+                        self.assertTrue((ROOT / target).is_file(), target)
+
     def test_empty_cohort_stops_before_registry_authentication(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
