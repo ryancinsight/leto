@@ -1,6 +1,6 @@
 //! Bunch–Kaufman `P A Pᵀ = L D Lᵀ` factorization kernel (partial pivoting).
 
-use crate::application::linalg::thresholds::validate_symmetric_finite;
+use crate::application::linalg::symmetry::validate_symmetric_finite;
 use crate::domain::real::RealScalar;
 use leto::{ArrayView2, LetoError, Result};
 

@@ -1,6 +1,7 @@
 //! Unpivoted `A = U D Uᵀ` factorization kernel.
 
-use crate::application::linalg::thresholds::{rank_pivot_ratio, validate_symmetric_finite};
+use crate::application::linalg::symmetry::validate_symmetric_finite;
+use crate::application::linalg::thresholds::rank_pivot_ratio;
 use crate::domain::real::RealScalar;
 use leto::{ArrayView2, LetoError, Result};
 
