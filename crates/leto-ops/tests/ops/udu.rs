@@ -97,3 +97,61 @@ fn udu_rejects_invalid_contracts() {
     let zero_pivot = Array2::from_shape_vec([2, 2], vec![1.0, 1.0, 1.0, 0.0]).unwrap();
     assert!(udu_decompose(&zero_pivot.view()).is_err());
 }
+
+#[test]
+fn accepts_one_ulp_symmetric_and_rejects_asymmetric_across_precisions() {
+    use eunomia::{Bf16, F16};
+
+    macro_rules! check_precision {
+        ($t:ty, $from_f64:expr, $next_up:expr, $nan:expr, $inf:expr) => {{
+            let four = $from_f64(4.0);
+            let three = $from_f64(3.0);
+            let one = $from_f64(1.0);
+            let two = $from_f64(2.0);
+            let perturbed =
+                Array2::<$t>::from_shape_vec([2, 2], vec![four, $next_up(one), one, three])
+                    .unwrap();
+            assert!(udu_decompose(&perturbed.view()).is_ok());
+
+            let asym = Array2::<$t>::from_shape_vec([2, 2], vec![four, one, two, three]).unwrap();
+            assert!(udu_decompose(&asym.view()).is_err());
+
+            let nan_mat =
+                Array2::<$t>::from_shape_vec([2, 2], vec![$nan, one, one, three]).unwrap();
+            assert!(udu_decompose(&nan_mat.view()).is_err());
+
+            let inf_mat =
+                Array2::<$t>::from_shape_vec([2, 2], vec![$inf, one, one, three]).unwrap();
+            assert!(udu_decompose(&inf_mat.view()).is_err());
+        }};
+    }
+
+    check_precision!(
+        f64,
+        |v: f64| v,
+        |v: f64| f64::from_bits(v.to_bits() + 1),
+        f64::NAN,
+        f64::INFINITY
+    );
+    check_precision!(
+        f32,
+        |v: f64| v as f32,
+        |v: f32| f32::from_bits(v.to_bits() + 1),
+        f32::NAN,
+        f32::INFINITY
+    );
+    check_precision!(
+        F16,
+        F16::from_f64,
+        |v: F16| F16::from_bits(v.to_bits() + 1),
+        F16::NAN,
+        F16::INFINITY
+    );
+    check_precision!(
+        Bf16,
+        Bf16::from_f64,
+        |v: Bf16| Bf16::from_bits(v.to_bits() + 1),
+        Bf16::NAN,
+        Bf16::INFINITY
+    );
+}
