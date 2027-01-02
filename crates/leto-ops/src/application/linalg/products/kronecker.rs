@@ -1,31 +1,73 @@
 //! Kronecker (tensor) product of two matrices.
 
+use crate::application::index::validate_mutable_output;
 use crate::domain::scalar::Scalar;
 use leto::{Array2, ArrayView2, ArrayViewMut, LetoError, Result};
 use std::borrow::Cow;
 
 /// Compute the Kronecker product `A ⊗ B` directly into `out`.
 ///
-/// `out` must have shape `[a_rows · b_rows, a_cols · b_cols]`. Non-overlapping
+/// `out` must have shape `[a_rows · b_rows, a_cols · b_cols]`, exclusively own
+/// its storage window, and have an injective (non-aliasing) layout. Non-overlapping
 /// row-strided or C-contiguous outputs are written directly; general strided
 /// outputs are supported via layout indexing.
 ///
 /// # Errors
 /// [`LetoError::Overflow`] if the product dimensions overflow `usize`;
-/// [`LetoError::ShapeMismatch`] if `out` does not match `[a_rows · b_rows, a_cols · b_cols]`.
+/// [`LetoError::ShapeMismatch`] if `out` does not match `[a_rows · b_rows, a_cols · b_cols]`;
+/// [`LetoError::StorageError`] if `out` is non-exclusive, short, or non-injective.
 pub fn kron_into<T: Scalar>(
+    a: &ArrayView2<'_, T>,
+    b: &ArrayView2<'_, T>,
+    out: &mut ArrayViewMut<'_, T, 2>,
+) -> Result<()> {
+    kron_into_impl::<T, false>(a, b, out)
+}
+
+#[inline]
+fn checked_strided_offset(
+    offset: usize,
+    row: usize,
+    col: usize,
+    strides: [isize; 2],
+) -> Result<usize> {
+    let base = isize::try_from(offset).map_err(|_| LetoError::Overflow {
+        reason: "kronecker output offset",
+    })?;
+    let r = isize::try_from(row).map_err(|_| LetoError::Overflow {
+        reason: "kronecker output row index",
+    })?;
+    let c = isize::try_from(col).map_err(|_| LetoError::Overflow {
+        reason: "kronecker output column index",
+    })?;
+    let r_off = r.checked_mul(strides[0]).ok_or(LetoError::Overflow {
+        reason: "kronecker output row offset",
+    })?;
+    let c_off = c.checked_mul(strides[1]).ok_or(LetoError::Overflow {
+        reason: "kronecker output column offset",
+    })?;
+    let off = base
+        .checked_add(r_off)
+        .and_then(|v| v.checked_add(c_off))
+        .ok_or(LetoError::Overflow {
+            reason: "kronecker output offset",
+        })?;
+    usize::try_from(off).map_err(|_| LetoError::Overflow {
+        reason: "kronecker output offset negative",
+    })
+}
+
+fn kron_into_impl<T: Scalar, const OUTPUT_ZEROED: bool>(
     a: &ArrayView2<'_, T>,
     b: &ArrayView2<'_, T>,
     out: &mut ArrayViewMut<'_, T, 2>,
 ) -> Result<()> {
     let [a_rows, a_cols] = a.shape();
     let [b_rows, b_cols] = b.shape();
-    // Establishes the storage proof the strided branch's `get_unchecked` on
-    // `a_data` relies on. `b` is read through the checked `get`/`as_slice`
-    // paths, but is validated too so both operands carry the same contract.
     a.layout().validate_storage_len(a.data().len())?;
     b.layout().validate_storage_len(b.data().len())?;
-    out.layout().validate_storage_len(out.data().len())?;
+    validate_mutable_output(out, "kronecker")?;
+
     // Checked dimension products: a wrapped multiply would under-allocate
     // or miss shape mismatch checks.
     let rows = a_rows.checked_mul(b_rows).ok_or(LetoError::Overflow {
@@ -33,6 +75,12 @@ pub fn kron_into<T: Scalar>(
     })?;
     let cols = a_cols.checked_mul(b_cols).ok_or(LetoError::Overflow {
         reason: "kronecker output column count",
+    })?;
+    let b_total = b_rows.checked_mul(b_cols).ok_or(LetoError::Overflow {
+        reason: "kronecker right operand element count",
+    })?;
+    let out_total = rows.checked_mul(cols).ok_or(LetoError::Overflow {
+        reason: "kronecker output element count",
     })?;
     if out.shape() != [rows, cols] {
         return Err(LetoError::ShapeMismatch {
@@ -47,9 +95,9 @@ pub fn kron_into<T: Scalar>(
     // Borrow `b` directly when already C-contiguous; materialize only for
     // non-contiguous layouts to keep the hot innermost loop linear.
     let b_cached: Cow<'_, [T]> = if let Some(slice) = b.as_slice() {
-        Cow::Borrowed(&slice[..b_rows * b_cols])
+        Cow::Borrowed(&slice[..b_total])
     } else {
-        let mut owned = Vec::with_capacity(b_rows * b_cols);
+        let mut owned = Vec::with_capacity(b_total);
         for k in 0..b_rows {
             for l in 0..b_cols {
                 owned.push(*b.get([k, l])?);
@@ -60,28 +108,40 @@ pub fn kron_into<T: Scalar>(
     let b_slice: &[T] = &b_cached;
 
     let out_strides = out.strides();
-    let out_offset = out.offset() as isize;
+    let out_start = out.offset();
     let out_is_c_dense = out.is_c_dense();
-    let out_row_strided_disjoint =
-        out_strides[1] == 1 && (rows <= 1 || out_strides[0] >= cols as isize);
+    let out_row_stride_opt = if out_strides[1] == 1 {
+        if rows <= 1 {
+            Some(cols)
+        } else {
+            usize::try_from(out_strides[0]).ok().filter(|&s| s >= cols)
+        }
+    } else {
+        None
+    };
 
     if out_is_c_dense {
-        let out_start = out.offset();
-        let values = &mut out.data_mut()[out_start..out_start + rows * cols];
-        values.fill(T::ZERO);
-        kron_fill_row_strided(a, a_rows, a_cols, b_slice, b_rows, b_cols, values, cols);
-        return Ok(());
+        let out_end = out_start
+            .checked_add(out_total)
+            .ok_or(LetoError::Overflow {
+                reason: "kronecker output slice end",
+            })?;
+        let values = &mut out.data_mut()[out_start..out_end];
+        if !OUTPUT_ZEROED {
+            values.fill(T::ZERO);
+        }
+        return kron_fill_row_strided(a, a_rows, a_cols, b_slice, b_rows, b_cols, values, cols);
     }
 
-    if out_row_strided_disjoint {
-        let row_stride = out_strides[0] as usize;
-        let out_start = out.offset();
+    if let Some(row_stride) = out_row_stride_opt {
         let out_data = out.data_mut();
-        for r in 0..rows {
-            let row_start = out_start + r * row_stride;
-            out_data[row_start..row_start + cols].fill(T::ZERO);
+        if !OUTPUT_ZEROED {
+            for r in 0..rows {
+                let row_start = out_start + r * row_stride;
+                out_data[row_start..row_start + cols].fill(T::ZERO);
+            }
         }
-        kron_fill_row_strided(
+        return kron_fill_row_strided(
             a,
             a_rows,
             a_cols,
@@ -91,15 +151,15 @@ pub fn kron_into<T: Scalar>(
             &mut out_data[out_start..],
             row_stride,
         );
-        return Ok(());
     }
 
     let out_data = out.data_mut();
-    for r in 0..rows {
-        let roff = out_offset + r as isize * out_strides[0];
-        for c in 0..cols {
-            let idx = (roff + c as isize * out_strides[1]) as usize;
-            out_data[idx] = T::ZERO;
+    if !OUTPUT_ZEROED {
+        for r in 0..rows {
+            for c in 0..cols {
+                let idx = checked_strided_offset(out_start, r, c, out_strides)?;
+                out_data[idx] = T::ZERO;
+            }
         }
     }
     for i in 0..a_rows {
@@ -111,16 +171,39 @@ pub fn kron_into<T: Scalar>(
             }
             let col_base = j * b_cols;
             for k in 0..b_rows {
-                let roff = out_offset + (row_base + k) as isize * out_strides[0];
                 let b_row_off = k * b_cols;
                 for l in 0..b_cols {
-                    let idx = (roff + (col_base + l) as isize * out_strides[1]) as usize;
+                    let idx =
+                        checked_strided_offset(out_start, row_base + k, col_base + l, out_strides)?;
                     out_data[idx] = scale.mul(b_slice[b_row_off + l]);
                 }
             }
         }
     }
     Ok(())
+}
+
+#[inline(always)]
+#[allow(clippy::too_many_arguments)]
+fn write_scaled_block<T: Scalar>(
+    scale: T,
+    b_slice: &[T],
+    b_rows: usize,
+    b_cols: usize,
+    values: &mut [T],
+    out_row_stride: usize,
+    row_base: usize,
+    col_base: usize,
+) {
+    for k in 0..b_rows {
+        let out_row_off = (row_base + k) * out_row_stride + col_base;
+        let b_row_off = k * b_cols;
+        let dst_row = &mut values[out_row_off..out_row_off + b_cols];
+        let src_row = &b_slice[b_row_off..b_row_off + b_cols];
+        for (dst, &b_val) in dst_row.iter_mut().zip(src_row) {
+            *dst = scale.mul(b_val);
+        }
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -133,60 +216,49 @@ fn kron_fill_row_strided<T: Scalar>(
     b_cols: usize,
     values: &mut [T],
     out_row_stride: usize,
-) {
+) -> Result<()> {
     if let Some(a_slice) = a.as_slice() {
         for i in 0..a_rows {
             let row_base = i * b_rows;
-            for j in 0..a_cols {
-                let scale = a_slice[i * a_cols + j];
+            let a_row = &a_slice[i * a_cols..(i + 1) * a_cols];
+            for (j, &scale) in a_row.iter().enumerate() {
                 if scale == T::ZERO {
                     continue;
                 }
-                let col_base = j * b_cols;
-                for k in 0..b_rows {
-                    let out_row_off = (row_base + k) * out_row_stride + col_base;
-                    let b_row_off = k * b_cols;
-                    for l in 0..b_cols {
-                        // SAFETY: caller validated output span (`rows <= 1 || out_row_stride >= cols`)
-                        // and `b_slice` holds `b_rows * b_cols` elements.
-                        unsafe {
-                            let b_val = *b_slice.get_unchecked(b_row_off + l);
-                            *values.get_unchecked_mut(out_row_off + l) = scale.mul(b_val);
-                        }
-                    }
-                }
+                write_scaled_block(
+                    scale,
+                    b_slice,
+                    b_rows,
+                    b_cols,
+                    values,
+                    out_row_stride,
+                    row_base,
+                    j * b_cols,
+                );
             }
         }
     } else {
-        let a_data = a.data();
-        let a_strides = a.strides();
-        let a_offset = a.offset() as isize;
         for i in 0..a_rows {
-            let a_row_off = a_offset + i as isize * a_strides[0];
             let row_base = i * b_rows;
             for j in 0..a_cols {
-                let a_off = a_row_off + j as isize * a_strides[1];
-                // SAFETY: `validate_storage_len` in `kron_into` proved every
-                // physical offset `a`'s layout addresses lies inside `a_data`.
-                let scale = unsafe { *a_data.get_unchecked(a_off as usize) };
+                let scale = *a.get([i, j])?;
                 if scale == T::ZERO {
                     continue;
                 }
-                let col_base = j * b_cols;
-                for k in 0..b_rows {
-                    let out_row_off = (row_base + k) * out_row_stride + col_base;
-                    let b_row_off = k * b_cols;
-                    for l in 0..b_cols {
-                        // SAFETY: caller validated output span and `b_slice` length.
-                        unsafe {
-                            let b_val = *b_slice.get_unchecked(b_row_off + l);
-                            *values.get_unchecked_mut(out_row_off + l) = scale.mul(b_val);
-                        }
-                    }
-                }
+                write_scaled_block(
+                    scale,
+                    b_slice,
+                    b_rows,
+                    b_cols,
+                    values,
+                    out_row_stride,
+                    row_base,
+                    j * b_cols,
+                );
             }
         }
     }
+    Ok(())
 }
 
 /// Kronecker product `A ⊗ B`.
@@ -232,38 +304,16 @@ pub fn kron<T: Scalar>(a: &ArrayView2<'_, T>, b: &ArrayView2<'_, T>) -> Result<A
     let cols = a_cols.checked_mul(b_cols).ok_or(LetoError::Overflow {
         reason: "kronecker output column count",
     })?;
-    let total = rows.checked_mul(cols).ok_or(LetoError::Overflow {
+    let _total = rows.checked_mul(cols).ok_or(LetoError::Overflow {
         reason: "kronecker output element count",
     })?;
     let mut out = Array2::from_elem([rows, cols], T::ZERO);
     let mut out_view = out.view_mut();
-    let _ = total;
-    kron_into(a, b, &mut out_view)?;
+    kron_into_impl::<T, true>(a, b, &mut out_view)?;
     Ok(out)
 }
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, reason = "test scope")]
-mod bidi_tests {
-    use super::*;
-    use leto::Layout;
-
-    #[test]
-    fn kron_into_matches_kron_for_contiguous_and_strided_outputs() {
-        let a = Array2::from_shape_vec([2, 2], vec![1.0_f64, 2.0, 0.0, 3.0]).unwrap();
-        let b = Array2::from_shape_vec([2, 1], vec![4.0_f64, 5.0]).unwrap();
-        let expected = kron(&a.view(), &b.view()).unwrap();
-
-        let mut backing = vec![-1.0_f64; 4 * 4];
-        let layout = Layout::try_new([4, 2], [4, 1], 0).unwrap();
-        let mut out = ArrayViewMut::try_new(layout, &mut backing).unwrap();
-        kron_into(&a.view(), &b.view(), &mut out).unwrap();
-        for r in 0..4 {
-            assert_eq!(
-                &backing[r * 4..r * 4 + 2],
-                &[expected[[r, 0]], expected[[r, 1]]]
-            );
-            assert_eq!(&backing[r * 4 + 2..r * 4 + 4], &[-1.0, -1.0]);
-        }
-    }
-}
+#[path = "kronecker_tests.rs"]
+mod bidi_tests;
