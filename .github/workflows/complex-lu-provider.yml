@@ -1,0 +1,106 @@
+name: Complex LU provider qualification
+
+on:
+  pull_request:
+    paths:
+      - 'crates/leto-ops/src/application/linalg/complex_linalg.rs'
+      - '.github/workflows/complex-lu-provider.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  candidate:
+    name: Complex LU against pinned Eunomia candidate
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CARGO_INCREMENTAL: "0"
+      PROVIDER_SHA: 42de54e9962052d000586fff3467fb9eddb78091
+    steps:
+      - name: Check out Leto candidate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4
+        with:
+          toolchain: 1.97.0
+      - name: Materialize the exact provider revision
+        run: |
+          set -euo pipefail
+          git clone --filter=blob:none --no-checkout https://github.com/ryancinsight/eunomia.git "$RUNNER_TEMP/eunomia"
+          git -C "$RUNNER_TEMP/eunomia" checkout --detach "$PROVIDER_SHA"
+          test "$(git -C "$RUNNER_TEMP/eunomia" rev-parse HEAD)" = "$PROVIDER_SHA"
+      - name: Materialize exact transitive provider sources
+        run: |
+          set -euo pipefail
+          git clone --filter=blob:none --no-checkout https://github.com/ryancinsight/hermes.git "$RUNNER_TEMP/hermes"
+          git -C "$RUNNER_TEMP/hermes" checkout --detach 87832abef93a3faa187341fc843d80876f2f7664
+          git clone --filter=blob:none --no-checkout https://github.com/ryancinsight/Mnemosyne.git "$RUNNER_TEMP/mnemosyne"
+          git -C "$RUNNER_TEMP/mnemosyne" checkout --detach c0b9b181dcbb6442b77797c1e12e6477640193ec
+          git clone --filter=blob:none --no-checkout https://github.com/ryancinsight/aequitas.git "$RUNNER_TEMP/aequitas"
+          git -C "$RUNNER_TEMP/aequitas" checkout --detach 4367ef5ae20c173d60689e8d063ffc4bbefe3c7a
+      - name: Test with temporary provider overlay, never publish it
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          import json
+          import subprocess
+          import tomllib
+          root = Path(os.environ["RUNNER_TEMP"])
+          provider = root / "eunomia" / "crates"
+          manifest = Path("Cargo.toml")
+          text = manifest.read_text()
+          old = 'eunomia = { package = "eunomia", version = "0.12.1",'
+          new = 'eunomia = { package = "eunomia", version = "0.13.0",'
+          assert text.count(old) == 1
+          text = text.replace(old, new)
+          # Patch only the locked revisions, and unify their dependency on the
+          # exact candidate. These edits are temporary, not release artifacts.
+          for name, prior in (("hermes", "0.12.1"), ("mnemosyne", ">=0.10.0, <0.13.0"),
+                              ("aequitas", "0.12.0")):
+              dependency_manifest = root / name / "Cargo.toml"
+              body = dependency_manifest.read_text()
+              old_req = f'eunomia = {{ version = "{prior}",'
+              new_req = 'eunomia = { version = "0.13.0",'
+              assert body.count(old_req) == 1, name
+              dependency_manifest.write_text(body.replace(old_req, new_req))
+          text += "\n[patch.crates-io]\n" + (
+              f'eunomia = {{ path = "{provider / "eunomia"}" }}\n'
+              f'eunomia-derive = {{ path = "{provider / "eunomia-derive"}" }}\n'
+              f'aequitas = {{ path = "{root / "aequitas"}" }}\n')
+          locked = tomllib.loads(Path("Cargo.lock").read_text())["package"]
+          for name, url in (("hermes", "https://github.com/ryancinsight/hermes.git"),
+                            ("mnemosyne", "https://github.com/ryancinsight/Mnemosyne.git")):
+              names = {p["name"] for p in locked if p.get("source", "").startswith("git+" + url)}
+              metadata = json.loads(subprocess.check_output(
+                  ["cargo", "metadata", "--no-deps", "--format-version", "1"],
+                  cwd=root / name))
+              text += f'\n[patch."{url}"]\n'
+              for package in metadata["packages"]:
+                  if package["name"] in names:
+                      location = Path(package["manifest_path"]).parent
+                      text += f'{package["name"]} = {{ path = "{location}" }}\n'
+          manifest.write_text(text)
+          scalar = Path("crates/leto-ops/src/domain/scalar/impls.rs")
+          old = "impl<T> Scalar for Complex<T> where T: Scalar + core::ops::Neg<Output = T> {}"
+          new = "impl<T> Scalar for Complex<T> where T: Scalar + eunomia::RealElement + core::ops::Neg<Output = T> {}"
+          text = scalar.read_text()
+          assert text.count(old) == 1
+          scalar.write_text(text.replace(old, new))
+          PY
+          cargo update -p eunomia -p eunomia-derive -p aequitas -p hermes-simd -p mnemosyne-memory
+          cargo tree -p leto-ops -i eunomia@0.13.0
+          cargo tree -p leto-ops --duplicates
+          python3 - <<'PY'
+          import tomllib
+          from pathlib import Path
+          packages = tomllib.loads(Path("Cargo.lock").read_text())["package"]
+          versions = [p["version"] for p in packages if p["name"] == "eunomia"]
+          assert versions == ["0.13.0"], versions
+          PY
+          cargo test --locked -p leto-ops complex_linalg
+          cargo check --locked -p leto --no-default-features
