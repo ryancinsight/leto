@@ -251,3 +251,24 @@ fn every_vector_layout_and_ordering_solves_alike() {
         }
     }
 }
+
+#[test]
+fn empty_u_column_in_symbolic_lu_returns_err_without_mutating_out() {
+    use super::solve::triangular_solve_into;
+    use crate::application::sparse::SymbolicLu;
+
+    let symbolic = SymbolicLu {
+        n: 2,
+        l_col_ptr: vec![0, 0, 0],
+        l_row_indices: vec![],
+        u_col_ptr: vec![0, 1, 1], // column 1 is empty
+        u_row_indices: vec![0],
+        amd_col_perm: None,
+    };
+    let rhs = Array1::from_shape_vec([2], vec![1.0_f64, 2.0]).unwrap();
+    let mut out = Array1::from_shape_vec([2], vec![9.0_f64, 11.0]).unwrap();
+    let err = triangular_solve_into(&symbolic, &[], &[1.0_f64], &rhs.view(), &mut out.view_mut())
+        .expect_err("empty U column must fail");
+    assert!(matches!(err, LetoError::StorageError { .. }));
+    assert_eq!(out.as_slice().unwrap(), &[9.0, 11.0]);
+}

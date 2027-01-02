@@ -181,3 +181,121 @@ fn rejects_non_square_nonsymmetric_nonfinite() {
         }
     );
 }
+
+#[track_caller]
+fn assert_relative_solve_f64(a: &[f64], n: usize, x_true: &[f64]) {
+    let mat_a = Array2::from_shape_vec([n, n], a.to_vec()).unwrap();
+    let mut b = vec![0.0_f64; n];
+    for i in 0..n {
+        for j in 0..n {
+            b[i] += a[i * n + j] * x_true[j];
+        }
+    }
+    let rhs = Array1::from_shape_vec([n], b.clone()).unwrap();
+    let bk = bunch_kaufman(&mat_a.view()).unwrap();
+    let x = bk.solve(&rhs.view()).unwrap();
+    let mut max_err = 0.0_f64;
+    let mut max_ref = 0.0_f64;
+    for i in 0..n {
+        assert!(x[i].is_finite(), "non-finite solution entry {i}");
+        max_err = max_err.max((x[i] - x_true[i]).abs());
+        max_ref = max_ref.max(x_true[i].abs());
+    }
+    assert!(
+        max_err <= 64.0 * f64::EPSILON * max_ref,
+        "f64 relative error {max_err} / {max_ref} exceeded tolerance for {a:?}"
+    );
+}
+
+#[track_caller]
+fn assert_relative_solve_f32(a: &[f32], n: usize, x_true: &[f32]) {
+    let mat_a = Array2::from_shape_vec([n, n], a.to_vec()).unwrap();
+    let mut b = vec![0.0_f32; n];
+    for i in 0..n {
+        for j in 0..n {
+            b[i] += a[i * n + j] * x_true[j];
+        }
+    }
+    let rhs = Array1::from_shape_vec([n], b).unwrap();
+    let bk = bunch_kaufman(&mat_a.view()).unwrap();
+    let x = bk.solve(&rhs.view()).unwrap();
+    let mut max_err = 0.0_f32;
+    let mut max_ref = 0.0_f32;
+    for i in 0..n {
+        assert!(x[i].is_finite(), "non-finite solution entry {i}");
+        max_err = max_err.max((x[i] - x_true[i]).abs());
+        max_ref = max_ref.max(x_true[i].abs());
+    }
+    assert!(
+        max_err <= 64.0 * f32::EPSILON * max_ref,
+        "f32 relative error {max_err} / {max_ref} exceeded tolerance for {a:?}"
+    );
+}
+
+#[test]
+fn extreme_scale_f64_2x2_and_3x3_solve_accurately() {
+    let cases_2x2: [&[f64]; 4] = [
+        &[0.0, 1.0e160, 1.0e160, 0.0],
+        &[0.0, 1.0e-162, 1.0e-162, 0.0],
+        &[1.0e-162, 2.0e-162, 2.0e-162, 1.0e-162],
+        &[1.0e155, 1.0e160, 1.0e160, 1.0e155],
+    ];
+    for case in cases_2x2 {
+        assert_relative_solve_f64(case, 2, &[1.25, -2.5]);
+    }
+
+    let cases_3x3: [&[f64]; 3] = [
+        &[0.0, 1.0e160, 0.0, 1.0e160, 0.0, 0.0, 0.0, 0.0, 1.0e160],
+        &[0.0, 1.0e-162, 0.0, 1.0e-162, 0.0, 0.0, 0.0, 0.0, 1.0e-162],
+        &[
+            1.0e155, 1.0e160, 0.5e155, 1.0e160, 1.0e155, 0.5e155, 0.5e155, 0.5e155, 1.0e160,
+        ],
+    ];
+    for case in cases_3x3 {
+        assert_relative_solve_f64(case, 3, &[1.0, -2.0, 0.5]);
+    }
+}
+
+#[test]
+fn extreme_scale_f32_2x2_and_3x3_solve_accurately() {
+    let cases_2x2: [&[f32]; 4] = [
+        &[0.0, 1.0e20, 1.0e20, 0.0],
+        &[0.0, -1.0e20, -1.0e20, 0.0],
+        &[0.0, 1.0e-23, 1.0e-23, 0.0],
+        &[1.0e-23, 2.0e-23, 2.0e-23, 1.0e-23],
+    ];
+    for case in cases_2x2 {
+        assert_relative_solve_f32(case, 2, &[1.25, -2.5]);
+    }
+    assert_relative_solve_f32(
+        &[1.0e15, 1.0e20, 0.0, 1.0e20, 1.0e15, 0.0, 0.0, 0.0, -1.0e20],
+        3,
+        &[1.0, -2.0, 0.5],
+    );
+}
+
+#[test]
+fn rejects_non_finite_elimination_and_solve_intermediates() {
+    // Finite symmetric 3x3 whose trailing Schur complement overflows to -inf.
+    let overflow_elim = mat(
+        3,
+        vec![
+            0.0, 1.0e308, 1.0e308, //
+            1.0e308, 0.0, 1.0e308, //
+            1.0e308, 1.0e308, 1.0,
+        ],
+    );
+    assert!(bunch_kaufman(&overflow_elim.view()).is_err());
+
+    let well = mat(2, vec![0.0, 1.0, 1.0, 0.0]);
+    let bk = bunch_kaufman(&well.view()).unwrap();
+    let nan_rhs = Array1::from_shape_vec([2], vec![f64::NAN, 1.0]).unwrap();
+    assert!(bk.solve(&nan_rhs.view()).is_err());
+    let inf_rhs = Array1::from_shape_vec([2], vec![f64::INFINITY, 1.0]).unwrap();
+    assert!(bk.solve(&inf_rhs.view()).is_err());
+
+    let tiny = mat(2, vec![0.0, 1.0e-308, 1.0e-308, 0.0]);
+    let bk_tiny = bunch_kaufman(&tiny.view()).unwrap();
+    let big_rhs = Array1::from_shape_vec([2], vec![1.0e100, 1.0e100]).unwrap();
+    assert!(bk_tiny.solve(&big_rhs.view()).is_err());
+}

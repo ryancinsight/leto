@@ -33,6 +33,7 @@ pub mod reduction_output;
 pub mod scalar_slice;
 pub mod scale_range;
 pub mod schur;
+pub mod solver_output_validation;
 pub mod sparse;
 pub mod spectral_condition;
 pub mod stateful_update;

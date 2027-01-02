@@ -72,3 +72,26 @@ fn exhausted_rotation_budget_is_a_typed_convergence_error() {
         "{residual}"
     );
 }
+
+#[test]
+fn total_cmp_scalar_sorts_nans_last_without_panicking() {
+    use super::total_cmp_scalar;
+
+    for len in [20usize, 32, 64] {
+        let mut values: Vec<f64> = (0..len).map(|i| (len - i) as f64).collect();
+        values[0] = f64::NAN;
+        values[len / 3] = f64::NAN;
+        values[len / 2] = f64::NAN;
+        values[len - 1] = f64::NAN;
+
+        let mut order: Vec<usize> = (0..len).collect();
+        order.sort_by(|&lhs, &rhs| total_cmp_scalar(values[lhs], values[rhs]));
+
+        let nan_count = values.iter().filter(|v| v.is_nan()).count();
+        let split = len - nan_count;
+        assert!(order[..split]
+            .windows(2)
+            .all(|w| values[w[0]] <= values[w[1]]));
+        assert!(order[split..].iter().all(|&i| values[i].is_nan()));
+    }
+}
