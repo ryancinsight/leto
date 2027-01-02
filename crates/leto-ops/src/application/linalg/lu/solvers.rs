@@ -2,6 +2,7 @@
 
 use super::decompose::lu_decompose;
 use super::LuDecomposition;
+use crate::application::index::validate_mutable_output;
 use crate::domain::real::RealScalar;
 use leto::{Array1, Array2, ArrayView1, ArrayView2, ArrayViewMut1, LetoError, Result, Storage};
 
@@ -24,9 +25,17 @@ impl<T: RealScalar> LuDecomposition<T> {
                 });
             }
         }
+        rhs.layout().validate_storage_len(rhs.data().len())?;
+        validate_mutable_output(out, "LU solve")?;
 
         if let Some(x) = out.as_mut_slice() {
-            self.permute(rhs, x)?;
+            if rhs.as_slice().is_some() {
+                self.permute(rhs, x)?;
+            } else {
+                let mut scratch = vec![T::ZERO; n];
+                self.permute(rhs, &mut scratch)?;
+                x.copy_from_slice(&scratch);
+            }
             self.solve_in_place(x);
             self.unpermute(x);
         } else {

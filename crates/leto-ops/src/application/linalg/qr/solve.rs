@@ -1,6 +1,7 @@
 //! QR least-squares solve: apply `Qᵀ` via the stored reflectors, back-substitute `R`.
 
 use super::{qr_decompose, QrDecomposition};
+use crate::application::index::validate_mutable_output;
 use crate::domain::real::RealScalar;
 use leto::{Array1, ArrayView1, ArrayView2, ArrayViewMut1, LetoError, Result};
 
@@ -29,6 +30,8 @@ impl<T: RealScalar> QrDecomposition<T> {
                 rhs: vec![n],
             });
         }
+        rhs.layout().validate_storage_len(rhs.data().len())?;
+        validate_mutable_output(out, "QR least-squares solve")?;
 
         let mut y_stack = [T::ZERO; 128];
         let mut y_vec = Vec::new();
