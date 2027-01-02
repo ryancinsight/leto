@@ -1,7 +1,9 @@
 use crate::application::index::{line_elements_for, validate_mutable_output, RowMajorTraversal};
 use crate::infrastructure::cache::{cached_cache_geometry, CacheGeometry};
 #[cfg(feature = "parallel")]
-use crate::infrastructure::parallel::{parallelize_bandwidth_bound, parallelize_compute_bound};
+use crate::infrastructure::parallel::{
+    parallelize_bandwidth_bound, parallelize_compute_bound, SendConstPtr, SendPtr,
+};
 use leto::{Array, ArrayView, ArrayViewMut, LetoError, Result, VecStorage};
 
 #[inline]
@@ -151,8 +153,10 @@ where
     #[cfg(feature = "parallel")]
     {
         if should_parallelize::<T>(size, compute_bound) {
-            let input_ptr = input_data.as_ptr() as usize;
-            let output_ptr = output_data.as_mut_ptr() as usize;
+            // SAFETY: storage spans are validated and output is injective;
+            // workers own disjoint rows and input is unmutated for the scope.
+            let input_ptr = unsafe { SendConstPtr::new(input_data.as_ptr()) };
+            let output_ptr = unsafe { SendPtr::new(output_data.as_mut_ptr()) };
             crate::application::strided::strided_parallel::<N, 1, 1, _>(
                 crate::application::strided::StridedLayout::new(
                     size,
@@ -170,8 +174,8 @@ where
                     // layout has no zero-stride aliasing, so no two workers
                     // write one element.
                     unsafe {
-                        let value = *(input_ptr as *const T).offset(in_off[0]);
-                        *(output_ptr as *mut U).offset(out_off[0]) = f(value);
+                        let value = *input_ptr.as_ptr().offset(in_off[0]);
+                        *output_ptr.as_ptr().offset(out_off[0]) = f(value);
                     }
                 },
             );
