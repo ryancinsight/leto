@@ -1,5 +1,6 @@
 //! Bunch–Kaufman `P A Pᵀ = L D Lᵀ` factorization kernel (partial pivoting).
 
+use crate::application::linalg::thresholds::validate_symmetric_finite;
 use crate::domain::real::RealScalar;
 use leto::{ArrayView2, LetoError, Result};
 
@@ -127,30 +128,7 @@ pub(super) fn factor<T: RealScalar>(matrix: &ArrayView2<'_, T>) -> Result<Factor
         matrix.to_contiguous().into_storage().into_inner()
     };
 
-    // Symmetry + finiteness validation (same contract as UDU).
-    let mut scale = T::ZERO;
-    for &value in &a {
-        if !value.is_finite() {
-            return Err(LetoError::StorageError {
-                reason: "Bunch-Kaufman input contains a non-finite value".to_string(),
-            });
-        }
-        if value.abs() > scale {
-            scale = value.abs();
-        }
-    }
-
-    let sym_tol = scale.mul(T::ONE.div(T::from_count(1_000_000_000)));
-    for i in 0..n {
-        for j in (i + 1)..n {
-            let diff = a[idx(i, j, n)].sub(a[idx(j, i, n)]).abs();
-            if diff > sym_tol {
-                return Err(LetoError::StorageError {
-                    reason: "Bunch-Kaufman requires a symmetric matrix".to_string(),
-                });
-            }
-        }
-    }
+    let _ = validate_symmetric_finite(&a, n, "Bunch-Kaufman")?;
 
     let mut l = vec![T::ZERO; n * n];
     for i in 0..n {

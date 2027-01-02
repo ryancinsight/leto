@@ -1,6 +1,6 @@
 //! Unpivoted `A = U D Uᵀ` factorization kernel.
 
-use crate::application::linalg::thresholds::rank_pivot_ratio;
+use crate::application::linalg::thresholds::{rank_pivot_ratio, validate_symmetric_finite};
 use crate::domain::real::RealScalar;
 use leto::{ArrayView2, LetoError, Result};
 
@@ -37,31 +37,7 @@ pub(super) fn factor<T: RealScalar>(matrix: &ArrayView2<'_, T>) -> Result<Factor
         leto::Storage::as_slice(contiguous.storage())
     };
 
-    // Symmetry + finiteness validation, and a scale for the zero-pivot floor.
-    let mut scale = T::ZERO;
-    for i in 0..n {
-        for j in 0..n {
-            let value = a[i * n + j];
-            if !value.is_finite() {
-                return Err(LetoError::StorageError {
-                    reason: "UDU input contains a non-finite value".to_string(),
-                });
-            }
-            if value.abs() > scale {
-                scale = value.abs();
-            }
-        }
-    }
-    let sym_tol = scale.mul(T::ONE.div(T::from_count(1_000_000_000)));
-    for i in 0..n {
-        for j in (i + 1)..n {
-            if a[i * n + j].sub(a[j * n + i]).abs() > sym_tol {
-                return Err(LetoError::StorageError {
-                    reason: "UDU requires a symmetric matrix".to_string(),
-                });
-            }
-        }
-    }
+    let scale = validate_symmetric_finite(a, n, "UDU")?;
 
     let pivot_tol = scale.mul(rank_pivot_ratio::<T>());
     let mut u = vec![T::ZERO; n * n];
