@@ -1,5 +1,10 @@
 # Changelog
 
+## Leto 0.59.4 and Leto Ops 0.66.0
+
+- [patch] Use Mnemosyne Memory 0.17.2 for Leto storage and its off-stack per-CPU cache.
+- [minor] Leto Ops uses Hermes SIMD 0.14 and Moirai Runtime 0.15. Callers passing a runtime to `for_each_task_partition_mut_with` must use Moirai 0.15 runtime and policy types. The executor result also comes from that line. Leto arrays retain their 0.59 identity.
+
 ## [leto-ops 0.65.1] - Unreleased
 
 ### Improved
