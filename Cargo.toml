@@ -7,7 +7,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.59.7"
+version = "0.59.8"
 edition = "2021"
 rust-version = "1.95"
 authors = ["Ryan Clanton <ryanclanton@outlook.com>"]
@@ -26,7 +26,7 @@ mnemosyne = { package = "mnemosyne-memory", version = "0.16.0", features = ["eun
 moirai = { package = "moirai-runtime", version = "0.12.1", default-features = false, features = ["async", "iter", "parallel", "local", "melinoe"] }
 # Hermes provides the fused dual-output `axpy_pair` kernel behind `axpy_pair_slice`.
 hermes-simd = { version = "0.13.0" }
-eunomia = { package = "eunomia", version = "0.14.3", default-features = false }
+eunomia = { package = "eunomia", version = "0.14.8", default-features = false }
 aequitas = { package = "aequitas", version = "0.14.4", default-features = false }
 themis = { package = "themis-topology", version = "0.11.1", default-features = false }
 

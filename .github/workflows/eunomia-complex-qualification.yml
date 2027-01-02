@@ -5,6 +5,9 @@ on:
     paths:
       - 'crates/leto-ops/src/domain/scalar/**'
       - 'scripts/qualify_eunomia_consumer.py'
+      - 'crates/leto/src/application/reduction/quantile.rs'
+      - 'crates/leto/src/application/reduction/quantile/**'
+      - 'crates/leto/tests/quantile_contract.rs'
       - 'Cargo.toml'
       - 'Cargo.lock'
       - '.github/workflows/eunomia-complex-qualification.yml'
@@ -20,12 +23,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # The workspace floor, 0.14.3, carries the `T: RealElement` complex
-          # component bound, so one lane covers both the floor and the
-          # narrowed contract the 0.12.2 lane used to stand in for.
+          # Require the first release with fused DoubleWord arithmetic.
           - provider: registry-floor
-            expected: '0.14.3'
-            constraint: '=0.14.3'
+            expected: '0.14.8'
+            constraint: '=0.14.8'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -51,5 +52,8 @@ jobs:
           EXPECTED: ${{ matrix.expected }}
         run: |
           cargo update -p eunomia --precise "$EXPECTED"
+          git diff --exit-code -- Cargo.lock
+          cargo test --locked --release -p leto --test quantile_contract
+          cargo test --locked -p leto --no-default-features --features alloc --test quantile_contract
           cargo test --locked -p leto-ops --lib complex_scalar_contract
           cargo check --locked -p leto -p leto-ops --all-targets
