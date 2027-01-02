@@ -38,12 +38,8 @@ fn solve_impl<T: RealScalar>(factor: &Factored<T>, buf: &mut [T], x: &mut [T]) -
             let d00 = factor.d[idx(k, k, n)];
             let d01 = factor.d[idx(k, k + 1, n)];
             let d11 = factor.d[idx(k + 1, k + 1, n)];
-            let block = ScaledBlock2x2::try_new(
-                d00,
-                d01,
-                d11,
-                "Bunch-Kaufman solve: singular 2x2 block",
-            )?;
+            let block =
+                ScaledBlock2x2::try_new(d00, d01, d11, "Bunch-Kaufman solve: singular 2x2 block")?;
             let (wk, wk1) = block.solve_pair(buf[k], buf[k + 1], "Bunch-Kaufman solve")?;
             buf[k] = wk;
             buf[k + 1] = wk1;

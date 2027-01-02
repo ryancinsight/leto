@@ -33,7 +33,10 @@ fn sparse_3x3() -> CscMatrix<f64> {
 
 fn assert_all_solvers_reject<F>(mut run: F)
 where
-    F: FnMut(&str, &mut dyn FnMut(&ArrayView1<'_, f64>, &mut ArrayViewMut1<'_, f64>) -> leto::Result<()>),
+    F: FnMut(
+        &str,
+        &mut dyn FnMut(&ArrayView1<'_, f64>, &mut ArrayViewMut1<'_, f64>) -> leto::Result<()>,
+    ),
 {
     let a = spd_3x3();
     let chol = cholesky_decompose(&a.view()).unwrap();
@@ -76,7 +79,10 @@ fn into_solvers_reject_shared_window_output_without_mutation() {
         {
             let mut cols = mat.view_mut().axis_iter_mut::<1>(1).unwrap();
             let mut col = cols.next().unwrap();
-            assert!(!col.has_exclusive_window(), "test setup requires shared window");
+            assert!(
+                !col.has_exclusive_window(),
+                "test setup requires shared window"
+            );
             let err = solve(&rhs.view(), &mut col).expect_err(name);
             assert!(
                 matches!(err, LetoError::StorageError { .. }),

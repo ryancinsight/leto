@@ -51,9 +51,10 @@ fn shutdown_is_reported_before_partition_callback_runs() {
     let partitions = array.task_partitions_mut(1).unwrap();
     runtime.shutdown();
 
-    let result = for_each_task_partition_mut_with::<Parallel, _, _, _>(&runtime, partitions, |_| {
-        panic!("shutdown must reject before callback")
-    });
+    let result =
+        for_each_task_partition_mut_with::<Parallel, _, _, _>(&runtime, partitions, |_| {
+            panic!("shutdown must reject before callback")
+        });
 
     assert!(matches!(result, Err(moirai::ExecutorError::ShuttingDown)));
 }
