@@ -21,6 +21,81 @@ fn idx(i: usize, j: usize, n: usize) -> usize {
     i * n + j
 }
 
+/// Symmetric 2×2 pivot block normalized by its max entry magnitude so
+/// determinant and inverse computations do not overflow or underflow on
+/// well-conditioned extreme-scale matrices.
+pub(super) struct ScaledBlock2x2<T> {
+    scale: T,
+    s00: T,
+    s01: T,
+    s11: T,
+    det_s: T,
+}
+
+impl<T: RealScalar> ScaledBlock2x2<T> {
+    pub(super) fn try_new(e00: T, e01: T, e11: T, singular_reason: &str) -> Result<Self> {
+        if !e00.is_finite() || !e01.is_finite() || !e11.is_finite() {
+            return Err(LetoError::StorageError {
+                reason: "Bunch-Kaufman encountered a non-finite 2x2 pivot".to_string(),
+            });
+        }
+        let scale = e00.abs().max(e01.abs()).max(e11.abs());
+        if !scale.is_finite() || scale == T::ZERO {
+            return Err(LetoError::StorageError {
+                reason: singular_reason.to_string(),
+            });
+        }
+        let s00 = e00.div(scale);
+        let s01 = e01.div(scale);
+        let s11 = e11.div(scale);
+        let det_s = s00.mul(s11).sub(s01.mul(s01));
+        if !det_s.is_finite() || det_s == T::ZERO {
+            return Err(LetoError::StorageError {
+                reason: singular_reason.to_string(),
+            });
+        }
+        Ok(Self {
+            scale,
+            s00,
+            s01,
+            s11,
+            det_s,
+        })
+    }
+
+    #[inline]
+    pub(super) fn scale(&self) -> T {
+        self.scale
+    }
+
+    #[inline]
+    pub(super) fn det_s(&self) -> T {
+        self.det_s
+    }
+
+    /// Solve `E * x = [c0, c1]` (equivalently `[c0, c1] * E⁻¹` for symmetric
+    /// `E`) by dividing by `scale` before applying the normalized adjugate and
+    /// `det_s`.
+    #[inline]
+    pub(super) fn solve_pair(&self, c0: T, c1: T, context: &str) -> Result<(T, T)> {
+        if !c0.is_finite() || !c1.is_finite() {
+            return Err(LetoError::StorageError {
+                reason: format!("{context}: non-finite operand"),
+            });
+        }
+        let y0 = c0.div(self.scale);
+        let y1 = c1.div(self.scale);
+        let x0 = self.s11.mul(y0).sub(self.s01.mul(y1)).div(self.det_s);
+        let x1 = self.s00.mul(y1).sub(self.s01.mul(y0)).div(self.det_s);
+        if !x0.is_finite() || !x1.is_finite() {
+            return Err(LetoError::StorageError {
+                reason: format!("{context}: non-finite 2x2 solve result"),
+            });
+        }
+        Ok((x0, x1))
+    }
+}
+
 /// Bunch–Kaufman partial-pivoting factorization of a symmetric matrix.
 ///
 /// Maintains a full working copy `a` of the symmetric matrix (mirrored), applies
@@ -95,20 +170,31 @@ pub(super) fn factor<T: RealScalar>(matrix: &ArrayView2<'_, T>) -> Result<Factor
         let mut r = k;
         for i in (k + 1)..n {
             let mag = a[idx(i, k, n)].abs();
+            if !mag.is_finite() {
+                return Err(LetoError::StorageError {
+                    reason: "Bunch-Kaufman encountered a non-finite entry".to_string(),
+                });
+            }
             if mag > lambda {
                 lambda = mag;
                 r = i;
             }
         }
 
+        let diag = a[idx(k, k, n)];
+        if !diag.is_finite() {
+            return Err(LetoError::StorageError {
+                reason: "Bunch-Kaufman encountered a non-finite pivot".to_string(),
+            });
+        }
         if lambda == T::ZERO {
             // Column already eliminated: 1×1 pivot, no interchange.
-            d[idx(k, k, n)] = a[idx(k, k, n)];
+            d[idx(k, k, n)] = diag;
             k += 1;
             continue;
         }
 
-        let a_kk = a[idx(k, k, n)].abs();
+        let a_kk = diag.abs();
         // Decide pivot kind and interchange target.
         let mut use_two = false;
         let mut swap_with = k; // 1×1 interchange target (k = none)
@@ -120,14 +206,25 @@ pub(super) fn factor<T: RealScalar>(matrix: &ArrayView2<'_, T>) -> Result<Factor
             for i in k..n {
                 if i != r {
                     let mag = a[idx(i, r, n)].abs();
+                    if !mag.is_finite() {
+                        return Err(LetoError::StorageError {
+                            reason: "Bunch-Kaufman encountered a non-finite entry".to_string(),
+                        });
+                    }
                     if mag > sigma {
                         sigma = mag;
                     }
                 }
             }
-            if a_kk.mul(sigma) >= alpha.mul(lambda).mul(lambda) {
+            let a_rr = a[idx(r, r, n)].abs();
+            if !a_rr.is_finite() {
+                return Err(LetoError::StorageError {
+                    reason: "Bunch-Kaufman encountered a non-finite pivot".to_string(),
+                });
+            }
+            if sigma > T::ZERO && a_kk.div(lambda) >= alpha.mul(lambda.div(sigma)) {
                 // 1×1 with the current diagonal.
-            } else if a[idx(r, r, n)].abs() >= alpha.mul(sigma) {
+            } else if a_rr >= alpha.mul(sigma) {
                 // 1×1 with interchange k ↔ r.
                 swap_with = r;
             } else {
@@ -145,7 +242,7 @@ pub(super) fn factor<T: RealScalar>(matrix: &ArrayView2<'_, T>) -> Result<Factor
             if swap_with != k {
                 symmetric_swap(&mut a, &mut l, &mut perm, k, swap_with, k, n);
             }
-            eliminate_1x1(&mut a, &mut l, &mut d, k, n);
+            eliminate_1x1(&mut a, &mut l, &mut d, k, n)?;
             k += 1;
         }
     }
@@ -181,11 +278,27 @@ fn symmetric_swap<T: RealScalar>(
 }
 
 /// Eliminate a 1×1 pivot at column `k` and rank-1 update the trailing block.
-fn eliminate_1x1<T: RealScalar>(a: &mut [T], l: &mut [T], d: &mut [T], k: usize, n: usize) {
+fn eliminate_1x1<T: RealScalar>(
+    a: &mut [T],
+    l: &mut [T],
+    d: &mut [T],
+    k: usize,
+    n: usize,
+) -> Result<()> {
     let pivot = a[idx(k, k, n)];
+    if !pivot.is_finite() || pivot == T::ZERO {
+        return Err(LetoError::StorageError {
+            reason: "Bunch-Kaufman encountered a singular or non-finite pivot".to_string(),
+        });
+    }
     d[idx(k, k, n)] = pivot;
     for i in (k + 1)..n {
         let factor = a[idx(i, k, n)].div(pivot);
+        if !factor.is_finite() {
+            return Err(LetoError::StorageError {
+                reason: "Bunch-Kaufman encountered a non-finite multiplier".to_string(),
+            });
+        }
         l[idx(i, k, n)] = factor;
     }
 
@@ -201,6 +314,7 @@ fn eliminate_1x1<T: RealScalar>(a: &mut [T], l: &mut [T], d: &mut [T], k: usize,
         let row_i = &mut trailing_part[row_i_idx + (k + 1)..row_i_idx + n];
         T::axpy_slice(T::ZERO.sub(factor), row_k, row_i);
     }
+    Ok(())
 }
 
 /// Eliminate a 2×2 pivot at columns `(k, k+1)` and rank-2 update the trailing
@@ -216,12 +330,12 @@ fn eliminate_2x2<T: RealScalar>(
     let e00 = a[idx(k, k, n)];
     let e01 = a[idx(k, k + 1, n)];
     let e11 = a[idx(k + 1, k + 1, n)];
-    let det = e00.mul(e11).sub(e01.mul(e01));
-    if det == T::ZERO {
-        return Err(LetoError::StorageError {
-            reason: "Bunch-Kaufman encountered a singular 2x2 pivot".to_string(),
-        });
-    }
+    let block = ScaledBlock2x2::try_new(
+        e00,
+        e01,
+        e11,
+        "Bunch-Kaufman encountered a singular 2x2 pivot",
+    )?;
     // D block.
     d[idx(k, k, n)] = e00;
     d[idx(k, k + 1, n)] = e01;
@@ -229,17 +343,13 @@ fn eliminate_2x2<T: RealScalar>(
     d[idx(k + 1, k + 1, n)] = e11;
     two[k] = true;
 
-    // E⁻¹ = (1/det) [[e11, -e01], [-e01, e00]].
-    let inv00 = e11.div(det);
-    let inv01 = e01.neg().div(det);
-    let inv11 = e00.div(det);
-
     for i in (k + 2)..n {
         let c0 = a[idx(i, k, n)];
         let c1 = a[idx(i, k + 1, n)];
-        // [l_i] = [c0 c1] · E⁻¹  (E⁻¹ symmetric: inv10 = inv01).
-        l[idx(i, k, n)] = c0.mul(inv00).add(c1.mul(inv01));
-        l[idx(i, k + 1, n)] = c0.mul(inv01).add(c1.mul(inv11));
+        // [l_i] = [c0 c1] · E⁻¹  (E symmetric: same as E⁻¹ · [c0 c1]ᵀ).
+        let (li0, li1) = block.solve_pair(c0, c1, "Bunch-Kaufman elimination")?;
+        l[idx(i, k, n)] = li0;
+        l[idx(i, k + 1, n)] = li1;
     }
 
     let (rows_k_k1, trailing_part) = a.split_at_mut((k + 2) * n);

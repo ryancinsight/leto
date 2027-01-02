@@ -2,7 +2,7 @@ use crate::application::index::{line_elements_for, validate_mutable_output};
 use crate::domain::scalar::Scalar;
 use crate::infrastructure::cache::{cached_cache_geometry, CacheGeometry};
 #[cfg(feature = "parallel")]
-use crate::infrastructure::parallel::parallelize_bandwidth_bound;
+use crate::infrastructure::parallel::{parallelize_bandwidth_bound, SendConstPtr, SendPtr};
 use leto::{Array, ArrayView, ArrayViewMut, Result, VecStorage};
 
 /// Zero-sized binary operation contract for element-wise kernels.
@@ -239,12 +239,12 @@ where
 
     #[cfg(feature = "parallel")]
     {
-        // Output injectivity is established by `validate_binary_storage`, so
-        // parallel workers' logical rows map to disjoint physical elements.
+        // SAFETY: output injectivity is established by `validate_binary_storage`,
+        // so parallel workers' logical rows map to disjoint physical elements.
         if parallelize_bandwidth_bound::<T>(size, 3) {
-            let lhs_ptr = lhs_data.as_ptr() as usize;
-            let rhs_ptr = rhs_data.as_ptr() as usize;
-            let out_ptr = out_data.as_mut_ptr() as usize;
+            let lhs_ptr = unsafe { SendConstPtr::new(lhs_data.as_ptr()) };
+            let rhs_ptr = unsafe { SendConstPtr::new(rhs_data.as_ptr()) };
+            let out_ptr = unsafe { SendPtr::new(out_data.as_mut_ptr()) };
             crate::application::strided::strided_parallel::<N, 2, 1, _>(
                 crate::application::strided::StridedLayout::new(
                     size,
@@ -262,9 +262,9 @@ where
                     // output layout has no zero-stride aliasing, so no two
                     // workers write one element.
                     unsafe {
-                        let lhs_value = *(lhs_ptr as *const T).offset(in_off[0]);
-                        let rhs_value = *(rhs_ptr as *const T).offset(in_off[1]);
-                        *(out_ptr as *mut T).offset(out_off[0]) = Op::apply(lhs_value, rhs_value);
+                        let lhs_value = *lhs_ptr.as_ptr().offset(in_off[0]);
+                        let rhs_value = *rhs_ptr.as_ptr().offset(in_off[1]);
+                        *out_ptr.as_ptr().offset(out_off[0]) = Op::apply(lhs_value, rhs_value);
                     }
                 },
             );

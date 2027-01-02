@@ -6,7 +6,7 @@ use crate::domain::scalar::Scalar;
 use leto::{Array, ArrayView, ArrayViewMut, Layout, LetoError, Result, VecStorage};
 
 #[cfg(feature = "parallel")]
-use crate::infrastructure::parallel::PARALLEL_MIN_REDUCTION_OUTPUTS;
+use crate::infrastructure::parallel::{SendConstPtr, SendPtr, PARALLEL_MIN_REDUCTION_OUTPUTS};
 
 #[cfg(feature = "parallel")]
 struct AxisReductionContext<'a, T, const N: usize> {
@@ -228,13 +228,9 @@ where
 {
     // SAFETY: the parallel closure below writes disjoint output elements per
     // worker range (the for_each_unit_range contract), so the raw pointers it
-    // captures are never raced. The Send wrapper states what `as usize` used
-    // to launder implicitly.
-    struct SendPtr<T>(*mut T);
-    unsafe impl<T> Send for SendPtr<T> {}
-    unsafe impl<T> Sync for SendPtr<T> {}
-    let input_ptr = SendPtr(ctx.input_data.as_ptr().cast_mut());
-    let output_ptr = SendPtr(ctx.output_data.as_mut_ptr());
+    // captures are never raced.
+    let input_ptr = unsafe { SendConstPtr::new(ctx.input_data.as_ptr()) };
+    let output_ptr = unsafe { SendPtr::new(ctx.output_data.as_mut_ptr()) };
     let axis_stride = ctx.input_layout.strides()[ctx.axis];
     // One unit is one output element: it reads the whole reduced axis and
     // writes once.
@@ -255,17 +251,9 @@ where
                     .offset_of(out_idx)
                     .expect("validated output layout must map every logical index");
                 if ctx.axis_len == 0 {
-                    // SAFETY: each worker writes a distinct logical output
-                    // element. The reference borrows the whole SendPtr: edition
-                    // 2024's precise capture would otherwise capture the raw
-                    // pointer field alone, which is !Send.
+                    // SAFETY: each worker writes a distinct logical output element.
                     unsafe {
-                        #[expect(
-                            clippy::needless_borrow,
-                            reason = "whole-struct capture keeps the raw pointer behind the Send wrapper"
-                        )]
-                        let out_ptr = (&output_ptr).0;
-                        *out_ptr.add(out_off) = Op::EMPTY;
+                        *output_ptr.as_ptr().add(out_off) = Op::EMPTY;
                     }
                     continue;
                 }
@@ -280,17 +268,10 @@ where
                 let acc = reduce_nonempty_axis_values::<Op, T, _>(
                     ctx.axis_len,
                     if is_axis_contiguous {
-                        // SAFETY: input slice bounds are validated. The
-                        // reference borrows the whole SendPtr for edition
-                        // 2024's precise capture (the raw field is !Send).
+                        // SAFETY: input slice bounds are validated.
                         Some(unsafe {
-                            #[expect(
-                                clippy::needless_borrow,
-                                reason = "whole-struct capture keeps the raw pointer behind the Send wrapper"
-                            )]
-                            let in_ptr = (&input_ptr).0;
                             std::slice::from_raw_parts(
-                                in_ptr.cast::<T>().add(first_off),
+                                input_ptr.as_ptr().add(first_off),
                                 ctx.axis_len,
                             )
                         })
@@ -306,29 +287,13 @@ where
                                     .expect("invariant: offset arithmetic fits isize"),
                         )
                         .expect("invariant: offset indexes within the slice");
-                        // The reference borrows the whole SendPtr: edition
-                        // 2024's precise capture would otherwise capture the
-                        // raw pointer field alone, which is !Send.
-                        #[expect(
-                            clippy::needless_borrow,
-                            reason = "whole-struct capture keeps the raw pointer behind the Send wrapper"
-                        )]
-                        let in_ptr = (&input_ptr).0;
-                        *in_ptr.add(input_off)
+                        *input_ptr.as_ptr().add(input_off)
                     },
                 );
 
-                // SAFETY: each worker writes a distinct logical output
-                // element. The reference borrows the whole SendPtr: edition
-                // 2024's precise capture would otherwise capture the raw
-                // pointer field alone, which is !Send.
+                // SAFETY: each worker writes a distinct logical output element.
                 unsafe {
-                    #[expect(
-                        clippy::needless_borrow,
-                        reason = "whole-struct capture keeps the raw pointer behind the Send wrapper"
-                    )]
-                    let out_ptr = (&output_ptr).0;
-                    *out_ptr.add(out_off) = Op::finalize(acc, ctx.axis_len);
+                    *output_ptr.as_ptr().add(out_off) = Op::finalize(acc, ctx.axis_len);
                 }
             }
         },

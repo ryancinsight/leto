@@ -1,6 +1,8 @@
 use super::types::{MatmulLayout, MATMUL_DEPTH_BATCH_ROWS, MATMUL_DEPTH_BLOCK, MATMUL_ROW_BLOCK};
 use crate::domain::scalar::Scalar;
 use crate::infrastructure::cache::MatmulTilePolicy;
+#[cfg(feature = "parallel")]
+use crate::infrastructure::parallel::{SendConstPtr, SendPtr};
 use leto::{ArrayView, ArrayViewMut};
 
 #[inline]
@@ -329,23 +331,22 @@ pub(super) fn parallel_matmul<T: Scalar>(
     tile_policy: MatmulTilePolicy,
 ) {
     if can_row_block(layout) {
-        let lhs_ptr = lhs.data().as_ptr() as usize;
-        let rhs_ptr = rhs.data().as_ptr() as usize;
-        let out_ptr = out.data_mut().as_mut_ptr() as usize;
+        // SAFETY: inputs are immutable for the scope and each task owns a
+        // disjoint range of output rows.
+        let lhs_ptr = unsafe { SendConstPtr::new(lhs.data().as_ptr()) };
+        let rhs_ptr = unsafe { SendConstPtr::new(rhs.data().as_ptr()) };
+        let out_ptr = unsafe { SendPtr::new(out.data_mut().as_mut_ptr()) };
         let block_count = layout.rows.div_ceil(MATMUL_ROW_BLOCK);
 
         moirai::for_each_index_with::<moirai::AdaptiveWithThreshold<2>, _>(
             block_count,
             move |block| {
-                let lhs_ptr = lhs_ptr as *const T;
-                let rhs_ptr = rhs_ptr as *const T;
-                let out_ptr = out_ptr as *mut T;
                 let start_row = block * MATMUL_ROW_BLOCK;
                 let end_row = (start_row + MATMUL_ROW_BLOCK).min(layout.rows);
                 row_blocked_matmul_with_policy::<T>(
-                    lhs_ptr,
-                    rhs_ptr,
-                    out_ptr,
+                    lhs_ptr.as_ptr(),
+                    rhs_ptr.as_ptr(),
+                    out_ptr.as_ptr(),
                     start_row,
                     end_row,
                     layout,
@@ -356,14 +357,19 @@ pub(super) fn parallel_matmul<T: Scalar>(
         return;
     }
 
-    let lhs_ptr = lhs.data().as_ptr() as usize;
-    let rhs_ptr = rhs.data().as_ptr() as usize;
-    let out_ptr = out.data_mut().as_mut_ptr() as usize;
+    // SAFETY: inputs are immutable for the scope and each task owns a distinct
+    // output row.
+    let lhs_ptr = unsafe { SendConstPtr::new(lhs.data().as_ptr()) };
+    let rhs_ptr = unsafe { SendConstPtr::new(rhs.data().as_ptr()) };
+    let out_ptr = unsafe { SendPtr::new(out.data_mut().as_mut_ptr()) };
 
     moirai::for_each_index_with::<moirai::AdaptiveWithThreshold<16>, _>(layout.rows, move |row| {
-        let lhs_ptr = lhs_ptr as *const T;
-        let rhs_ptr = rhs_ptr as *const T;
-        let out_ptr = out_ptr as *mut T;
-        accumulate_matmul_row(lhs_ptr, rhs_ptr, out_ptr, row, layout);
+        accumulate_matmul_row(
+            lhs_ptr.as_ptr(),
+            rhs_ptr.as_ptr(),
+            out_ptr.as_ptr(),
+            row,
+            layout,
+        );
     });
 }

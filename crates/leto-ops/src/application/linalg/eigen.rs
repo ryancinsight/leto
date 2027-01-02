@@ -203,11 +203,7 @@ pub fn symmetric_eigen_jacobi_with_tolerance<T: RealScalar>(
     restore_diagonal(&mut a, n, exponent)?;
 
     let mut order: Vec<usize> = (0..n).collect();
-    order.sort_by(|&lhs, &rhs| {
-        a[lhs * n + lhs]
-            .partial_cmp(&a[rhs * n + rhs])
-            .unwrap_or(std::cmp::Ordering::Equal)
-    });
+    order.sort_by(|&lhs, &rhs| total_cmp_scalar(a[lhs * n + lhs], a[rhs * n + rhs]));
 
     let mut eigenvalues = Vec::with_capacity(n);
     let mut eigenvectors = vec![T::ZERO; n * n];
@@ -318,14 +314,20 @@ fn identity<T: Scalar>(n: usize) -> Vec<T> {
     values
 }
 
+fn total_cmp_scalar<T: RealScalar>(lhs: T, rhs: T) -> std::cmp::Ordering {
+    match (lhs.is_nan(), rhs.is_nan()) {
+        (true, true) => std::cmp::Ordering::Equal,
+        (true, false) => std::cmp::Ordering::Greater,
+        (false, true) => std::cmp::Ordering::Less,
+        (false, false) => lhs.partial_cmp(&rhs).unwrap_or(std::cmp::Ordering::Equal),
+    }
+}
+
 fn sort_diagonal<T: RealScalar>(a: &[T], n: usize) -> Vec<T> {
     let mut eigenvalues = Vec::with_capacity(n);
     for index in 0..n {
         eigenvalues.push(a[index * n + index]);
     }
-    eigenvalues.sort_by(|lhs, rhs| {
-        lhs.partial_cmp(rhs)
-            .expect("invariant: finite symmetric input yields finite diagonal")
-    });
+    eigenvalues.sort_by(|&lhs, &rhs| total_cmp_scalar(lhs, rhs));
     eigenvalues
 }

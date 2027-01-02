@@ -52,9 +52,9 @@ checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 
 [[package]]
 name = "aequitas"
-version = "0.14.6"
+version = "0.14.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d42d4fef1566aae9bf1d1b4047979430d43911dc6f0eac0db4659a2f9cce1cc8"
+checksum = "01a9056974be1a07c31c70e1dc112e510618acc9bf03ed5232537091709d2013"
 dependencies = [
  "eunomia",
  "typenum",
@@ -403,9 +403,9 @@ dependencies = [
 
 [[package]]
 name = "eunomia"
-version = "0.14.10"
+version = "0.14.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "726119ab4264cb0f5164ed2436cc2f76b906df3f2f8ed178fe2050f69e1caae3"
+checksum = "4450ce466b9c619c3fed31a250e873599da48ab9f2f5b6cafa700afd42a2dc4f"
 dependencies = [
  "libm",
  "rkyv",
@@ -816,9 +816,9 @@ dependencies = [
 
 [[package]]
 name = "mnemosyne-heap"
-version = "0.14.2"
+version = "0.14.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7a20444fa55f60abe3e2f0c5e03cd85a95365ef83956c01ee3d0111415781796"
+checksum = "0fc4f5cf44245ebb433aa7410d67ab2a31f85f1cb23c7d950414580bf81c5c8a"
 dependencies = [
  "melinoe",
  "mnemosyne-arena",
@@ -831,9 +831,9 @@ dependencies = [
 
 [[package]]
 name = "mnemosyne-local"
-version = "0.14.2"
+version = "0.14.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "78fd1b74faf6095adccbf8822655c789fbcda2666306ac50c99b801b781a1937"
+checksum = "3c94c5c29ca197721e811e6ce5a8e9f55a2f523e3b4b34f35261047b87262012"
 dependencies = [
  "melinoe",
  "mnemosyne-arena",
@@ -863,9 +863,9 @@ dependencies = [
 
 [[package]]
 name = "mnemosyne-memory-core"
-version = "0.9.3"
+version = "0.9.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "81efd21de2f355beef369c0c699c9a0936940b7233263875933ca99c8f49e40f"
+checksum = "1c8bf76dbbcc1a3994e79affb7badfd44b563021f7e70110232ae9b75319dc3b"
 dependencies = [
  "aequitas",
  "libc",
@@ -1063,9 +1063,9 @@ dependencies = [
 
 [[package]]
 name = "moirai-utils"
-version = "0.14.0"
+version = "0.14.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "013897b164abb5f7d56ebaabbebcc8eed84d58723e1f93da2eca8237410a2b29"
+checksum = "9caf4b4151ff724898f946bda00f7ada3528bca914c642ec1d305b856d669fa5"
 
 [[package]]
 name = "munge"
