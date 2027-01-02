@@ -27,8 +27,8 @@ mnemosyne = { package = "mnemosyne-memory", version = "0.17.2", features = ["eun
 moirai = { package = "moirai-runtime", version = "0.15.0", default-features = false, features = ["async", "iter", "parallel", "melinoe"] }
 # Hermes provides the fused dual-output `axpy_pair` kernel behind `axpy_pair_slice`.
 hermes-simd = { version = "0.14.0" }
-eunomia = { package = "eunomia", version = "0.14.10", default-features = false }
-aequitas = { package = "aequitas", version = "0.14.6", default-features = false }
+eunomia = { package = "eunomia", version = "0.14.3", default-features = false }
+aequitas = { package = "aequitas", version = "0.14.4", default-features = false }
 themis = { package = "themis-topology", version = "0.11.1", default-features = false }
 
 # â”€â”€ Dev-only compatibility deps were removed per LETO-NDARRAY-BOUNDARY-1 â”€â”€
