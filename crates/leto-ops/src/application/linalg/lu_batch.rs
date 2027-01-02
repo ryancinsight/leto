@@ -29,61 +29,72 @@ pub fn lu_batch<T: RealScalar>(matrices: &ArrayView3<'_, T>) -> Result<Vec<LuDec
             rhs: vec![nrows, nrows],
         });
     }
+    matrices
+        .layout()
+        .validate_storage_len(matrices.data().len())?;
 
     if batch == 0 {
         return Ok(Vec::new());
     }
 
+    let [_, n, _] = matrices.shape();
+    let strides = matrices.strides();
+    let offset = matrices.offset();
+
     #[cfg(feature = "parallel")]
     {
+        use crate::infrastructure::parallel::SendConstPtr;
         use std::sync::atomic::{AtomicBool, Ordering};
         use std::sync::{Arc, Mutex, OnceLock};
 
+        struct LuBatchState<U> {
+            results: Box<[OnceLock<LuDecomposition<U>>]>,
+            had_error: AtomicBool,
+            error_slot: Mutex<Option<LetoError>>,
+        }
+
         // Gate on total O(batch * n^3) work so tiny batches do not pay
         // runtime scheduling overhead, and store each result in a dedicated
-        // OnceLock slot to eliminate the global results mutex.
+        // OnceLock slot inside one Arc allocation to eliminate the global
+        // results mutex and extra Arcs.
         let total_work = batch
             .saturating_mul(nrows)
             .saturating_mul(nrows)
             .saturating_mul(nrows);
         if batch > 1 && total_work >= 32_768 {
-            let results: Arc<Vec<OnceLock<LuDecomposition<T>>>> =
-                Arc::new((0..batch).map(|_| OnceLock::new()).collect());
-            let had_error = Arc::new(AtomicBool::new(false));
-            let error_slot: Arc<Mutex<Option<LetoError>>> = Arc::new(Mutex::new(None));
-            let data_ptr = matrices.data().as_ptr() as usize;
+            let state = Arc::new(LuBatchState {
+                results: (0..batch).map(|_| OnceLock::new()).collect(),
+                had_error: AtomicBool::new(false),
+                error_slot: Mutex::new(None),
+            });
+            // SAFETY: `matrices` stays alive and immutable across the
+            // synchronous `for_each_index_with` join.
+            let data_ptr = unsafe { SendConstPtr::new(matrices.data().as_ptr()) };
             let data_len = matrices.data().len();
-            let [_, n, _] = matrices.shape();
-            let strides = matrices.strides();
-            let offset = matrices.offset() as isize;
 
-            let results_cloned = Arc::clone(&results);
-            let had_error_cloned = Arc::clone(&had_error);
-            let error_slot_cloned = Arc::clone(&error_slot);
+            let state_worker = Arc::clone(&state);
             moirai::for_each_index_with::<moirai::AdaptiveWithThreshold<2>, _>(batch, move |b| {
-                if had_error_cloned.load(Ordering::Relaxed) {
+                if state_worker.had_error.load(Ordering::Relaxed) {
                     return;
                 }
 
-                let layout = leto::Layout::try_new(
-                    [n, n],
-                    [strides[1], strides[2]],
-                    (offset + b as isize * strides[0]) as usize,
-                )
-                .expect("invariant: batch submatrix layout derives from a validated parent");
+                let layout = batch_submatrix_layout(n, strides, offset, b);
+                // SAFETY: `data_ptr` originated from `matrices.data()` of length
+                // `data_len`, which remains live and immutable for this call,
+                // and `matrices.layout().validate_storage_len` passed above.
                 let view = unsafe {
                     leto::ArrayView2::<T>::new(
                         layout,
-                        core::slice::from_raw_parts(data_ptr as *const T, data_len),
+                        core::slice::from_raw_parts(data_ptr.as_ptr(), data_len),
                     )
                 };
                 match lu_decompose(&view) {
                     Ok(lu) => {
-                        let _ = results_cloned[b].set(lu);
+                        let _ = state_worker.results[b].set(lu);
                     }
                     Err(e) => {
-                        had_error_cloned.store(true, Ordering::Relaxed);
-                        let mut guard = error_slot_cloned.lock().expect("lock");
+                        state_worker.had_error.store(true, Ordering::Relaxed);
+                        let mut guard = state_worker.error_slot.lock().expect("lock");
                         if guard.is_none() {
                             *guard = Some(e);
                         }
@@ -91,13 +102,13 @@ pub fn lu_batch<T: RealScalar>(matrices: &ArrayView3<'_, T>) -> Result<Vec<LuDec
                 }
             });
 
-            if let Some(e) = error_slot.lock().expect("lock").take() {
+            if let Some(e) = state.error_slot.lock().expect("lock").take() {
                 return Err(e);
             }
 
-            let slots = Arc::try_unwrap(results)
+            let state = Arc::try_unwrap(state)
                 .unwrap_or_else(|_| panic!("all worker handles dropped after join"));
-            return Ok(slots
+            return Ok(Vec::from(state.results)
                 .into_iter()
                 .map(|cell| cell.into_inner().expect("each slot filled"))
                 .collect());
@@ -105,20 +116,29 @@ pub fn lu_batch<T: RealScalar>(matrices: &ArrayView3<'_, T>) -> Result<Vec<LuDec
     }
 
     let mut results = Vec::with_capacity(batch);
-    let [_, n, _] = matrices.shape();
-    let strides = matrices.strides();
-    let offset = matrices.offset() as isize;
     for b in 0..batch {
-        let layout = leto::Layout::try_new(
-            [n, n],
-            [strides[1], strides[2]],
-            (offset + b as isize * strides[0]) as usize,
-        )
-        .expect("invariant: batch submatrix layout derives from a validated parent");
+        let layout = batch_submatrix_layout(n, strides, offset, b);
         let mat = leto::ArrayView2::<T>::new(layout, matrices.data());
         results.push(lu_decompose(&mat)?);
     }
     Ok(results)
+}
+
+fn batch_submatrix_layout(
+    n: usize,
+    strides: [isize; 3],
+    offset: usize,
+    b: usize,
+) -> leto::Layout<2> {
+    let base = isize::try_from(offset).expect("invariant: batch base offset fits isize");
+    let batch_idx = isize::try_from(b).expect("invariant: batch index fits isize");
+    let sub_offset = batch_idx
+        .checked_mul(strides[0])
+        .and_then(|delta| base.checked_add(delta))
+        .and_then(|value| usize::try_from(value).ok())
+        .expect("invariant: batch submatrix offset derives from a validated parent");
+    leto::Layout::try_new([n, n], [strides[1], strides[2]], sub_offset)
+        .expect("invariant: batch submatrix layout derives from a validated parent")
 }
 
 #[cfg(test)]
@@ -167,5 +187,51 @@ mod tests {
         let a = leto::Array3::<f64>::from_shape_vec([0, 2, 2], vec![]).unwrap();
         let results = lu_batch(&a.view()).unwrap();
         assert!(results.is_empty());
+    }
+
+    #[test]
+    fn lu_batch_rejects_short_view_serial_and_parallel() {
+        let short_parallel = [0.0_f64; 10];
+        let view_parallel = ArrayView3::new(
+            leto::Layout::c_contiguous([2, 32, 32]).unwrap(),
+            &short_parallel,
+        );
+        assert!(matches!(
+            lu_batch(&view_parallel),
+            Err(LetoError::StorageError { .. })
+        ));
+
+        let short_serial = [0.0_f64; 2];
+        let view_serial = ArrayView3::new(
+            leto::Layout::c_contiguous([1, 2, 2]).unwrap(),
+            &short_serial,
+        );
+        assert!(matches!(
+            lu_batch(&view_serial),
+            Err(LetoError::StorageError { .. })
+        ));
+    }
+
+    #[test]
+    fn lu_batch_negative_batch_stride_and_singular() {
+        let backing = vec![1.0_f64, 0.0, 0.0, 1.0, 4.0, 3.0, 6.0, 3.0];
+        let layout = leto::Layout::try_new([2, 2, 2], [-4, 2, 1], 4).unwrap();
+        let view = ArrayView3::new(layout, &backing);
+        let results = lu_batch(&view).unwrap();
+        assert_eq!(results.len(), 2);
+        assert!((results[0].det() - (-6.0_f64)).abs() < 1e-10);
+        assert!((results[1].det() - 1.0_f64).abs() < 1e-10);
+
+        let n = 32;
+        let mut singular_batch = vec![0.0_f64; 2 * n * n];
+        for i in 0..n {
+            singular_batch[i * n + i] = 1.0;
+        }
+        // Matrix 1 is all zeros (singular); [2, 32, 32] exceeds parallel threshold.
+        let arr = leto::Array3::from_shape_vec([2, n, n], singular_batch).unwrap();
+        assert!(matches!(
+            lu_batch(&arr.view()),
+            Err(LetoError::SingularMatrix { .. })
+        ));
     }
 }
