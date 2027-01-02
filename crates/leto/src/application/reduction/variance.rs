@@ -7,7 +7,6 @@ use crate::application::iter::AxisIter;
 use crate::application::reduction::iter_elements;
 use crate::application::reduction::mean::{mean_all, mean_axis};
 use crate::domain::error::{LetoError, Result};
-use crate::domain::layout::Layout;
 use crate::domain::remove_axis::{RankMarker, RemoveAxis};
 use crate::infrastructure::storage::{Storage, StorageMut, VecStorage};
 
@@ -93,16 +92,17 @@ where
     // `data()[flat]` is the mean at output position `flat` in C-order — index it
     // directly, no second gather buffer.
     let means = mean_axis::<T, S, N, M>(arr, axis)?;
-    let means_view = means.view();
-    let mean_data = means_view.data();
-    let out_shape = RankMarker::<N>.remove_shape(arr.shape(), axis)?;
-    let out_size: usize = out_shape.iter().product();
+    if means.size() == 0 {
+        return Ok(means);
+    }
+    // The mean has already validated the layout and its byte count for T.
+    let out_layout = means.layout();
+    let mean_slice = means.storage().as_slice();
 
     // Accumulate squared deviations over the axis lanes.
     let view = arr.view();
     let iter: AxisIter<'_, T, N, M> = AxisIter::new(&view, axis, RankMarker::<N>)?;
-    let mut buf = vec![T::ZERO; out_size];
-    let mean_slice = &mean_data[..out_size];
+    let mut buf = vec![T::ZERO; mean_slice.len()];
     for lane in iter {
         if let Some(slice) = lane.as_slice() {
             for ((slot, &lane_val), &mean_val) in buf.iter_mut().zip(slice).zip(mean_slice) {
@@ -120,7 +120,6 @@ where
         *value = *value / denom;
     }
 
-    let out_layout = Layout::c_contiguous(out_shape)?;
     Array::new(out_layout, VecStorage::new(buf))
 }
 

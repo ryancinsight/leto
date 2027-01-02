@@ -66,6 +66,7 @@ def run_consumer(root, package_dir, expected, constraint):
             '[package]\nname = "leto-complex-consumer"\n'
             'version = "0.0.0"\nedition = "2021"\npublish = false\n\n'
             '[dependencies]\n'
+            f'leto = {{ version = "={versions["leto"][0]}", registry = "qualification" }}\n'
             f'leto-ops = {{ version = "={ops_version}", registry = "qualification" }}\n'
             f'eunomia = {{ version = "{constraint}", default-features = false }}\n'
         )
@@ -74,6 +75,23 @@ def run_consumer(root, package_dir, expected, constraint):
 mod tests {
     use eunomia::Complex;
     use leto_ops::Scalar;
+
+    #[test]
+    fn packaged_quantiles_and_fused_arithmetic_agree_with_exact_ticks() {
+        use eunomia::{DoubleWord as D, RealElement};
+        use leto::application::reduction::{quantile_all, Interpolation::Linear};
+        use leto::Array2;
+        let t = |n| D::from_f64(f64::from_bits(n));
+        let half = D::from_f64(0.5);
+        for (a, b) in [(t(3), t(1)), (t(1), t(3))] {
+            assert_eq!(D::fused_product_difference([a, b], [half; 2], b), t(2));
+            assert_eq!(D::fused_product_sum([a, -b], [half; 2], b), t(2));
+        }
+        let lane = Array2::from_shape_vec([1, 2], vec![t(6), t(2)]).unwrap();
+        for (q, n) in [(0.25, 3), (0.5, 4), (0.75, 5)] {
+            assert_eq!(quantile_all(&lane, D::from_f64(q), Linear).unwrap(), t(n));
+        }
+    }
 
     #[test]
     fn packaged_scalar_functions_use_native_eunomia() {

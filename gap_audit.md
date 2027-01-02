@@ -1,3 +1,56 @@
+## Quantile scratch and rank (#683, #684) [patch]
+
+At f89c5fd the axis path gathered the complete logical volume. Invalid
+probabilities escaped empty outputs and a broadcast caused capacity
+overflow. A binary32 endpoint selected index 16,777,220 for that length.
+The direct midpoint and difference formulas overflowed finite brackets.
+
+The default path now owns one Mnemosyne region of axis length. With the
+provider feature disabled the same selection kernel uses VecStorage.
+The public output remains VecStorage pending the Atlas ownership migration.
+One in-place selection and a suffix minimum replace stable sorting.
+Signed zeros recover their stable ordinal from the unchanged source.
+Compute the rank once per operation. Integer carry determines brackets,
+then Eunomia evaluates the weighted difference in the input format.
+
+Review reproduced premature product rounding for DoubleWord subnormal
+midpoints (ryancinsight/eunomia#407). Sum before halving for opposite signs
+and endpoints bounded by unity, including the normal boundary. Other DoubleWord fused products remain subject to that upstream
+contract. Signed-zero formulas are checked bitwise.
+
+The hook fixture measures 16,392 requested bytes for 17 lanes instead
+of the former 278,664-byte full scratch. It also checks release when a
+later lane contains NaN. Recheck these contracts in the published package.
+
+## Publisher selection (#688) [patch]
+
+The reduction branch retained the structural join version 0.59.6.
+The existing release test rejects that stale selection. Match the
+manifest at 0.59.7 and retain leto-ops 0.65.5. The quantile branch advances only Leto to 0.59.8. Publication remains pending.
+
+## Axis extrema (#685) [patch]
+
+At af786fe all four public reductions panic on unrepresentable output.
+Validate the projected element type before reserving. Strict comparison
+preserves the earliest winning index in logical order. Dense outer lanes
+keep at most 2,048 winning values of up to eight bytes on the stack.
+Wider elements use a scalar scan. This avoids an output-sized scratch
+allocation while bounding the tile to 16 KiB. Signed strides use lanes.
+
+Tests cover repeated winners, unordered values, trailing tiles, independent
+index overflow, both orientations and one heap allocation per result.
+Recheck these contracts after publication.
+
+## Axis reduction storage (#682) [patch]
+
+At 68d0f9a, reducing a single broadcast source panicked when its output
+exceeded the byte limit by one element. The mean used two allocations,
+and variance and standard deviation each used three. The same public
+regressions now reject oversized storage before reservation and count
+one, two and two respectively. The two-pass estimator still needs means
+while accumulating deviations. This change preserves arithmetic order
+and does not resolve large-count precision issues #478 and #553.
+
 ## Subview CI (#681) [patch]
 
 The baseline failed to compile when CI copied the allocation test root

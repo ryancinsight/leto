@@ -4,6 +4,16 @@ use crate::domain::layout::kernels;
 use super::Layout;
 
 impl<const N: usize> Layout<N> {
+    /// A broadcast may span a single physical value but require more than
+    /// isize::MAX bytes when materialized. Check the actual element layout
+    /// before reserving a dense destination. ZSTs need no backing bytes.
+    #[inline]
+    pub(crate) fn buffer_len<T>(&self, reason: &'static str) -> Result<usize> {
+        let count = self.checked_size()?;
+        std::alloc::Layout::array::<T>(count).map_err(|_| LetoError::Overflow { reason })?;
+        Ok(count)
+    }
+
     /// Returns the logical number of elements represented by this layout.
     pub fn size(&self) -> usize {
         self.checked_size()

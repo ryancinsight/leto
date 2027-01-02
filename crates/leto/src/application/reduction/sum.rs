@@ -39,8 +39,7 @@ where
 /// Returns `Array<T, VecStorage<T>, M>` where `M = N - 1`.
 ///
 /// # Errors
-/// Returns `Err` if `axis >= N` or if the layout is invalid.
-#[allow(clippy::needless_range_loop)]
+/// Returns `Err` for an invalid axis, layout or unrepresentable output buffer.
 pub fn sum_axis<T, S, const N: usize, const M: usize>(
     arr: &Array<T, S, N>,
     axis: usize,
@@ -53,7 +52,11 @@ where
     let view = arr.view();
     let iter: AxisIter<'_, T, N, M> = AxisIter::new(&view, axis, RankMarker::<N>)?;
     let out_shape = RankMarker::<N>.remove_shape(arr.shape(), axis)?;
-    let out_size: usize = out_shape.iter().product();
+    let out_layout = Layout::c_contiguous(out_shape)?;
+    let out_size = out_layout.buffer_len::<T>("axis reduction output byte count")?;
+    if out_size == 0 {
+        return Array::new(out_layout, VecStorage::new(Vec::new()));
+    }
 
     let mut buf: Vec<T> = vec![T::ZERO; out_size];
     for lane in iter {
@@ -68,7 +71,6 @@ where
         }
     }
 
-    let out_layout = Layout::c_contiguous(out_shape)?;
     let storage = VecStorage::new(buf);
     Array::new(out_layout, storage)
 }
