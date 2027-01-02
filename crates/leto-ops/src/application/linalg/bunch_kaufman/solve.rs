@@ -1,6 +1,6 @@
 //! Solve and inverse for a Bunch–Kaufman `P A Pᵀ = L D Lᵀ` factorization.
 
-use super::decompose::Factored;
+use super::decompose::{Factored, ScaledBlock2x2};
 use crate::domain::real::RealScalar;
 use leto::{Array1, Array2, ArrayView1, LetoError, Result};
 
@@ -15,8 +15,18 @@ fn solve_impl<T: RealScalar>(factor: &Factored<T>, buf: &mut [T], x: &mut [T]) -
     // Step 1: Forward solve L z = b in-place in buf
     for i in 0..n {
         let mut acc = buf[i];
+        if !acc.is_finite() {
+            return Err(LetoError::StorageError {
+                reason: "Bunch-Kaufman solve: non-finite right-hand side".to_string(),
+            });
+        }
         for (j, &buf_j) in buf[..i].iter().enumerate() {
             acc = acc.sub(factor.l[idx(i, j, n)].mul(buf_j));
+        }
+        if !acc.is_finite() {
+            return Err(LetoError::StorageError {
+                reason: "Bunch-Kaufman solve: non-finite intermediate".to_string(),
+            });
         }
         buf[i] = acc;
     }
@@ -28,25 +38,30 @@ fn solve_impl<T: RealScalar>(factor: &Factored<T>, buf: &mut [T], x: &mut [T]) -
             let d00 = factor.d[idx(k, k, n)];
             let d01 = factor.d[idx(k, k + 1, n)];
             let d11 = factor.d[idx(k + 1, k + 1, n)];
-            let det = d00.mul(d11).sub(d01.mul(d01));
-            if det == T::ZERO {
-                return Err(LetoError::StorageError {
-                    reason: "Bunch-Kaufman solve: singular 2x2 block".to_string(),
-                });
-            }
-            let zk = buf[k];
-            let zk1 = buf[k + 1];
-            buf[k] = d11.mul(zk).sub(d01.mul(zk1)).div(det);
-            buf[k + 1] = d00.mul(zk1).sub(d01.mul(zk)).div(det);
+            let block = ScaledBlock2x2::try_new(
+                d00,
+                d01,
+                d11,
+                "Bunch-Kaufman solve: singular 2x2 block",
+            )?;
+            let (wk, wk1) = block.solve_pair(buf[k], buf[k + 1], "Bunch-Kaufman solve")?;
+            buf[k] = wk;
+            buf[k + 1] = wk1;
             k += 2;
         } else {
             let d = factor.d[idx(k, k, n)];
-            if d == T::ZERO {
+            if !d.is_finite() || d == T::ZERO {
                 return Err(LetoError::StorageError {
                     reason: "Bunch-Kaufman solve: singular pivot".to_string(),
                 });
             }
-            buf[k] = buf[k].div(d);
+            let wk = buf[k].div(d);
+            if !wk.is_finite() {
+                return Err(LetoError::StorageError {
+                    reason: "Bunch-Kaufman solve: non-finite intermediate".to_string(),
+                });
+            }
+            buf[k] = wk;
             k += 1;
         }
     }
@@ -56,6 +71,11 @@ fn solve_impl<T: RealScalar>(factor: &Factored<T>, buf: &mut [T], x: &mut [T]) -
         let mut acc = buf[i];
         for (j, &buf_j) in buf.iter().enumerate().take(n).skip(i + 1) {
             acc = acc.sub(factor.l[idx(j, i, n)].mul(buf_j));
+        }
+        if !acc.is_finite() {
+            return Err(LetoError::StorageError {
+                reason: "Bunch-Kaufman solve: non-finite intermediate".to_string(),
+            });
         }
         buf[i] = acc;
     }
@@ -158,7 +178,11 @@ pub(super) fn determinant<T: RealScalar>(factor: &Factored<T>) -> T {
             let d00 = factor.d[idx(k, k, n)];
             let d01 = factor.d[idx(k, k + 1, n)];
             let d11 = factor.d[idx(k + 1, k + 1, n)];
-            det = det.mul(d00.mul(d11).sub(d01.mul(d01)));
+            if let Ok(block) = ScaledBlock2x2::try_new(d00, d01, d11, "") {
+                det = det.mul(block.scale()).mul(block.det_s()).mul(block.scale());
+            } else {
+                det = det.mul(d00.mul(d11).sub(d01.mul(d01)));
+            }
             k += 2;
         } else {
             det = det.mul(factor.d[idx(k, k, n)]);
