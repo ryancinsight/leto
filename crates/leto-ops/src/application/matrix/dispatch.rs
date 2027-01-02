@@ -35,31 +35,41 @@ pub(super) fn route_matmul<T: Scalar>(
     accumulate: bool,
     tile_policy: MatmulTilePolicy,
 ) -> Result<()> {
-    route_matmul_inner(lhs, rhs, out, accumulate, tile_policy, true)
+    route_matmul_inner::<T, true>(lhs, rhs, out, accumulate, tile_policy)
 }
 
 #[cfg(feature = "parallel")]
-pub(super) fn route_matmul_serial<T: Scalar>(
+pub(super) fn route_matmul_inner<T: Scalar, const ALLOW_PARALLEL: bool>(
     lhs: &ArrayView<'_, T, 2>,
     rhs: &ArrayView<'_, T, 2>,
     out: &mut ArrayViewMut<'_, T, 2>,
     accumulate: bool,
     tile_policy: MatmulTilePolicy,
 ) -> Result<()> {
-    route_matmul_inner(lhs, rhs, out, accumulate, tile_policy, false)
+    route_matmul_exec::<T, ALLOW_PARALLEL>(lhs, rhs, out, accumulate, tile_policy)
 }
 
-fn route_matmul_inner<T: Scalar>(
+#[cfg(not(feature = "parallel"))]
+pub(super) fn route_matmul_inner<T: Scalar, const ALLOW_PARALLEL: bool>(
     lhs: &ArrayView<'_, T, 2>,
     rhs: &ArrayView<'_, T, 2>,
     out: &mut ArrayViewMut<'_, T, 2>,
     accumulate: bool,
     tile_policy: MatmulTilePolicy,
-    allow_parallel: bool,
+) -> Result<()> {
+    route_matmul_exec::<T, ALLOW_PARALLEL>(lhs, rhs, out, accumulate, tile_policy)
+}
+
+fn route_matmul_exec<T: Scalar, const ALLOW_PARALLEL: bool>(
+    lhs: &ArrayView<'_, T, 2>,
+    rhs: &ArrayView<'_, T, 2>,
+    out: &mut ArrayViewMut<'_, T, 2>,
+    accumulate: bool,
+    tile_policy: MatmulTilePolicy,
 ) -> Result<()> {
     let layout = validate_matmul(lhs, rhs, out)?;
     #[cfg(not(feature = "parallel"))]
-    let _ = (layout, allow_parallel);
+    let _ = layout;
 
     // Fast-path selection uses offset-independent dense predicates: the dot/cc/
     // outer kernels address every operand through its layout's own `offset`, so
@@ -70,7 +80,7 @@ fn route_matmul_inner<T: Scalar>(
     if lhs.is_c_dense() && rhs.is_f_dense() && out.is_c_dense() {
         #[cfg(feature = "parallel")]
         {
-            if allow_parallel && is_parallel_beneficial(layout) {
+            if ALLOW_PARALLEL && is_parallel_beneficial(layout) {
                 parallel_dot_matmul(lhs, rhs, out, accumulate);
                 return Ok(());
             }
@@ -82,7 +92,7 @@ fn route_matmul_inner<T: Scalar>(
     if lhs.is_f_dense() && rhs.is_c_dense() && out.is_c_dense() {
         #[cfg(feature = "parallel")]
         {
-            if allow_parallel && is_parallel_beneficial(layout) {
+            if ALLOW_PARALLEL && is_parallel_beneficial(layout) {
                 parallel_outer_matmul(lhs, rhs, out, accumulate);
                 return Ok(());
             }
@@ -103,7 +113,7 @@ fn route_matmul_inner<T: Scalar>(
             let lhs_contig = lhs.to_contiguous();
             #[cfg(feature = "parallel")]
             {
-                if allow_parallel && is_parallel_beneficial(layout) {
+                if ALLOW_PARALLEL && is_parallel_beneficial(layout) {
                     parallel_dot_matmul(&lhs_contig.view(), rhs, out, accumulate);
                     return Ok(());
                 }
@@ -113,7 +123,7 @@ fn route_matmul_inner<T: Scalar>(
             let rhs_contig = rhs.to_contiguous();
             #[cfg(feature = "parallel")]
             {
-                if allow_parallel && is_parallel_beneficial(layout) {
+                if ALLOW_PARALLEL && is_parallel_beneficial(layout) {
                     parallel_outer_matmul(lhs, &rhs_contig.view(), out, accumulate);
                     return Ok(());
                 }
@@ -149,7 +159,7 @@ fn route_matmul_inner<T: Scalar>(
 
     #[cfg(feature = "parallel")]
     {
-        if allow_parallel && is_parallel_beneficial(layout) {
+        if ALLOW_PARALLEL && is_parallel_beneficial(layout) {
             parallel_matmul(&lhs_view, &rhs_view, out, layout, tile_policy);
             return Ok(());
         }

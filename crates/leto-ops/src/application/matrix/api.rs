@@ -1,12 +1,11 @@
-use super::dispatch::route_matmul;
-#[cfg(feature = "parallel")]
-use super::dispatch::route_matmul_serial;
+use super::dispatch::{route_matmul, route_matmul_inner};
 use super::packing::copy_back_to_out;
 use super::types::MATMUL_ROW_BLOCK;
+use crate::application::index::validate_mutable_output;
 use crate::domain::scalar::Scalar;
 use crate::infrastructure::cache::MatmulTilePolicy;
 #[cfg(feature = "parallel")]
-use crate::infrastructure::parallel::PARALLEL_MIN_MATMUL_MACS;
+use crate::infrastructure::parallel::{SendConstPtr, SendPtr, PARALLEL_MIN_MATMUL_MACS};
 use leto::{Array, ArrayView, ArrayViewMut, Layout, LetoError, Result};
 
 /// True when `out` has contiguous rows whose row stride never overlaps
@@ -43,23 +42,32 @@ pub fn matmul_with_tile_policy<T: Scalar>(
     out: &mut ArrayViewMut<'_, T, 2>,
     tile_policy: MatmulTilePolicy,
 ) -> Result<()> {
+    matmul_with_tile_policy_inner::<T, true>(lhs, rhs, out, tile_policy)
+}
+
+fn matmul_with_tile_policy_inner<T: Scalar, const ALLOW_PARALLEL: bool>(
+    lhs: &ArrayView<'_, T, 2>,
+    rhs: &ArrayView<'_, T, 2>,
+    out: &mut ArrayViewMut<'_, T, 2>,
+    tile_policy: MatmulTilePolicy,
+) -> Result<()> {
     // Dense-but-offset and disjoint row-strided (ldc >= cols) outputs route in
     // place: the kernels write through the layout offset and row stride, so
     // only genuinely non-contiguous/overlapping outputs need scratch + copy-back.
     if out.is_c_dense() || is_row_strided_disjoint(out) {
         let mut out_view = out.reborrow();
-        route_matmul(lhs, rhs, &mut out_view, false, tile_policy)
+        route_matmul_inner::<T, ALLOW_PARALLEL>(lhs, rhs, &mut out_view, false, tile_policy)
     } else if out.is_f_dense() {
         let lhs_t = lhs.transpose([1, 0])?;
         let rhs_t = rhs.transpose([1, 0])?;
         let mut out_t = out.reborrow().transpose_mut([1, 0])?;
-        route_matmul(&rhs_t, &lhs_t, &mut out_t, false, tile_policy)
+        route_matmul_inner::<T, ALLOW_PARALLEL>(&rhs_t, &lhs_t, &mut out_t, false, tile_policy)
     } else {
         let mut out_contig = Array::from_elem(out.shape(), T::ZERO);
         let mut out_view = out_contig.view_mut();
         // The scratch is already zeroed; accumulating into it skips the
         // kernel's own zero pass, so the output is written once, not twice.
-        route_matmul(lhs, rhs, &mut out_view, true, tile_policy)?;
+        route_matmul_inner::<T, ALLOW_PARALLEL>(lhs, rhs, &mut out_view, true, tile_policy)?;
         copy_back_to_out(&out_view, out)?;
         Ok(())
     }
@@ -140,7 +148,7 @@ pub fn batched_matmul<T: Scalar>(
 
     lhs.layout().validate_storage_len(lhs.data().len())?;
     rhs.layout().validate_storage_len(rhs.data().len())?;
-    out.layout().validate_storage_len(out.data().len())?;
+    validate_mutable_output(out, "batched_matmul")?;
 
     let lhs_batch_stride = if lhs_batch == 1 { 0 } else { lhs.strides()[0] };
     let rhs_batch_stride = if rhs_batch == 1 { 0 } else { rhs.strides()[0] };
@@ -167,6 +175,11 @@ pub fn batched_matmul<T: Scalar>(
 
     #[cfg(feature = "parallel")]
     {
+        struct BatchErrorState {
+            had_error: core::sync::atomic::AtomicBool,
+            error_slot: std::sync::Mutex<Option<LetoError>>,
+        }
+
         // The parallel path hands each task a `&mut` over only its own batch's
         // physical footprint, so concurrent tasks never hold overlapping `&mut`
         // slices. (Forming N `&mut` over the same full buffer is UB under
@@ -197,13 +210,17 @@ pub fn batched_matmul<T: Scalar>(
             // (pre-validated, effectively unreachable) error path to record the
             // first failure. The `for_each_index_with` join supplies the
             // happens-before barrier for the recorded error.
-            let had_error = std::sync::Arc::new(core::sync::atomic::AtomicBool::new(false));
-            let error_slot = std::sync::Arc::new(std::sync::Mutex::new(None::<LetoError>));
-            let had_error_w = had_error.clone();
-            let error_slot_w = error_slot.clone();
-            let lhs_ptr = lhs.data().as_ptr() as usize;
-            let rhs_ptr = rhs.data().as_ptr() as usize;
-            let out_ptr = out.data_mut().as_mut_ptr() as usize;
+            let error_state = std::sync::Arc::new(BatchErrorState {
+                had_error: core::sync::atomic::AtomicBool::new(false),
+                error_slot: std::sync::Mutex::new(None),
+            });
+            let error_state_w = std::sync::Arc::clone(&error_state);
+            // SAFETY: inputs remain immutable and live for the join scope, and
+            // `batches_disjoint` guarantees each worker mutates a disjoint
+            // physical slice of `out`.
+            let lhs_ptr = unsafe { SendConstPtr::new(lhs.data().as_ptr()) };
+            let rhs_ptr = unsafe { SendConstPtr::new(rhs.data().as_ptr()) };
+            let out_ptr = unsafe { SendPtr::new(out.data_mut().as_mut_ptr()) };
             let lhs_len = lhs.data().len();
             let rhs_len = rhs.data().len();
 
@@ -215,13 +232,12 @@ pub fn batched_matmul<T: Scalar>(
                 .expect("the measured default row block is supported");
 
             moirai::for_each_index_with::<moirai::AdaptiveWithThreshold<2>, _>(batch, move |b| {
-                if had_error_w.load(core::sync::atomic::Ordering::Relaxed) {
+                if error_state_w
+                    .had_error
+                    .load(core::sync::atomic::Ordering::Relaxed)
+                {
                     return;
                 }
-
-                let lhs_ptr = lhs_ptr as *const T;
-                let rhs_ptr = rhs_ptr as *const T;
-                let out_ptr = out_ptr as *mut T;
 
                 let lhs_layout = Layout::try_new(
                     [m, lhs_k],
@@ -237,10 +253,16 @@ pub fn batched_matmul<T: Scalar>(
                 .expect("invariant: batch submatrix layout derives from a validated parent");
 
                 let lhs_view = unsafe {
-                    ArrayView::new(lhs_layout, core::slice::from_raw_parts(lhs_ptr, lhs_len))
+                    ArrayView::new(
+                        lhs_layout,
+                        core::slice::from_raw_parts(lhs_ptr.as_ptr(), lhs_len),
+                    )
                 };
                 let rhs_view = unsafe {
-                    ArrayView::new(rhs_layout, core::slice::from_raw_parts(rhs_ptr, rhs_len))
+                    ArrayView::new(
+                        rhs_layout,
+                        core::slice::from_raw_parts(rhs_ptr.as_ptr(), rhs_len),
+                    )
                 };
                 let abs_offset = (out_offset + b as isize * out_batch_stride) as usize;
                 let out_layout = Layout::try_new([out_m, out_n], out_strides, abs_offset)
@@ -255,25 +277,33 @@ pub fn batched_matmul<T: Scalar>(
                         Layout::try_new([out_m, out_n], out_strides, abs_offset - lo).expect(
                             "invariant: batch submatrix layout derives from a validated parent",
                         ),
-                        core::slice::from_raw_parts_mut(out_ptr.add(lo), hi - lo + 1),
+                        core::slice::from_raw_parts_mut(out_ptr.as_ptr().add(lo), hi - lo + 1),
                     )
                 };
 
-                let result = if out_view.is_c_dense() || is_row_strided_disjoint(&out_view) {
-                    route_matmul_serial(&lhs_view, &rhs_view, &mut out_view, false, tile_policy)
-                } else {
-                    matmul(&lhs_view, &rhs_view, &mut out_view)
-                };
+                let result = matmul_with_tile_policy_inner::<T, false>(
+                    &lhs_view,
+                    &rhs_view,
+                    &mut out_view,
+                    tile_policy,
+                );
                 if let Err(e) = result {
-                    let mut slot = error_slot_w.lock().expect("mutex not poisoned");
+                    let mut slot = error_state_w.error_slot.lock().expect("mutex not poisoned");
                     if slot.is_none() {
                         *slot = Some(e);
                     }
-                    had_error_w.store(true, core::sync::atomic::Ordering::Relaxed);
+                    error_state_w
+                        .had_error
+                        .store(true, core::sync::atomic::Ordering::Relaxed);
                 }
             });
 
-            if let Some(e) = error_slot.lock().expect("mutex not poisoned").take() {
+            if let Some(e) = error_state
+                .error_slot
+                .lock()
+                .expect("mutex not poisoned")
+                .take()
+            {
                 return Err(e);
             }
             return Ok(());
@@ -298,53 +328,5 @@ pub fn batched_matmul<T: Scalar>(
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, reason = "test scope")]
-mod bidi_tests {
-    use super::*;
-
-    #[test]
-    fn matmul_and_accumulate_handle_row_strided_ldc_edge_cases() {
-        let a = Array::from_shape_vec([2, 3], vec![1.0_f64, 2.0, 3.0, 4.0, 5.0, 6.0]).unwrap();
-        let b = Array::from_shape_vec([3, 2], vec![7.0_f64, 8.0, 9.0, 10.0, 11.0, 12.0]).unwrap();
-
-        // ldc = 5 > cols = 2: sentinel values in padding columns must be preserved.
-        let mut backing = vec![-99.0_f64; 2 * 5];
-        let layout = Layout::try_new([2, 2], [5, 1], 0).unwrap();
-        {
-            let mut out = ArrayViewMut::try_new(layout, &mut backing).unwrap();
-            matmul(&a.view(), &b.view(), &mut out).unwrap();
-        }
-        assert_eq!(&backing[0..2], &[58.0, 64.0]);
-        assert_eq!(&backing[2..5], &[-99.0, -99.0, -99.0]);
-        assert_eq!(&backing[5..7], &[139.0, 154.0]);
-        assert_eq!(&backing[7..10], &[-99.0, -99.0, -99.0]);
-
-        {
-            let mut out = ArrayViewMut::try_new(layout, &mut backing).unwrap();
-            matmul_accumulate(&a.view(), &b.view(), &mut out).unwrap();
-        }
-        assert_eq!(&backing[0..2], &[116.0, 128.0]);
-        assert_eq!(&backing[5..7], &[278.0, 308.0]);
-
-        // rows == 1
-        let a1 = Array::from_shape_vec([1, 3], vec![1.0_f64, 2.0, 3.0]).unwrap();
-        let mut b1 = vec![0.0_f64; 4];
-        let l1 = Layout::try_new([1, 2], [4, 1], 0).unwrap();
-        let mut o1 = ArrayViewMut::try_new(l1, &mut b1).unwrap();
-        matmul(&a1.view(), &b.view(), &mut o1).unwrap();
-        assert_eq!(&b1[0..2], &[58.0, 64.0]);
-
-        // rows == 0
-        let a0 = Array::from_shape_vec([0, 3], vec![]).unwrap();
-        let mut b0: Vec<f64> = vec![];
-        let l0 = Layout::try_new([0, 2], [5, 1], 0).unwrap();
-        let mut o0 = ArrayViewMut::try_new(l0, &mut b0).unwrap();
-        matmul(&a0.view(), &b.view(), &mut o0).unwrap();
-
-        // negative row stride must fall back cleanly and match exact values.
-        let mut bneg = vec![0.0_f64; 2 * 2];
-        let lneg = Layout::try_new([2, 2], [-2, 1], 2).unwrap();
-        let mut oneg = ArrayViewMut::try_new(lneg, &mut bneg).unwrap();
-        matmul(&a.view(), &b.view(), &mut oneg).unwrap();
-        assert_eq!(bneg, vec![139.0, 154.0, 58.0, 64.0]);
-    }
-}
+#[path = "api_tests.rs"]
+mod bidi_tests;
