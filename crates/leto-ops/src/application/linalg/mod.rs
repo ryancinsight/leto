@@ -59,6 +59,8 @@ pub mod schur;
 pub mod svd;
 /// Real symmetric eigensolver (Householder tridiagonalization + implicit QL).
 pub mod symmetric_qr;
+/// Shared finiteness and symmetry validation for symmetric factorizations.
+pub(crate) mod symmetry;
 /// Shared relative thresholds for dense factorizations.
 pub(crate) mod thresholds;
 /// Instrumented transformation counts backing the probabilistic error oracle.
