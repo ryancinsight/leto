@@ -1,5 +1,13 @@
 # Changelog
 
+## [leto 0.60.0 and leto-ops 0.66.0] - Unreleased
+
+### Breaking
+
+- [major] Use Mnemosyne Memory 0.17, Hermes SIMD 0.14 and Moirai Runtime
+  0.15 together. Update both Leto dependencies together to keep array type
+  identity. The optional parallel path retains local execution.
+
 ## [leto-ops 0.65.1] - Unreleased
 
 ### Improved

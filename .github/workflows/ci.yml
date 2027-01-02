@@ -152,6 +152,9 @@ jobs:
       - name: Check formatting
         run: cargo fmt --all -- --check
 
+      - name: Check registry allocator and runtime identities
+        run: python scripts/lockfile.py --check
+
       - name: Check minimal features
         env:
           RUSTFLAGS: "-D warnings"
