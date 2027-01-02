@@ -1,6 +1,8 @@
 use super::packing::zero_output;
 use super::types::{validate_matmul, MatmulPtrs};
 use crate::domain::scalar::Scalar;
+#[cfg(feature = "parallel")]
+use crate::infrastructure::parallel::{SendConstPtr, SendPtr};
 use leto::{ArrayView, ArrayViewMut};
 
 #[inline(always)]
@@ -78,17 +80,19 @@ pub(super) fn parallel_dot_matmul<T: Scalar>(
     let lhs_offset = lhs.offset();
     let rhs_offset = rhs.offset();
     let out_offset = out.offset();
-    let lhs_ptr = lhs.data().as_ptr() as usize;
-    let rhs_ptr = rhs.data().as_ptr() as usize;
-    let out_ptr = out.data_mut().as_mut_ptr() as usize;
+    // SAFETY: inputs are immutable for the scope and each task owns a disjoint
+    // range of output rows.
+    let lhs_ptr = unsafe { SendConstPtr::new(lhs.data().as_ptr()) };
+    let rhs_ptr = unsafe { SendConstPtr::new(rhs.data().as_ptr()) };
+    let out_ptr = unsafe { SendPtr::new(out.data_mut().as_mut_ptr()) };
 
     // Dispatch in row blocks to amortise per-task scheduling overhead.
     let n_blocks = m.div_ceil(PARALLEL_ROW_BLOCK);
     moirai::for_each_index_with::<moirai::AdaptiveWithThreshold<16>, _>(n_blocks, move |block| {
         let ptrs = MatmulPtrs {
-            lhs: lhs_ptr as *const T,
-            rhs: rhs_ptr as *const T,
-            out: out_ptr as *mut T,
+            lhs: lhs_ptr.as_ptr(),
+            rhs: rhs_ptr.as_ptr(),
+            out: out_ptr.as_ptr(),
             lhs_offset,
             rhs_offset,
             out_offset,
@@ -176,16 +180,18 @@ pub(super) fn parallel_outer_matmul<T: Scalar>(
     let lhs_offset = lhs.offset();
     let rhs_offset = rhs.offset();
     let out_offset = out.offset();
-    let lhs_ptr = lhs.data().as_ptr() as usize;
-    let rhs_ptr = rhs.data().as_ptr() as usize;
-    let out_ptr = out.data_mut().as_mut_ptr() as usize;
+    // SAFETY: inputs are immutable for the scope and each task owns a disjoint
+    // range of output rows.
+    let lhs_ptr = unsafe { SendConstPtr::new(lhs.data().as_ptr()) };
+    let rhs_ptr = unsafe { SendConstPtr::new(rhs.data().as_ptr()) };
+    let out_ptr = unsafe { SendPtr::new(out.data_mut().as_mut_ptr()) };
 
     let n_blocks = m.div_ceil(PARALLEL_ROW_BLOCK);
     moirai::for_each_index_with::<moirai::AdaptiveWithThreshold<16>, _>(n_blocks, move |block| {
         let ptrs = MatmulPtrs {
-            lhs: lhs_ptr as *const T,
-            rhs: rhs_ptr as *const T,
-            out: out_ptr as *mut T,
+            lhs: lhs_ptr.as_ptr(),
+            rhs: rhs_ptr.as_ptr(),
+            out: out_ptr.as_ptr(),
             lhs_offset,
             rhs_offset,
             out_offset,

@@ -1,3 +1,4 @@
+use crate::application::index::validate_mutable_output;
 use crate::domain::real::RealScalar;
 use leto::{Array1, Array2, ArrayView1, ArrayView2, ArrayViewMut1, LetoError, Result, Storage};
 
@@ -133,48 +134,32 @@ impl<T: RealScalar> CholeskyDecomposition<T> {
             });
         }
 
+        rhs.layout().validate_storage_len(rhs.data().len())?;
+        validate_mutable_output(out, "Cholesky solve")?;
+
         if let Some(out_slice) = out.as_mut_slice() {
             if let Some(rhs_slice) = rhs.as_slice() {
                 out_slice[..n].copy_from_slice(&rhs_slice[..n]);
             } else {
-                for k in 0..n {
-                    out_slice[k] = *rhs.get([k])?;
+                let mut scratch = vec![T::ZERO; n];
+                for (slot, k) in scratch.iter_mut().zip(0..n) {
+                    *slot = *rhs.get([k])?;
                 }
+                out_slice[..n].copy_from_slice(&scratch);
             }
             self.solve_in_place(out_slice);
         } else {
+            let mut x = vec![T::ZERO; n];
             if let Some(rhs_slice) = rhs.as_slice() {
-                for k in 0..n {
-                    *out.get_mut([k])? = rhs_slice[k];
-                }
+                x.copy_from_slice(&rhs_slice[..n]);
             } else {
-                for k in 0..n {
-                    *out.get_mut([k])? = *rhs.get([k])?;
+                for (slot, k) in x.iter_mut().zip(0..n) {
+                    *slot = *rhs.get([k])?;
                 }
             }
-            let l = self.lower.storage().as_slice();
-
-            // Forward: L · y = rhs. yᵣ = (xᵣ − Σ_{c<r} L[r,c]·y_c) / L[r,r].
-            for r in 0..n {
-                let mut dot = T::ZERO;
-                for c in 0..r {
-                    let l_rc = l[r * n + c];
-                    let x_c = *out.get([c])?;
-                    dot = dot.add(l_rc.mul(x_c));
-                }
-                let out_r = out.get_mut([r])?;
-                *out_r = out_r.sub(dot).div(l[r * n + r]);
-            }
-            // Backward: Lᵀ · x = y (Lᵀ[r][c] = L[c][r], a strided column read).
-            for r in (0..n).rev() {
-                let mut acc = *out.get([r])?;
-                for c in (r + 1)..n {
-                    let l_cr = l[c * n + r];
-                    let solved = *out.get([c])?;
-                    acc = acc.sub(l_cr.mul(solved));
-                }
-                let out_r = out.get_mut([r])?;
-                *out_r = acc.div(l[r * n + r]);
+            self.solve_in_place(&mut x);
+            for (k, value) in x.into_iter().enumerate() {
+                *out.get_mut([k])? = value;
             }
         }
         Ok(())

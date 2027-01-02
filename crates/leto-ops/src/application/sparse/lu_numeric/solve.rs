@@ -3,6 +3,7 @@
 
 use super::super::lu_symbolic::SymbolicLu;
 use super::types::NumericLu;
+use crate::application::index::validate_mutable_output;
 use crate::domain::real::RealScalar;
 use leto::{Array1, ArrayView1, ArrayViewMut1, LetoError, Result};
 
@@ -68,18 +69,28 @@ pub(in crate::application::sparse) fn triangular_solve_into<T: RealScalar>(
             });
         }
     }
+    rhs.layout().validate_storage_len(rhs.data().len())?;
+    validate_mutable_output(out, "sparse LU solve")?;
+    validate_u_columns(symbolic, n)?;
+
     let perm = symbolic.amd_col_perm.as_deref();
     if perm.is_none() {
         if let Some(x) = out.as_mut_slice() {
-            gather(rhs, x, |row| row)?;
-            substitute(symbolic, l_values, u_values, x);
+            if rhs.as_slice().is_some() {
+                gather(rhs, x, |row| row)?;
+            } else {
+                let mut scratch = vec![T::ZERO; n];
+                gather(rhs, &mut scratch, |row| row)?;
+                x.copy_from_slice(&scratch);
+            }
+            substitute(symbolic, l_values, u_values, x)?;
             return Ok(());
         }
     }
     let original_row = |row: usize| perm.map_or(row, |perm| perm[row]);
     let mut x = vec![T::ZERO; n];
     gather(rhs, &mut x, original_row)?;
-    substitute(symbolic, l_values, u_values, &mut x);
+    substitute(symbolic, l_values, u_values, &mut x)?;
     if let Some(out) = out.as_mut_slice() {
         for (row, &value) in x.iter().enumerate() {
             out[original_row(row)] = value;
@@ -87,6 +98,26 @@ pub(in crate::application::sparse) fn triangular_solve_into<T: RealScalar>(
     } else {
         for (row, &value) in x.iter().enumerate() {
             *out.get_mut([original_row(row)])? = value;
+        }
+    }
+    Ok(())
+}
+
+fn validate_u_columns(symbolic: &SymbolicLu, n: usize) -> Result<()> {
+    if symbolic.u_col_ptr.len() != n + 1 {
+        return Err(LetoError::StorageError {
+            reason: format!(
+                "sparse LU solve: u_col_ptr length {} does not match n + 1 ({})",
+                symbolic.u_col_ptr.len(),
+                n + 1
+            ),
+        });
+    }
+    for (j, bounds) in symbolic.u_col_ptr.windows(2).enumerate() {
+        if bounds[1] <= bounds[0] {
+            return Err(LetoError::StorageError {
+                reason: format!("sparse LU solve: U column {j} is empty (missing diagonal)"),
+            });
         }
     }
     Ok(())
@@ -111,7 +142,12 @@ fn gather<T: RealScalar>(
 
 /// Overwrite the right-hand side `x` with the solution of `L · U · x = rhs`,
 /// one factor column at a time.
-fn substitute<T: RealScalar>(symbolic: &SymbolicLu, l_values: &[T], u_values: &[T], x: &mut [T]) {
+fn substitute<T: RealScalar>(
+    symbolic: &SymbolicLu,
+    l_values: &[T],
+    u_values: &[T],
+    x: &mut [T],
+) -> Result<()> {
     let subtract = |x: &mut [T], rows: &[usize], column: &[T], scale: T| {
         for (&row, &value) in rows.iter().zip(column) {
             x[row] -= value * scale;
@@ -130,6 +166,11 @@ fn substitute<T: RealScalar>(symbolic: &SymbolicLu, l_values: &[T], u_values: &[
     }
     // Each column of U ends with its diagonal.
     for (j, bounds) in symbolic.u_col_ptr.windows(2).enumerate().rev() {
+        if bounds[1] <= bounds[0] {
+            return Err(LetoError::StorageError {
+                reason: format!("sparse LU solve: U column {j} is empty (missing diagonal)"),
+            });
+        }
         let (above, diagonal) = (bounds[0]..bounds[1] - 1, bounds[1] - 1);
         let scale = x[j] / u_values[diagonal];
         x[j] = scale;
@@ -140,4 +181,5 @@ fn substitute<T: RealScalar>(symbolic: &SymbolicLu, l_values: &[T], u_values: &[
             scale,
         );
     }
+    Ok(())
 }
