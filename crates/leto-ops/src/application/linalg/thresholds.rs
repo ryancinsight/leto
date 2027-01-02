@@ -1,7 +1,7 @@
 //! Shared relative thresholds for dense linear algebra kernels.
 
 use crate::domain::real::RealScalar;
-use leto::{LetoError, Result};
+use leto::LetoError;
 
 /// Validates that a row-major `n × n` matrix contains only finite values and
 /// is symmetric within `4 * machine_epsilon::<T>() * max_abs`.
@@ -15,7 +15,7 @@ pub(crate) fn validate_symmetric_finite<T: RealScalar>(
     a: &[T],
     n: usize,
     caller: &str,
-) -> Result<T> {
+) -> leto::Result<T> {
     debug_assert_eq!(a.len(), n * n);
     let mut scale = T::ZERO;
     for &value in a {
